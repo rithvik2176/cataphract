@@ -1,6 +1,6 @@
 # Cataphract: development status
 
-Last updated: 2026-11-29. Branch: `phase-3-expansion`. Phase 3 milestone reached: **Milestones 1 and 2 complete.** Next: Milestone 3 (autonomous intelligence).
+Last updated: 2026-11-29. Branch: `phase-3-expansion`. Phase 3 milestone reached: **Milestones 1–3 complete.** Next: Milestone 4 (remediation: live fix verification).
 
 This file records what exists and how complete it is. Status labels:
 
@@ -33,12 +33,12 @@ This file records what exists and how complete it is. Status labels:
 | Foundational web checks (SQLi, XSS, CSRF, SSRF, auth, access control, misconfiguration, exposure, traversal, headers, components) | Implemented | `checks/a01`–`a10`. Safe, non-destructive payloads. |
 | Insecure file upload testing | Implemented (M2) | `checks/upload.py`, opt-in (it writes files): inert HTML, SVG and PHP uploads, confirmed by fetching them back. |
 | Scan profiles: Basic, Advanced, Authenticated | Implemented (M1) | `assets.PROFILES`. Basic runs only the passive modules. |
-| Autonomous profile | Partial | The attack-path engine (`pentest/`) chains proven findings. It is not yet the full nine-agent architecture in Part 5. |
+| Autonomous profile | Implemented (M3) | The nine-agent workflow (`agents/`) runs on a shared crawl, with traces, budgets, approvals and the analyst/report. |
 | API security (OpenAPI import, BOLA, BFLA, mass assignment, rate limiting, data exposure) | Implemented | `apisec/` covers the OWASP API Top 10 with multi-identity testing. |
 | GraphQL testing | Implemented | `checks/graphql.py`. |
 | API schema drift detection | Implemented (M2) | `apisec/drift.py`: compared per asset with the previous scan. |
 | Browser-based testing (Playwright) | Implemented (M2) | `browser.py`: XSS proven by execution, rendered routes and XHR, tokens in web storage, origin-pinned. |
-| Business-logic and multi-step workflow testing | Planned | |
+| Business-logic and multi-step workflow testing | Implemented (M3) | `agents/logic.py`: customer workflows tested for step skipping and value tampering, behind an approval gate. |
 | Attack-surface discovery (subdomains, DNS, TLS, ports, forgotten hosts) | Implemented | `asm/`, with domain verification by DNS TXT or a file. |
 | Third-party scanners | Partial (M2) | Nuclei is integrated (`tools/nuclei.py`) and verified only with a stand-in binary: **Nuclei itself was not installed or run here**. ZAP, Trivy, Checkov and Prowler are not integrated; the built-in cloud checks cover Prowler's core ground. |
 | AWS cloud security | Implemented (M2), External | `backend/app/cloud/`: STS AssumeRole with a per-org external ID, a hard read-only guard, 20 posture checks, IAM analysis and an attack-path graph. Verified against moto, in unit tests and through the UI against a moto server. **Not yet run against a real AWS account.** Scheduled cloud monitoring is still planned. |
@@ -53,7 +53,7 @@ This file records what exists and how complete it is. Status labels:
 | Vulnerability intelligence (OSV, KEV, EPSS, prioritization, SBOM) | Implemented | |
 | NVD integration | Planned | |
 | Unified security posture score per division | Planned | Per-scan risk score and grade exist (`risk.py`). |
-| Cross-domain attack-path graph | Planned | |
+| Cross-domain attack-path graph | Implemented (M3) | `graph.py`: links only on IP or host equality; inferred edges are labelled. |
 | Multi-organization management (create, switch, invite, roles, audit) | Implemented | |
 | Agency mode and white-label reports | Planned | |
 | Ticketing (GitHub Issues, Jira, Linear) | Planned | |
@@ -215,3 +215,32 @@ This file records what exists and how complete it is. Status labels:
   - Verified live: 10 pages rendered, 74 third-party requests blocked, 1 executed XSS.
   - No false positive on the lab's `innerHTML = location.hash` sink, because browsers URL-encode the fragment.
 - **Tests:** 134, passing on SQLite and PostgreSQL.
+
+## 7. Milestone 3: autonomous intelligence (complete)
+
+- **Agent runtime** (`agents/runtime.py`):
+  - Persisted runs, with one trace row per step (agent, tool, input, output summary, status, attempts, timing).
+  - Retries with backoff, per-tool timeouts, a wall-clock budget, and cancellation that also stops the child scans.
+  - Admin approval checkpoints: requests time out after 1 hour and the gated work is skipped.
+  - Runs interrupted by a restart are marked failed at startup.
+- **The workflow** (`agents/workflow.py`):
+  - The planner records why each agent ran or was skipped, based on recon evidence and customer input.
+  - One shared crawl and finding set serve the mapping, authentication, injection, business-logic and configuration agents. Each module's execution is attributed to its agent through orchestrator hooks.
+  - The API agent runs when a spec is found or supplied, using encrypted identities.
+  - Exploitation validation reuses the attack-path engine. High-impact steps run only after approval and only with the Enterprise capability.
+  - The analyst deduplicates across engines and ranks findings by evidence: *validated* (re-exploited) > *confirmed* > *indicator* > *third-party signature*.
+  - The report states what was **not** tested.
+- **Business-logic agent:** described in the table above. It is tested against a vulnerable and a hardened shop app.
+- **API:** `/api/agent-runs` (start, list, detail with trace, cancel, approve or reject). The UI page is **Autonomous**.
+- **Unified graph** (`graph.py`, `GET /api/graph`, the **Attack graph** page):
+  - Nodes are assets, weaknesses, EC2 instances, cloud accounts and attack paths. Every edge carries evidence or is marked inferred with a reason.
+  - Cross-domain chains such as *SSRF in a web app → its EC2 instance (IP match) → metadata (inferred unless proven) → instance role → S3* require `platform.cross_domain_paths` (Professional and above).
+  - Node risk (0–100) is the worst open finding, weighted by evidence, plus a capped breadth term, so repeated scans or duplicates can't inflate it.
+- **Live verification** (UI-started run against the vulnerable lab):
+  - 17 traced steps, 363 requests, 42 deduplicated findings.
+  - 7 attack paths (3 proven); 7 findings validated by re-exploitation.
+  - Correct "not tested" statements.
+  - The run exposed a recon budget bug, now fixed with a regression test.
+- **Tests:** 144, passing.
+
+**Not verified:** the graph's cross-domain chain against a real AWS account (unit-tested with recorded data shapes). An approval-gated run with write tests is waiting for a human decision in the dev instance.

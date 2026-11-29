@@ -83,7 +83,7 @@ async def _recon(run: runtime.Run, headers: Dict[str, str]) -> Dict:
     from ..net import SafeClient, normalize_target, validate_url
     url = normalize_target(run.target)
     info = await validate_url(url)
-    client = SafeClient(url, ScanConfig(max_requests=40, concurrency=2, timeout_s=10), run.cancel)
+    client = SafeClient(url, ScanConfig(max_requests=60, concurrency=2, timeout_s=10), run.cancel)
     try:
         base = await client.request("GET", url, headers=headers)
         specs = []

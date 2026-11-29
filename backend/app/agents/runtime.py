@@ -140,6 +140,18 @@ class Run:
             self.set(status="running")
 
 
+def recover():
+    """In single-node mode runs execute in-process: any run still active at startup was interrupted by a restart."""
+    from .. import taskqueue
+    if taskqueue.distributed():
+        return
+    now = time.time()
+    store.x("UPDATE agent_approvals SET status='expired', decided=? WHERE status='pending' AND run_id IN "
+            "(SELECT id FROM agent_runs WHERE status IN ('queued','running','awaiting_approval'))", (now,))
+    store.x("UPDATE agent_runs SET status='failed', error='Interrupted by a server restart; start the assessment again.', finished=? "
+            "WHERE status IN ('queued','running','awaiting_approval')", (now,))
+
+
 def decide(org_id: str, approval_id: str, user_id: str, approve: bool) -> bool:
     n = store.x("UPDATE agent_approvals SET status=?, decided_by=?, decided=? WHERE id=? AND org_id=? AND status='pending'",
                 ("approved" if approve else "rejected", user_id, time.time(), approval_id, org_id))

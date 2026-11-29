@@ -39,6 +39,8 @@ async def lifespan(app):
         from .intel import service as intel_service
         intel_service.recover()
         pentest.recover()
+        from .agents import runtime as agent_runtime
+        agent_runtime.recover()
     if config.ROLE == "all":
         db.mark_interrupted()  # distributed: workers own running scans; the reaper handles lost ones
     security.fernet()

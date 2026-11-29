@@ -537,3 +537,4 @@ details.adv[open] summary svg { transform: rotate(90deg); }
   .seal.print .seal-rose { animation: none; }
 }
 .hint.err { color: var(--err); }
+.pill.awaiting_approval { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }

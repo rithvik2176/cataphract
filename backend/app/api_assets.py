@@ -68,6 +68,15 @@ def archive_asset(asset_id: str, request: Request):
     return {"ok": True}
 
 
+@router.get("/graph")
+def attack_graph(request: Request):
+    """Unified graph of assets, weaknesses, cloud resources and attack paths. Cross-domain links need
+    platform.cross_domain_paths (Professional and above)."""
+    from . import entitlements, graph
+    p = security.require(request)
+    return graph.build(p.org_id, cross_domain=entitlements.has(p.org_id, "platform.cross_domain_paths"))
+
+
 @router.get("/scan-profiles")
 def scan_profiles(request: Request):
     """What each web scan profile tests and whether the org's plan includes it (for the New scan form)."""

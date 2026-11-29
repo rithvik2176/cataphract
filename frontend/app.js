@@ -66,7 +66,7 @@
   const verified = (f) => f.status === "confirmed" ? `<span class="proof" title="Verified automatically with evidence">${seal(false)}${proofMethod(f)}</span>` : tag(f.status);
 
   // ---------------------------------------------------------------- Router
-  function stopPoll() { if (state.poll) { clearTimeout(state.poll); state.poll = null; } window.CataphractViews?.stopPoll?.(); window.CataphractMonitoring?.stop?.(); window.CataphractAsm?.stop?.(); window.CataphractIntel?.stop?.(); window.CataphractPentest?.stop?.(); window.CataphractCloud?.stop?.(); }
+  function stopPoll() { if (state.poll) { clearTimeout(state.poll); state.poll = null; } window.CataphractViews?.stopPoll?.(); window.CataphractMonitoring?.stop?.(); window.CataphractAsm?.stop?.(); window.CataphractIntel?.stop?.(); window.CataphractPentest?.stop?.(); window.CataphractCloud?.stop?.(); window.CataphractAgents?.stop?.(); }
   async function route() {
     stopPoll();
     $("#view").onclick = null;
@@ -83,6 +83,8 @@
     if (parts[0] === "remediation") { nav("remediation"); return parts[1] ? V.viewJob(parts[1]) : V.viewJobs(); }
     if (parts[0] === "settings") { nav("settings"); return V.viewSettings(); }
     if (parts[0] === "asm") { nav("asm"); return parts[1] ? window.CataphractAsm.viewDomain(parts[1]) : window.CataphractAsm.viewAsm(); }
+    if (parts[0] === "graph") { nav("graph"); return window.CataphractGraph.viewGraph(); }
+    if (parts[0] === "agents") { nav("agents"); return parts[1] ? window.CataphractAgents.viewRun(parts[1]) : window.CataphractAgents.viewAgents(); }
     if (parts[0] === "cloud") {
       nav("cloud");
       return parts[1] === "assessment" && parts[2] ? window.CataphractCloud.viewAssessment(parts[2]) : window.CataphractCloud.viewCloud();

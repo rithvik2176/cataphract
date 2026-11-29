@@ -49,7 +49,8 @@ Capabilities are defined in code. A capability with `implemented: false` is neve
 | `cloud.attack_paths`: evidence-backed AWS attack paths | Cloud | ✅ | | | ✅ | ✅ |
 | `cloud.scheduled_monitoring` | Cloud | ✅ | | | ✅ | ✅ |
 | `platform.sso` | Platform | ✅ | | | | ✅ |
-| `platform.cross_domain_paths`, `platform.white_label`, `platform.cicd` | Platform | ❌ | | | | ✅ |
+| `platform.cross_domain_paths`: unified Web/API/Cloud/AI attack graph | Platform | ✅ | | | ✅ | ✅ |
+| `platform.white_label`, `platform.cicd` | Platform | ❌ | | | | ✅ |
 
 Platform capabilities follow the highest tier the organization holds in any division.
 

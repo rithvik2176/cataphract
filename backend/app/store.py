@@ -94,6 +94,8 @@ def init():
     cloud_service.init()
     from .agents import runtime as agent_runtime
     agent_runtime.init()
+    from . import pentest
+    pentest.init()
 
 
 def new_id(prefix: str) -> str:

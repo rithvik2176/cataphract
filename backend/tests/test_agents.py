@@ -146,3 +146,12 @@ def test_analyst_dedupes_and_ranks_by_evidence():
     assert next(t for t in top if t["check_id"] == "NUCLEI-x")["confidence"] == "low"
     assert rep["counts"]["total"] == 2 and "proven" in rep["headline"]
     assert any("test session" in n for n in rep["not_tested"]) and any("no spec" in n for n in rep["not_tested"])
+
+
+def test_recon_budget_is_a_valid_scan_config():
+    import inspect
+    from app.models import ScanConfig
+    src = inspect.getsource(workflow._recon)
+    import re
+    n = int(re.search(r"ScanConfig\(max_requests=(\d+)", src).group(1))
+    ScanConfig(max_requests=n)     # regression: 40 was below the model's minimum and the recon step failed
