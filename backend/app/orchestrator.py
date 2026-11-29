@@ -1,0 +1,331 @@
+"""Scan orchestrator: runs phases & modules asynchronously with progress, cancellation and fault isolation."""
+from __future__ import annotations
+
+import asyncio
+import time
+import traceback
+import uuid
+from typing import Dict, List, Optional
+
+import httpx
+
+from . import config, db
+from .checks import REGISTRY
+from .checks.base import ScanContext, rand_token
+from .checks.signatures import DEBUG_PAGES, PATH_DISCLOSURE, STACK_TRACES
+from .crawler import Crawler
+from .models import ScanConfig
+from .net import BudgetExceeded, Resp, SafeClient, ScanCancelled, TargetError, normalize_target, validate_url
+from .risk import SEV_WEIGHT, summarize
+
+SEV_ORDER = {s: i for i, s in enumerate(SEV_WEIGHT)}
+STATUS_ORDER = {"confirmed": 0, "potential": 1, "informational": 2, "not_assessable": 3}
+
+
+class Scan:
+    def __init__(self, target: str, cfg: ScanConfig, org_id: str = "", user_id: str = "", monitor_id: Optional[str] = None,
+                 scan_id: Optional[str] = None, created: Optional[float] = None):
+        self.id = scan_id or uuid.uuid4().hex[:16]
+        self.org_id = org_id
+        self.user_id = user_id
+        self.monitor_id = monitor_id
+        self.done = asyncio.Event()  # set when the scan reaches a terminal state
+        self.target = target
+        self.cfg = cfg
+        self.status = "queued"
+        self.phase = "queued"
+        self.progress = 0.0
+        self.created = created or time.time()
+        self.started: Optional[float] = None
+        self.finished: Optional[float] = None
+        self.error: Optional[str] = None
+        self.events: List[Dict] = []
+        self.findings = []
+        self.kind = "api" if cfg.api else "llm" if cfg.llm else "web"
+        if self.kind == "api":
+            from .apisec import API_CATALOG
+            names = {c["id"]: c["name"] for c in API_CATALOG}
+        elif self.kind == "llm":
+            from .aisec import LLM_CATALOG
+            names = {c["id"]: c["name"] for c in LLM_CATALOG}
+        else:
+            names = {m: REGISTRY[m].name for m in REGISTRY}
+        self.modules = {m: {"id": m, "name": n, "status": "pending" if m in cfg.modules else "skipped",
+                            "findings": 0, "started": None, "finished": None, "error": None} for m, n in names.items()}
+        self.cancel_event = asyncio.Event()
+        self.task: Optional[asyncio.Task] = None
+        self.ctx: Optional[ScanContext] = None
+        self.client: Optional[SafeClient] = None
+        self.target_info: Dict = {}
+        self.site_summary: Dict = {}
+        self.extra: Dict = {}
+        self._last_save = 0.0
+
+    # ------------------------------------------------------------------
+    def log(self, msg: str, level: str = "info", module: str = ""):
+        if level == "debug" and len(self.events) > 3000:
+            return
+        self.events.append({"t": time.time(), "level": level, "module": module, "msg": msg[:500]})
+        if len(self.events) > 5000:
+            self.events = self.events[-4000:]
+
+    def on_finding(self, f):
+        self.findings.append(f)
+        if f.owasp in self.modules:
+            self.modules[f.owasp]["findings"] += 1
+        if f.status in ("confirmed", "potential") and f.severity in ("critical", "high", "medium"):
+            self.log(f"[{f.severity.upper()}] {f.title}", "finding", module=f.owasp)
+
+    def _passive(self, r: Resp):
+        ctx = self.ctx
+        if ctx is None or not r.body or len(ctx.passive_hits) > 200:
+            return
+        text = r.text[:400_000]
+        trigger = f"{r.method} {r.url[:200]}"
+        for label, rx in STACK_TRACES.items():
+            m = rx.search(text)
+            if m and ("stack", label) not in ctx.passive_hits:
+                ctx.passive_hits[("stack", label)] = {"url": r.url, "status": r.status, "trigger": trigger, "evidence": r.evidence(m.group(0))}
+        for label, rx in DEBUG_PAGES.items():
+            m = rx.search(text)
+            if m and ("debug", label) not in ctx.passive_hits:
+                ctx.passive_hits[("debug", label)] = {"url": r.url, "status": r.status, "trigger": trigger, "evidence": r.evidence(m.group(0))}
+        if r.status >= 400 or "error" in text[:3000].lower():
+            m = PATH_DISCLOSURE.search(text)
+            if m and ("path", "fs") not in ctx.passive_hits:
+                ctx.passive_hits[("path", "fs")] = {"url": r.url, "status": r.status, "trigger": trigger, "evidence": r.evidence(m.group(0))}
+                ctx.passive_hits[("path", "fs")]["label"] = m.group(0)
+
+    # ------------------------------------------------------------------
+    def snapshot(self, since: int = 0, full: bool = True) -> Dict:
+        findings = sorted((f.to_dict() for f in self.findings),
+                          key=lambda f: (STATUS_ORDER.get(f["status"], 9), SEV_ORDER.get(f["severity"], 9), -(f["cvss_score"] or 0)))
+        doc = {
+            "id": self.id, "org_id": self.org_id, "monitor_id": self.monitor_id, "target": self.target, "status": self.status, "phase": self.phase,
+            "progress": round(self.progress, 1), "created": self.created, "started": self.started,
+            "finished": self.finished, "error": self.error, "config": self.cfg.redacted(), "kind": self.kind,
+            "modules": list(self.modules.values()), "target_info": self.target_info,
+            "requests": self.client.count if self.client else self.extra.get("requests", 0),
+            "request_budget": self.cfg.max_requests,
+            "summary": summarize(findings),
+            "event_count": len(self.events),
+        }
+        if full:
+            doc["findings"] = findings
+            doc["site"] = self.site_summary
+            doc["extra"] = self.extra
+            doc["events"] = self.events[since:] if since else self.events[-400:]
+        return doc
+
+    def persist(self, force=False):
+        now = time.time()
+        # Distributed web nodes read scan progress from the database, so persist more often.
+        if force or now - self._last_save > (2 if config.ROLE != "all" else 5):
+            self._last_save = now
+            d = self.snapshot(full=True)
+            d["events"] = self.events[-1500:]
+            db.save(d)
+
+    # ------------------------------------------------------------------
+    async def run(self):
+        self.status = "running"
+        self.started = time.time()
+        self.log(f"Scan started for {self.target}")
+        try:
+            if self.kind == "api":
+                from .apisec import run_api_scan
+                await run_api_scan(self)
+            elif self.kind == "llm":
+                from .aisec import run_llm_scan
+                await run_llm_scan(self)
+            else:
+                await self._run()
+            if self.cancel_event.is_set():
+                raise ScanCancelled()
+            self.status = "completed"
+            self.log("Scan completed", "success")
+        except ScanCancelled:
+            self.status = "cancelled"
+            self.log("Scan cancelled by user", "warn")
+            for m in self.modules.values():
+                if m["status"] in ("pending", "running"):
+                    m["status"] = "cancelled"
+        except TargetError as e:
+            self.status = "failed"
+            self.error = str(e)
+            self.log(f"Target validation failed: {e}", "error")
+        except Exception as e:  # pragma: no cover - defensive
+            self.status = "failed"
+            self.error = f"{type(e).__name__}: {e}"
+            self.log("Fatal error: " + traceback.format_exc()[-800:], "error")
+        finally:
+            self.finished = time.time()
+            self.progress = 100.0 if self.status == "completed" else self.progress
+            self.phase = self.status
+            if self.client:
+                self.extra["requests"] = self.client.count
+                await self.client.close()
+            if self.ctx:
+                self.extra["tls"] = self.ctx.shared.get("tls")
+                self.extra["libraries"] = self.ctx.shared.get("libraries", [])
+            if self.status == "completed" and self.findings:
+                try:
+                    from . import intel
+                    await asyncio.wait_for(intel.enrich_scan(self), timeout=90)
+                except Exception as e:  # threat intel is best-effort; never fail a finished scan
+                    self.log(f"Threat-intelligence enrichment skipped: {type(e).__name__}", "warn")
+            self.persist(force=True)
+
+    async def _run(self):
+        # Phase 1 – validation & SSRF guard
+        self.phase = "validating"
+        url = normalize_target(self.target)
+        self.target = url
+        info = await validate_url(url)
+        self.target_info = {"host": info["host"], "ips": info["ips"], "port": info["port"], "scheme": info["scheme"]}
+        self.log(f"Resolved {info['host']} → {', '.join(info['ips'])} (public, allowed)")
+        self.progress = 2
+        self.client = SafeClient(url, self.cfg, self.cancel_event, on_response=self._passive)
+        ctx = ScanContext(self, self.client, self.cfg, url)
+        self.ctx = ctx
+
+        # Phase 2 – reachability & baselines
+        self.phase = "fingerprinting"
+        try:
+            base = await self.client.request("GET", url)
+        except httpx.HTTPError as e:
+            raise TargetError(f"Target unreachable: {type(e).__name__} {e}")
+        if base.url != url:
+            from urllib.parse import urlsplit
+            if (urlsplit(base.url).hostname or "") != info["host"]:
+                self.log(f"Target redirects off-host to {base.url}; scanning original host only", "warn")
+            else:
+                self.log(f"Target redirected to {base.url}")
+                url = base.url
+                ctx.__init__(self, self.client, self.cfg, url)
+                self.client.target_host = urlsplit(url).hostname
+        ctx.baseline = base
+        self.target_info.update({"final_url": base.url, "status": base.status, "server": base.h("server"),
+                                 "powered_by": base.h("x-powered-by"), "content_type": base.content_type,
+                                 "title": _title(base.text)})
+        self.log(f"Target reachable: HTTP {base.status} ({base.h('server') or 'server undisclosed'})")
+        for path in (f"/owaspscan-{rand_token(10)}", f"/owaspscan-{rand_token(10)}.php", f"/owaspscan-{rand_token(10)}/"):
+            r = await ctx.get(ctx.url(path))
+            if r:
+                ctx.soft404.append(r)
+        if any(r.status == 200 for r in ctx.soft404):
+            self.log("Soft-404 behaviour detected (unknown paths return 200); using content fingerprinting", "warn")
+        self.progress = 5
+
+        # Phase 3 – crawl
+        self.phase = "crawling"
+        self.log(f"Crawling (depth ≤ {self.cfg.max_depth}, ≤ {self.cfg.max_pages} pages)")
+
+        def crawl_progress(n, total):
+            self.progress = 5 + 20 * min(1.0, n / max(1, total))
+            self.persist()
+
+        try:
+            site = await Crawler(ctx).run(progress=crawl_progress)
+        except BudgetExceeded:
+            self.log("Request budget exhausted during crawl", "warn")
+            site = ctx.site
+        ctx.site = site
+        self.site_summary = site.summary()
+        self.log(f"Crawl finished: {len(site.pages)} pages, {len(site.forms)} forms, "
+                 f"{len([s for s in site.scripts if s.src])} scripts, {len(site.param_urls)} parameterised URLs, {len(site.js_endpoints)} API endpoints")
+        self.progress = 25
+
+        # Phase 4 – modules (isolated)
+        self.phase = "testing"
+        mods = [m for m in REGISTRY if m in self.cfg.modules]
+        for i, mid in enumerate(mods):
+            if self.cancel_event.is_set():
+                raise ScanCancelled()
+            mod = self.modules[mid]
+            mod["status"] = "running"
+            mod["started"] = time.time()
+            ctx.current_module = mid
+            self.log(f"Running {REGISTRY[mid].title}", module=mid)
+            try:
+                await REGISTRY[mid].run(ctx)
+                mod["status"] = "completed"
+            except ScanCancelled:
+                mod["status"] = "cancelled"
+                raise
+            except BudgetExceeded:
+                mod["status"] = "partial"
+                mod["error"] = "Request budget exhausted"
+                self.log("Request budget exhausted – module stopped early", "warn", module=mid)
+                self.client.max += 60  # allow remaining modules to run passive checks
+            except Exception as e:
+                mod["status"] = "failed"
+                mod["error"] = f"{type(e).__name__}: {e}"
+                self.log(f"Module {mid} failed: {type(e).__name__}: {e}\n{traceback.format_exc()[-600:]}", "error", module=mid)
+            mod["finished"] = time.time()
+            self.progress = 25 + 73 * (i + 1) / len(mods)
+            self.persist()
+        ctx.current_module = ""
+        self.phase = "reporting"
+        self.progress = 99
+
+
+def _title(html: str) -> str:
+    import re
+    m = re.search(r"<title[^>]*>([^<]{0,200})", html, re.I)
+    return m.group(1).strip() if m else ""
+
+
+class ScanManager:
+    def __init__(self):
+        self.active: Dict[str, Scan] = {}
+        self.sem = asyncio.Semaphore(config.MAX_CONCURRENT_SCANS)
+
+    def start(self, target: str, cfg: ScanConfig, org_id: str, user_id: str = "", monitor_id: Optional[str] = None) -> Scan:
+        scan = Scan(target, cfg, org_id, user_id, monitor_id)
+        if config.ROLE == "api":  # web node: persist as queued and hand to a worker
+            from . import taskqueue
+            scan.persist(force=True)
+            taskqueue.enqueue("scan", org_id, scan.id, {"target": target, "config": cfg.model_dump(), "user_id": user_id,
+                                                         "monitor_id": monitor_id, "created": scan.created})
+            return scan
+        return self.run_local(scan)
+
+    def run_local(self, scan: Scan) -> Scan:
+        self.active[scan.id] = scan
+        scan.persist(force=True)
+
+        async def runner():
+            try:
+                async with self.sem:
+                    if scan.cancel_event.is_set():
+                        scan.status = "cancelled"
+                        scan.finished = time.time()
+                        scan.persist(force=True)
+                        return
+                    await scan.run()
+            finally:
+                scan.done.set()
+            await asyncio.sleep(600)
+            self.active.pop(scan.id, None)
+
+        scan.task = asyncio.create_task(runner())
+        return scan
+
+    def cancel(self, scan_id: str) -> bool:
+        s = self.active.get(scan_id)
+        if not s or s.status not in ("queued", "running"):
+            return False
+        s.cancel_event.set()
+        s.log("Cancellation requested", "warn")
+        return True
+
+
+manager: Optional[ScanManager] = None
+
+
+def get_manager() -> ScanManager:
+    global manager
+    if manager is None:
+        manager = ScanManager()
+    return manager

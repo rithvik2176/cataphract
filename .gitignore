@@ -1,0 +1,61 @@
+.venv/
+.venv-tools/
+__pycache__/
+*.pyc
+# Runtime data: SQLite DB, repository clones, worktrees and the secret-encryption key
+data/
+*.pem
+.env
+testrepos/
+
+# --- Added at Git setup (2026-11-29); the entries above are the originals ---
+
+# Secrets and environment files (.env.example is the committed template)
+.env.*
+!.env.example
+*.key
+*.p12
+*.pfx
+*.crt
+id_rsa*
+id_ed25519*
+secrets/
+credentials*.json
+
+# Virtual environments
+venv/
+env/
+.venv*/
+
+# Python caches and tool output
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Node / frontend build output
+node_modules/
+dist/
+build/
+
+# Local databases and logs
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Local lab output (captured e-mails can contain invite/reset tokens)
+testlab/smtp_sink.jsonl
+
+# Impeccable local state (mocks, questions and review captures carry their own .gitignore)
+.impeccable/config.local.json
+.impeccable/hook.cache.json
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

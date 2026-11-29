@@ -1,0 +1,140 @@
+rules:
+  # ---------------------------------------------------------------- JavaScript / TypeScript (taint mode)
+  - id: cataphract.js.sqli
+    message: Request data flows into a SQL query string
+    severity: ERROR
+    languages: [javascript, typescript]
+    metadata: {vclass: sqli, cwe: CWE-89}
+    mode: taint
+    pattern-sources:
+      - pattern-either:
+          - pattern: $REQ.query
+          - pattern: $REQ.body
+          - pattern: $REQ.params
+          - pattern: $REQ.cookies
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.query($Q, ...)
+              - pattern: $DB.execute($Q, ...)
+              - pattern: $DB.raw($Q, ...)
+              - pattern: $DB.$queryRawUnsafe($Q, ...)
+          - focus-metavariable: $Q
+  - id: cataphract.js.cmdi
+    message: Request data flows into a shell command
+    severity: ERROR
+    languages: [javascript, typescript]
+    metadata: {vclass: cmdi, cwe: CWE-78}
+    mode: taint
+    pattern-sources:
+      - pattern-either: [{pattern: $REQ.query}, {pattern: $REQ.body}, {pattern: $REQ.params}]
+    pattern-sinks:
+      - pattern-either:
+          - pattern: child_process.exec(...)
+          - pattern: exec(...)
+          - pattern: execSync(...)
+          - pattern: $CP.exec(...)
+          - pattern: $CP.execSync(...)
+  - id: cataphract.js.xss
+    message: Request data written into an HTML response without encoding
+    severity: WARNING
+    languages: [javascript, typescript]
+    metadata: {vclass: xss, cwe: CWE-79}
+    mode: taint
+    pattern-sources:
+      - pattern-either: [{pattern: $REQ.query}, {pattern: $REQ.body}, {pattern: $REQ.params}]
+    pattern-sinks:
+      - pattern-either:
+          - pattern: $RES.send(...)
+          - pattern: $RES.write(...)
+          - pattern: $EL.innerHTML = $X
+    pattern-sanitizers:
+      - pattern-either: [{pattern: escape(...)}, {pattern: escapeHtml(...)}, {pattern: DOMPurify.sanitize(...)}, {pattern: encodeURIComponent(...)}]
+  - id: cataphract.js.redirect
+    message: Request data used as redirect target
+    severity: WARNING
+    languages: [javascript, typescript]
+    metadata: {vclass: redirect, cwe: CWE-601}
+    mode: taint
+    pattern-sources:
+      - pattern-either: [{pattern: $REQ.query}, {pattern: $REQ.body}, {pattern: $REQ.params}]
+    pattern-sinks:
+      - pattern: $RES.redirect(...)
+  - id: cataphract.js.path
+    message: Request data used in a filesystem path
+    severity: ERROR
+    languages: [javascript, typescript]
+    metadata: {vclass: path, cwe: CWE-22}
+    mode: taint
+    pattern-sources:
+      - pattern-either: [{pattern: $REQ.query}, {pattern: $REQ.body}, {pattern: $REQ.params}]
+    pattern-sinks:
+      - pattern-either:
+          - pattern: fs.readFile(...)
+          - pattern: fs.readFileSync(...)
+          - pattern: fs.createReadStream(...)
+          - pattern: $RES.sendFile(...)
+    pattern-sanitizers:
+      - pattern: path.basename(...)
+  - id: cataphract.js.cors-reflect
+    message: CORS origin reflected from request
+    severity: WARNING
+    languages: [javascript, typescript]
+    metadata: {vclass: cors, cwe: CWE-942}
+    pattern-either:
+      - pattern: '$RES.setHeader("Access-Control-Allow-Origin", $REQ.headers.origin)'
+      - pattern: '$RES.header("Access-Control-Allow-Origin", $REQ.headers.origin)'
+      - pattern: 'cors({origin: true, credentials: true, ...})'
+  # ---------------------------------------------------------------- Python (pattern mode, complements the AST tracer)
+  - id: cataphract.py.sqli-fstring
+    message: SQL built with string formatting
+    severity: ERROR
+    languages: [python]
+    metadata: {vclass: sqli, cwe: CWE-89}
+    pattern-either:
+      - pattern: $C.execute(f"...", ...)
+      - pattern: $C.execute("..." + $X, ...)
+      - pattern: $C.execute("..." % $X, ...)
+      - pattern: $C.execute("...".format(...), ...)
+  - id: cataphract.py.cmdi
+    message: Shell command execution
+    severity: WARNING
+    languages: [python]
+    metadata: {vclass: cmdi, cwe: CWE-78}
+    pattern-either:
+      - pattern: os.system($X)
+      - pattern: subprocess.$F($X, ..., shell=True, ...)
+  - id: cataphract.py.cors-reflect
+    message: CORS origin reflected from request headers
+    severity: WARNING
+    languages: [python]
+    metadata: {vclass: cors, cwe: CWE-942}
+    pattern-either:
+      - pattern: |
+          $O = $REQ.headers.get("origin")
+          ...
+          $R.headers["Access-Control-Allow-Origin"] = $O
+      - pattern: CORSMiddleware(..., allow_origins=["*"], allow_credentials=True, ...)
+  - id: cataphract.py.cookie-insecure
+    message: Cookie set without HttpOnly/Secure
+    severity: INFO
+    languages: [python]
+    metadata: {vclass: cookie, cwe: CWE-1004}
+    patterns:
+      - pattern: $R.set_cookie(...)
+      - pattern-not: $R.set_cookie(..., httponly=True, ..., secure=True, ...)
+      - pattern-not: $R.set_cookie(..., secure=True, ..., httponly=True, ...)
+  - id: cataphract.py.pickle
+    message: Deserialization of untrusted data
+    severity: ERROR
+    languages: [python]
+    metadata: {vclass: deser, cwe: CWE-502}
+    pattern-either:
+      - pattern: pickle.loads(...)
+      - pattern: yaml.load($X)
+  - id: cataphract.generic.secret-in-code
+    message: Hard-coded credential
+    severity: WARNING
+    languages: [python, javascript, typescript]
+    metadata: {vclass: secret, cwe: CWE-798}
+    pattern-regex: (?i)(?:password|secret|api_?key|token)\s*[:=]\s*['"][A-Za-z0-9_\-+/=]{12,}['"]

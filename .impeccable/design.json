@@ -1,0 +1,638 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-29T00:00:00Z",
+  "title": "Design System: Cataphract",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Banknote Paper",
+        "purpose": "Page ground and sticky top bar.",
+        "tonalRamp": [
+          "oklch(15% 0.002 126)",
+          "oklch(26% 0.002 126)",
+          "oklch(38% 0.002 126)",
+          "oklch(49% 0.003 126)",
+          "oklch(61% 0.004 126)",
+          "oklch(72% 0.006 126)",
+          "oklch(84% 0.008 126)",
+          "oklch(95% 0.010 126)"
+        ]
+      },
+      "paper-recessed": {
+        "role": "neutral",
+        "displayName": "Recessed Paper",
+        "purpose": "Disabled inputs, progress and stack tracks.",
+        "tonalRamp": [
+          "oklch(15% 0.003 129)",
+          "oklch(26% 0.003 129)",
+          "oklch(38% 0.003 129)",
+          "oklch(49% 0.003 129)",
+          "oklch(61% 0.006 129)",
+          "oklch(72% 0.008 129)",
+          "oklch(84% 0.010 129)",
+          "oklch(95% 0.011 129)"
+        ]
+      },
+      "sheet": {
+        "role": "neutral",
+        "displayName": "Sheet",
+        "purpose": "Cards, tables, inputs, drawer, buttons at rest.",
+        "tonalRamp": [
+          "oklch(15% 0.001 118)",
+          "oklch(26% 0.001 118)",
+          "oklch(38% 0.001 118)",
+          "oklch(49% 0.001 118)",
+          "oklch(61% 0.002 118)",
+          "oklch(72% 0.003 118)",
+          "oklch(84% 0.004 118)",
+          "oklch(95% 0.005 118)"
+        ]
+      },
+      "sheet-second": {
+        "role": "neutral",
+        "displayName": "Second Impression",
+        "purpose": "Code blocks, console, row hover, nested boxes.",
+        "tonalRamp": [
+          "oklch(15% 0.002 129)",
+          "oklch(26% 0.002 129)",
+          "oklch(38% 0.002 129)",
+          "oklch(49% 0.002 129)",
+          "oklch(61% 0.004 129)",
+          "oklch(72% 0.005 129)",
+          "oklch(84% 0.007 129)",
+          "oklch(95% 0.008 129)"
+        ]
+      },
+      "hover-wash": {
+        "role": "neutral",
+        "displayName": "Hover Wash",
+        "purpose": "Button and console-line hover.",
+        "tonalRamp": [
+          "oklch(15% 0.003 133)",
+          "oklch(26% 0.003 133)",
+          "oklch(38% 0.003 133)",
+          "oklch(49% 0.003 133)",
+          "oklch(61% 0.005 133)",
+          "oklch(72% 0.008 133)",
+          "oklch(84% 0.010 133)",
+          "oklch(95% 0.012 133)"
+        ]
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "purpose": "All 1px rules and card borders.",
+        "tonalRamp": [
+          "oklch(15% 0.004 136)",
+          "oklch(26% 0.004 136)",
+          "oklch(38% 0.004 136)",
+          "oklch(49% 0.006 136)",
+          "oklch(61% 0.009 136)",
+          "oklch(72% 0.012 136)",
+          "oklch(84% 0.015 136)",
+          "oklch(95% 0.013 136)"
+        ]
+      },
+      "hairline-strong": {
+        "role": "neutral",
+        "displayName": "Strong Hairline",
+        "purpose": "Inputs, buttons, badges, microprint lines.",
+        "tonalRamp": [
+          "oklch(15% 0.005 148)",
+          "oklch(26% 0.005 148)",
+          "oklch(38% 0.006 148)",
+          "oklch(49% 0.009 148)",
+          "oklch(61% 0.013 148)",
+          "oklch(72% 0.016 148)",
+          "oklch(84% 0.017 148)",
+          "oklch(95% 0.014 148)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "purpose": "Primary text; table-head rule.",
+        "tonalRamp": [
+          "oklch(15% 0.017 173)",
+          "oklch(26% 0.019 173)",
+          "oklch(38% 0.015 173)",
+          "oklch(49% 0.011 173)",
+          "oklch(61% 0.008 173)",
+          "oklch(72% 0.005 173)",
+          "oklch(84% 0.005 173)",
+          "oklch(95% 0.005 173)"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Ink 2",
+        "purpose": "Secondary text.",
+        "tonalRamp": [
+          "oklch(15% 0.015 170)",
+          "oklch(26% 0.019 170)",
+          "oklch(38% 0.023 170)",
+          "oklch(49% 0.018 170)",
+          "oklch(61% 0.014 170)",
+          "oklch(72% 0.010 170)",
+          "oklch(84% 0.006 170)",
+          "oklch(95% 0.006 170)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "purpose": "Labels, column heads, KPI corner bands.",
+        "tonalRamp": [
+          "oklch(15% 0.010 166)",
+          "oklch(26% 0.014 166)",
+          "oklch(38% 0.018 166)",
+          "oklch(49% 0.021 166)",
+          "oklch(61% 0.017 166)",
+          "oklch(72% 0.014 166)",
+          "oklch(84% 0.010 166)",
+          "oklch(95% 0.006 166)"
+        ]
+      },
+      "dim": {
+        "role": "neutral",
+        "displayName": "Dim",
+        "purpose": "Tertiary text, timestamps.",
+        "tonalRamp": [
+          "oklch(15% 0.005 162)",
+          "oklch(26% 0.009 162)",
+          "oklch(38% 0.012 162)",
+          "oklch(49% 0.016 162)",
+          "oklch(61% 0.018 162)",
+          "oklch(72% 0.015 162)",
+          "oklch(84% 0.011 162)",
+          "oklch(95% 0.008 162)"
+        ]
+      },
+      "intaglio": {
+        "role": "primary",
+        "displayName": "Intaglio Green",
+        "purpose": "Rail, primary actions, headings, KPI values, selected states.",
+        "tonalRamp": [
+          "oklch(15% 0.036 179)",
+          "oklch(26% 0.045 179)",
+          "oklch(38% 0.045 179)",
+          "oklch(49% 0.036 179)",
+          "oklch(61% 0.027 179)",
+          "oklch(72% 0.018 179)",
+          "oklch(84% 0.012 179)",
+          "oklch(95% 0.012 179)"
+        ]
+      },
+      "intaglio-2": {
+        "role": "primary",
+        "displayName": "Deep Teal Impression",
+        "purpose": "Primary hover, second impression of intaglio.",
+        "tonalRamp": [
+          "oklch(15% 0.036 185)",
+          "oklch(26% 0.046 185)",
+          "oklch(38% 0.057 185)",
+          "oklch(49% 0.049 185)",
+          "oklch(61% 0.038 185)",
+          "oklch(72% 0.028 185)",
+          "oklch(84% 0.017 185)",
+          "oklch(95% 0.015 185)"
+        ]
+      },
+      "intaglio-tint": {
+        "role": "primary",
+        "displayName": "Intaglio Tint",
+        "purpose": "Selected chips, segmented controls, avatars.",
+        "tonalRamp": [
+          "oklch(15% 0.003 157)",
+          "oklch(26% 0.003 157)",
+          "oklch(38% 0.003 157)",
+          "oklch(49% 0.004 157)",
+          "oklch(61% 0.006 157)",
+          "oklch(72% 0.008 157)",
+          "oklch(84% 0.011 157)",
+          "oklch(95% 0.012 157)"
+        ]
+      },
+      "seal": {
+        "role": "secondary",
+        "displayName": "Seal Maroon",
+        "purpose": "Verification marks only: seal, proof label, proven status.",
+        "tonalRamp": [
+          "oklch(15% 0.077 5)",
+          "oklch(26% 0.100 5)",
+          "oklch(38% 0.123 5)",
+          "oklch(49% 0.107 5)",
+          "oklch(61% 0.084 5)",
+          "oklch(72% 0.061 5)",
+          "oklch(84% 0.037 5)",
+          "oklch(95% 0.032 5)"
+        ]
+      },
+      "serial": {
+        "role": "secondary",
+        "displayName": "Serial Red",
+        "purpose": "Serial numerals (S·/F·) and P1 only.",
+        "tonalRamp": [
+          "oklch(15% 0.081 22)",
+          "oklch(26% 0.119 22)",
+          "oklch(38% 0.157 22)",
+          "oklch(49% 0.195 22)",
+          "oklch(61% 0.182 22)",
+          "oklch(72% 0.144 22)",
+          "oklch(84% 0.106 22)",
+          "oklch(95% 0.068 22)"
+        ]
+      },
+      "steel": {
+        "role": "tertiary",
+        "displayName": "Steel Blue",
+        "purpose": "Links, information, focus ring, running state, low severity.",
+        "tonalRamp": [
+          "oklch(15% 0.038 247)",
+          "oklch(26% 0.050 247)",
+          "oklch(38% 0.062 247)",
+          "oklch(49% 0.058 247)",
+          "oklch(61% 0.046 247)",
+          "oklch(72% 0.034 247)",
+          "oklch(84% 0.022 247)",
+          "oklch(95% 0.017 247)"
+        ]
+      },
+      "ok": {
+        "role": "state",
+        "displayName": "Ledger Green",
+        "purpose": "Success, completed, grade A.",
+        "tonalRamp": [
+          "oklch(15% 0.041 155)",
+          "oklch(26% 0.057 155)",
+          "oklch(38% 0.072 155)",
+          "oklch(49% 0.084 155)",
+          "oklch(61% 0.068 155)",
+          "oklch(72% 0.052 155)",
+          "oklch(84% 0.037 155)",
+          "oklch(95% 0.021 155)"
+        ]
+      },
+      "ok-bg": {
+        "role": "state",
+        "displayName": "Ledger Wash",
+        "purpose": "Success background tint.",
+        "tonalRamp": [
+          "oklch(15% 0.004 151)",
+          "oklch(26% 0.004 151)",
+          "oklch(38% 0.004 151)",
+          "oklch(49% 0.005 151)",
+          "oklch(61% 0.008 151)",
+          "oklch(72% 0.011 151)",
+          "oklch(84% 0.014 151)",
+          "oklch(95% 0.016 151)"
+        ]
+      },
+      "warn": {
+        "role": "state",
+        "displayName": "Ochre",
+        "purpose": "Warnings, potential, inferred, cancelled.",
+        "tonalRamp": [
+          "oklch(15% 0.046 73)",
+          "oklch(26% 0.066 73)",
+          "oklch(38% 0.086 73)",
+          "oklch(49% 0.105 73)",
+          "oklch(61% 0.091 73)",
+          "oklch(72% 0.071 73)",
+          "oklch(84% 0.051 73)",
+          "oklch(95% 0.032 73)"
+        ]
+      },
+      "err": {
+        "role": "state",
+        "displayName": "Error Red",
+        "purpose": "Errors, failed, confirmed tag.",
+        "tonalRamp": [
+          "oklch(15% 0.086 22)",
+          "oklch(26% 0.121 22)",
+          "oklch(38% 0.155 22)",
+          "oklch(49% 0.188 22)",
+          "oklch(61% 0.154 22)",
+          "oklch(72% 0.119 22)",
+          "oklch(84% 0.085 22)",
+          "oklch(95% 0.050 22)"
+        ]
+      },
+      "critical": {
+        "role": "state",
+        "displayName": "Critical",
+        "purpose": "Critical severity ink and grade F.",
+        "tonalRamp": [
+          "oklch(15% 0.086 22)",
+          "oklch(26% 0.121 22)",
+          "oklch(38% 0.155 22)",
+          "oklch(49% 0.188 22)",
+          "oklch(61% 0.154 22)",
+          "oklch(72% 0.119 22)",
+          "oklch(84% 0.085 22)",
+          "oklch(95% 0.050 22)"
+        ]
+      },
+      "high": {
+        "role": "state",
+        "displayName": "Burnt Orange",
+        "purpose": "High severity ink.",
+        "tonalRamp": [
+          "oklch(15% 0.054 46)",
+          "oklch(26% 0.080 46)",
+          "oklch(38% 0.106 46)",
+          "oklch(49% 0.133 46)",
+          "oklch(61% 0.129 46)",
+          "oklch(72% 0.103 46)",
+          "oklch(84% 0.076 46)",
+          "oklch(95% 0.050 46)"
+        ]
+      },
+      "medium": {
+        "role": "state",
+        "displayName": "Mustard",
+        "purpose": "Medium severity ink.",
+        "tonalRamp": [
+          "oklch(15% 0.043 87)",
+          "oklch(26% 0.063 87)",
+          "oklch(38% 0.082 87)",
+          "oklch(49% 0.102 87)",
+          "oklch(61% 0.092 87)",
+          "oklch(72% 0.072 87)",
+          "oklch(84% 0.053 87)",
+          "oklch(95% 0.033 87)"
+        ]
+      },
+      "info": {
+        "role": "state",
+        "displayName": "Grey Green",
+        "purpose": "Informational severity ink.",
+        "tonalRamp": [
+          "oklch(15% 0.008 166)",
+          "oklch(26% 0.011 166)",
+          "oklch(38% 0.014 166)",
+          "oklch(49% 0.018 166)",
+          "oklch(61% 0.016 166)",
+          "oklch(72% 0.012 166)",
+          "oklch(84% 0.009 166)",
+          "oklch(95% 0.006 166)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "New Scan hero title only, intaglio green."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page title in intaglio green; 21px under 760px; drawer titles 18px."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card headers in intaglio green."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "All interface text; prose capped at 75ch; tabular figures on."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase letterspaced column heads, meta labels, section heads, badges."
+      },
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "KPI values in intaglio green."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Serials, code, URLs, key-value data, counts, scores, times."
+      }
+    },
+    "shadows": [
+      {
+        "name": "float",
+        "value": "0 10px 30px -18px rgba(15,59,51,.35)",
+        "purpose": "New Scan URL bar."
+      },
+      {
+        "name": "menu",
+        "value": "0 18px 36px -18px rgba(15,59,51,.45)",
+        "purpose": "Dropdown menus."
+      },
+      {
+        "name": "drawer",
+        "value": "-24px 0 48px -32px rgba(15,59,51,.45)",
+        "purpose": "Open finding drawer."
+      },
+      {
+        "name": "toast",
+        "value": "0 12px 28px -14px rgba(15,59,51,.6)",
+        "purpose": "Intaglio toast."
+      },
+      {
+        "name": "auth-card",
+        "value": "0 24px 60px -36px rgba(15,59,51,.55)",
+        "purpose": "Sign-in card."
+      },
+      {
+        "name": "focus-wash",
+        "value": "0 0 0 3px color-mix(in srgb, #0f3b33 14%, transparent)",
+        "purpose": "Focused inputs."
+      },
+      {
+        "name": "nav-active",
+        "value": "inset 0 0 0 1px rgba(248,249,245,.22)",
+        "purpose": "Active rail link outline."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(.16, 1, .3, 1)",
+        "purpose": "Exponential ease-out for every transition and the seal print."
+      },
+      {
+        "name": "state-transition",
+        "value": "150ms",
+        "purpose": "Button and input background/border changes."
+      },
+      {
+        "name": "drawer",
+        "value": "350ms",
+        "purpose": "Drawer slide-in; scrim fades over 250ms."
+      },
+      {
+        "name": "seal-print",
+        "value": "600ms",
+        "purpose": "One-time stroke draw of the seal rosette (dashoffset 1000 to 0) on large seals in the drawer and proven paths."
+      },
+      {
+        "name": "running-pulse",
+        "value": "1.2s infinite",
+        "purpose": "Running pill dot pulse and module/agent progress slide."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce",
+        "purpose": "Seal print removed (static seal); all animations and transitions collapse to 0.01ms."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact",
+        "value": "1100px"
+      },
+      {
+        "name": "mobile",
+        "value": "760px"
+      }
+    ],
+    "textures": {
+      "microprint": {
+        "value": "repeating-linear-gradient(90deg, var(--line-2) 0 1px, transparent 1px 3px)",
+        "purpose": "Section divider 4px below every card header at 70% opacity."
+      },
+      "engraving": {
+        "value": "repeating-linear-gradient(0deg, rgba(248,249,245,.028) 0 1px, transparent 1px 4px)",
+        "purpose": "Faint line engraving on the rail; the auth screen uses an intaglio-ink variant at 3.5%."
+      },
+      "theme": "Light only. No dark theme exists; recorded as a known gap."
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Intaglio-inked primary action (New scan, Run scan, Approve).",
+      "html": "<button class=\"ds-btn ds-btn-primary\">New scan</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 14px;border-radius:3px;font:600 13px/1 var(--sans,'Libre Franklin',sans-serif);cursor:pointer;transition:background .15s cubic-bezier(.16,1,.3,1),border-color .15s cubic-bezier(.16,1,.3,1)} .ds-btn-primary{background:var(--intaglio,#0f3b33);color:#f8f9f5;border:1px solid var(--intaglio,#0f3b33)} .ds-btn-primary:hover{background:var(--intaglio-2,#18504a);border-color:var(--intaglio-2,#18504a)} .ds-btn:focus-visible{outline:2px solid var(--steel,#2c4f6e);outline-offset:2px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Sheet button with strong hairline.",
+      "html": "<button class=\"ds-btn2\">Export</button>",
+      "css": ".ds-btn2{height:34px;padding:0 14px;border-radius:3px;border:1px solid var(--line-2,#b6c1b7);background:var(--panel,#f8f9f5);color:var(--fg,#13201c);font:600 13px/1 var(--sans,'Libre Franklin',sans-serif);cursor:pointer;transition:background .15s cubic-bezier(.16,1,.3,1)} .ds-btn2:hover{background:var(--hover,#e9eee6);border-color:#9eaba2} .ds-btn2:focus-visible{outline:2px solid var(--steel,#2c4f6e);outline-offset:2px}"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "36px sheet field; intaglio border and wash on focus.",
+      "html": "<input class=\"ds-inp\" placeholder=\"https://app.example.com\">",
+      "css": ".ds-inp{width:280px;height:36px;padding:0 11px;border-radius:3px;border:1px solid var(--line-2,#b6c1b7);background:var(--panel,#f8f9f5);color:var(--fg,#13201c);font:14px var(--sans,'Libre Franklin',sans-serif);outline:none;transition:border-color .15s,box-shadow .15s} .ds-inp::placeholder{color:#6b7973} .ds-inp:focus{border-color:var(--intaglio,#0f3b33);box-shadow:0 0 0 3px color-mix(in srgb,#0f3b33 14%,transparent)}"
+    },
+    {
+      "name": "Rail Navigation",
+      "kind": "nav",
+      "refersTo": "nav-rail",
+      "description": "Intaglio rail with line engraving; active link washed with an inset outline.",
+      "html": "<nav class=\"ds-rail\"><b>CATAPHRACT</b><a class=\"on\">Scans <span>12</span></a><a>Attack surface</a><a>Threat intel</a></nav>",
+      "css": ".ds-rail{width:236px;padding:18px 12px;background:#0f3b33 repeating-linear-gradient(0deg,rgba(248,249,245,.028) 0 1px,transparent 1px 4px);display:flex;flex-direction:column;gap:2px;font:500 14px var(--sans,'Libre Franklin',sans-serif)} .ds-rail b{color:#fff;font-weight:800;font-size:15px;letter-spacing:.2em;padding:4px 10px 18px} .ds-rail a{display:flex;padding:8px 10px;border-radius:2px;color:#cfe0d8;cursor:pointer} .ds-rail a:hover{background:rgba(248,249,245,.07);color:#fff} .ds-rail a.on{background:rgba(248,249,245,.11);color:#fff;box-shadow:inset 0 0 0 1px rgba(248,249,245,.22)} .ds-rail a span{margin-left:auto;font:11px 'Red Hat Mono',monospace;color:#a9c2b8}"
+    },
+    {
+      "name": "Severity Badges",
+      "kind": "chip",
+      "refersTo": "severity-badge",
+      "description": "Stamped ink: outlined uppercase with a square dot; critical tinted, info dashed.",
+      "html": "<span class=\"ds-sev c\">Critical</span> <span class=\"ds-sev h\">High</span> <span class=\"ds-sev m\">Medium</span> <span class=\"ds-sev l\">Low</span> <span class=\"ds-sev i\">Info</span>",
+      "css": ".ds-sev{display:inline-flex;align-items:center;gap:6px;font:750 10.5px var(--sans,'Libre Franklin',sans-serif);letter-spacing:.08em;text-transform:uppercase;padding:2px 7px;border-radius:2px;border:1px solid currentColor} .ds-sev::before{content:'';width:6px;height:6px;background:currentColor} .ds-sev.c{color:#b3122a;background:color-mix(in srgb,#b3122a 7%,transparent)} .ds-sev.h{color:#b04e12} .ds-sev.m{color:#846400} .ds-sev.l{color:#2c4f6e} .ds-sev.i{color:#5f6c66;border-style:dashed}"
+    },
+    {
+      "name": "Card with Microprint Header",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Sheet card; intaglio title over hairline plus microprint rule.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-h\">Top findings</div><div class=\"ds-card-b\">Card body on the sheet.</div></div>",
+      "css": ".ds-card{width:320px;background:var(--panel,#f8f9f5);border:1px solid var(--line,#cfd6cc);border-radius:3px;font:14px/1.5 var(--sans,'Libre Franklin',sans-serif);color:#13201c} .ds-card-h{position:relative;padding:13px 16px 12px;border-bottom:1px solid var(--line,#cfd6cc);font-weight:700;font-size:13.5px;color:#0f3b33} .ds-card-h::after{content:'';position:absolute;left:0;right:0;bottom:-4px;height:1px;background:repeating-linear-gradient(90deg,#b6c1b7 0 1px,transparent 1px 3px);opacity:.7} .ds-card-b{padding:16px}"
+    },
+    {
+      "name": "KPI Stub",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Certificate stub: muted label with swatch, intaglio numeral, muted mono band at top right.",
+      "html": "<div class=\"ds-kpi\"><span class=\"ds-sn\">9.0–10.0</span><div class=\"ds-l\"><i></i>Critical</div><div class=\"ds-v\">28</div></div>",
+      "css": ".ds-kpi{position:relative;width:200px;padding:14px 16px;background:#f8f9f5;border:1px solid #cfd6cc;border-radius:3px;font-family:'Libre Franklin',sans-serif} .ds-sn{position:absolute;top:12px;right:14px;font:11px 'Red Hat Mono',monospace;color:#56655e;letter-spacing:.02em} .ds-l{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#56655e} .ds-l i{width:8px;height:8px;flex:none;background:#b3122a} .ds-v{font-size:25px;font-weight:750;letter-spacing:-.02em;color:#0f3b33;margin-top:4px}"
+    },
+    {
+      "name": "Serial and Proof Row",
+      "kind": "custom",
+      "refersTo": "proof-mark",
+      "description": "Certificate-stub table row: red mono serial first, then the maroon seal with its proof label.",
+      "html": "<table class=\"ds-tbl\"><thead><tr><th>Finding no.</th><th>Title</th><th>Verification</th></tr></thead><tbody><tr><td class=\"ds-serial\">F·3A9C1E</td><td>SQL injection in /search</td><td><span class=\"ds-proof\"><svg class=\"ds-seal\" viewBox=\"0 0 48 48\" aria-hidden=\"true\"><g fill=\"none\" stroke=\"currentColor\" stroke-linejoin=\"round\"><circle cx=\"24\" cy=\"24\" r=\"22.5\" stroke-width=\"1.6\"/><circle cx=\"24\" cy=\"24\" r=\"20\" stroke-width=\".6\"/><path class=\"ds-seal-rose\" pathLength=\"1000\" stroke-width=\".7\" d=\"M40 24 C30 30 12 32 8 27 C6 22 30 14 39 17 C42 20 24 30 16 33 C8 36 22 10 26 8 C30 6 30 40 24 40 C18 40 18 8 22 8 C26 8 40 36 32 33 C24 30 6 20 9 17 C12 14 42 22 40 27 C38 32 18 30 8 24\"/></g></svg>Exploit proven</span></td></tr></tbody></table>",
+      "css": ".ds-tbl{border-collapse:collapse;font:14px/1.5 'Libre Franklin',sans-serif;color:#13201c;background:#f8f9f5} .ds-tbl th{text-align:left;font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#56655e;padding:10px 14px;border-bottom:1px solid #13201c} .ds-tbl td{padding:11px 14px;border-bottom:1px solid #cfd6cc} .ds-tbl tbody tr:hover{background:#f1f4ee} .ds-serial{font:12px 'Red Hat Mono',monospace;color:#c8102e;letter-spacing:.02em;white-space:nowrap} .ds-proof{display:inline-flex;align-items:center;gap:6px;color:#7a1f3d;font-size:11px;font-weight:750;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap} .ds-seal{width:20px;height:20px}"
+    },
+    {
+      "name": "Verification Seal",
+      "kind": "custom",
+      "refersTo": "proof-mark",
+      "description": "The signature rosette at 44px on proven paths and the drawer; prints in once over 600ms, static under reduced motion. The snippet path approximates the authored hypotrochoid in frontend/brand/seal.svg.",
+      "html": "<svg class=\"ds-seal ds-seal-lg\" viewBox=\"0 0 48 48\" aria-hidden=\"true\"><g fill=\"none\" stroke=\"currentColor\" stroke-linejoin=\"round\"><circle cx=\"24\" cy=\"24\" r=\"22.5\" stroke-width=\"1.6\"/><circle cx=\"24\" cy=\"24\" r=\"20\" stroke-width=\".6\"/><path class=\"ds-seal-rose\" pathLength=\"1000\" stroke-width=\".7\" d=\"M40 24 C30 30 12 32 8 27 C6 22 30 14 39 17 C42 20 24 30 16 33 C8 36 22 10 26 8 C30 6 30 40 24 40 C18 40 18 8 22 8 C26 8 40 36 32 33 C24 30 6 20 9 17 C12 14 42 22 40 27 C38 32 18 30 8 24\"/></g></svg>",
+      "css": ".ds-seal-lg{width:44px;height:44px;color:#7a1f3d} .ds-seal-lg .ds-seal-rose{stroke-dasharray:1000;animation:ds-print .6s cubic-bezier(.16,1,.3,1) both} @keyframes ds-print{from{stroke-dashoffset:1000}to{stroke-dashoffset:0}} @media (prefers-reduced-motion:reduce){.ds-seal-lg .ds-seal-rose{animation:none}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Intaglio",
+    "overview": "Cataphract is a security console printed like a banknote. The ground is pale banknote paper, panels are lighter sheets laid on it, and every structure is drawn in ink: a deep intaglio green that carries the rail, the primary actions and the headings, with hairline rules where other consoles use fills and shadows. Proof is treated the way security printing treats authenticity. Each scan and finding carries a serial number in red mono, and anything actually proven carries a small guilloche seal in maroon. The seal is the system's signature, and its scarcity is what makes it legible as proof.\n\nDensity is that of a working ledger: 14px body, tight 10-12px row padding, uppercase letterspaced column heads over a heavy ink rule, tables set as certificate stubs. Colour is mostly ink on paper. Red, maroon and the severity inks are reserved signals, never decoration. The world refuses the category default of a near-black console with a neon accent and grey card grids.\n\nThe system is light-only. No dark theme exists yet; it is a recorded gap, not a choice to invent around.",
+    "keyCharacteristics": [
+      "Banknote paper ground, sheet panels, intaglio-green rail.",
+      "Hairline rules (1px) and microprint dividers instead of fills and heavy shadows.",
+      "Square 3px corners on containers; 2px on stamped badges.",
+      "Serial numerals (S·/F·) in red mono on every scan and finding row.",
+      "A guilloche seal printed only on what has been proven.",
+      "Outlined, stamped badges: severity, status, tier, grade.",
+      "Libre Franklin for the interface; Red Hat Mono, tabular, for serials, code and measurements."
+    ],
+    "rules": [
+      {
+        "name": "The Seal Ink Rule",
+        "body": "Seal maroon marks verification and nothing else. If an element is not a seal, a proof label or a proven status, it is not maroon.",
+        "section": "colors"
+      },
+      {
+        "name": "The Serial Ink Rule",
+        "body": "Serial red is for serial numerals, P1 and the KEV mark (known exploitation is the one external signal that outranks everything else). KPI corner bands (CVSS bands such as 9.0–10.0, priority score bands such as ≥ 70 · KEV) are muted mono, not serial red, because they are reference data, not identity.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink-Not-Fill Rule",
+        "body": "Status is shown by coloured ink on an outline with at most a 7-8% tint behind it. No solid-fill status badges.",
+        "section": "colors"
+      },
+      {
+        "name": "The Numbering-Machine Rule",
+        "body": "Mono is reserved for machine-produced strings: serials, code, URLs, scores, counts and times. Prose and titles never set in mono.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Sheet Rule",
+        "body": "Cards and tables never cast shadows. Only floating layers (menus, drawer, toast, URL bar, auth card) do.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do put structure in intaglio green on paper and separate surfaces with 1px hairlines.",
+      "Do print a serial numeral (S·/F· plus six hex) in red mono as the first column of every scan and finding table.",
+      "Do keep badges outlined and stamped: coloured ink, 1px border, at most a 7-8% tint.",
+      "Do use the microprint rule under card headers as the section divider.",
+      "Do set KPI corner bands in muted mono.",
+      "Do print the seal only on confirmed findings and proven attack paths, with its proof label.",
+      "Do keep the seal print animation to a single 600ms draw and render it static under reduced motion.",
+      "Do stack wide tables as stub rows under 760px."
+    ],
+    "donts": [
+      "Don't use seal maroon for anything but verification marks.",
+      "Don't use serial red for anything but serial numerals and P1.",
+      "Don't fill status badges with solid colour.",
+      "Don't put shadows on cards or tables; shadows belong only to floating layers and stay green-tinted.",
+      "Don't round containers beyond 3px.",
+      "Don't set prose or titles in mono.",
+      "Don't add a dark theme by inverting tokens; none exists yet, and one needs its own design pass.",
+      "Don't fall back to a near-black console with a neon accent and grey card grids."
+    ]
+  }
+}

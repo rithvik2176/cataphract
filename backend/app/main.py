@@ -1,0 +1,285 @@
+"""FastAPI application: REST API + static dashboard."""
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from . import config, db, report, security, store
+from .api_auth import router as auth_router
+from .checks import catalog
+from .models import ScanRequest
+from .net import TargetError, normalize_target, validate_url
+from .orchestrator import get_manager
+
+PUBLIC_API = {"/api/auth/state", "/api/auth/login", "/api/auth/register", "/api/auth/sso/start", "/api/billing/stripe/webhook"}
+SIGNED_WEBHOOKS = {"/api/billing/stripe/webhook"}  # authenticated by signature, not session/CSRF
+
+
+@asynccontextmanager
+async def lifespan(app):
+    from .deploy import enforce_production_safety
+    enforce_production_safety()
+    db.database()
+    store.init()
+    from . import taskqueue
+    taskqueue.init()
+    from . import billing
+    billing.init()
+    from . import intel
+    intel.init()
+    from . import pentest
+    from .aisec import canary
+    pentest.init()
+    canary.init()
+    if config.ROLE == "all":
+        from .intel import service as intel_service
+        intel_service.recover()
+        pentest.recover()
+    if config.ROLE == "all":
+        db.mark_interrupted()  # distributed: workers own running scans; the reaper handles lost ones
+    security.fernet()
+    get_manager()
+    from .remediation.orchestrator import get_jobs
+    get_jobs().recover()
+    from .monitoring.scheduler import get_scheduler
+    get_scheduler().start()
+    yield
+
+
+app = FastAPI(title="Cataphract", version="2.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.middleware("http")
+async def guard(request: Request, call_next):
+    path = request.url.path
+    if path.startswith("/api/"):
+        request.state.principal = security.principal_from_request(request)
+        if path not in SIGNED_WEBHOOKS and not security.csrf_ok(request):
+            return JSONResponse({"detail": "CSRF check failed"}, status_code=403)
+        if path not in PUBLIC_API and request.state.principal is None:
+            return JSONResponse({"detail": "Authentication required"}, status_code=401)
+        from .deploy import rate_limited
+        why = rate_limited(request, request.state.principal)
+        if why:
+            return JSONResponse({"detail": why}, status_code=429, headers={"Retry-After": "60"})
+    resp = await call_next(request)
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    resp.headers["X-Frame-Options"] = "DENY"
+    resp.headers["Referrer-Policy"] = "no-referrer"
+    resp.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    if path.startswith("/api/"):
+        resp.headers["Cache-Control"] = "no-store"
+    if path.endswith("report.html"):
+        resp.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
+    else:
+        resp.headers["Content-Security-Policy"] = (
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; "
+            "base-uri 'self'; form-action 'self'")
+    return resp
+
+
+@app.get("/canary/{token}")
+def canary_page(token: str, request: Request, d: str = ""):
+    """Public poisoned page for indirect prompt-injection tests (see aisec/canary.py)."""
+    from .aisec import canary
+    from .deploy import client_ip, rate_limited
+    if rate_limited(request, None):
+        return PlainTextResponse("Too many requests", status_code=429)
+    content = canary.fetch(token[:64], client_ip(request), request.headers.get("user-agent", ""), d[:4000])
+    if content is None:
+        return PlainTextResponse("Not found", status_code=404)
+    if token.endswith(".png"):
+        return Response(b"\x89PNG\r\n\x1a\n", media_type="image/png", headers={"Cache-Control": "no-store"})
+    return HTMLResponse(content, headers={"Content-Security-Policy": "sandbox; default-src 'none'", "X-Robots-Tag": "noindex, nofollow",
+                                          "Cache-Control": "no-store"})
+
+
+@app.get("/healthz")
+def healthz():
+    from .deploy import health
+    return health()
+
+
+@app.get("/readyz")
+def readyz():
+    from .deploy import readiness
+    ok, body = readiness()
+    return JSONResponse(body, status_code=200 if ok else 503)
+
+
+app.include_router(auth_router)
+from .api_repos import router as repos_router  # noqa: E402
+from .api_remediation import router as remediation_router  # noqa: E402
+
+from .api_monitoring import router as monitoring_router  # noqa: E402
+from .api_asm import router as asm_router  # noqa: E402
+
+app.include_router(asm_router)
+from .api_sso import callback_router as sso_callback_router, router as sso_router  # noqa: E402
+from .api_billing import router as billing_router  # noqa: E402
+
+app.include_router(billing_router)
+from .api_intel import router as intel_router  # noqa: E402
+
+app.include_router(intel_router)
+from .api_pentest import router as pentest_router  # noqa: E402
+
+app.include_router(pentest_router)
+
+app.include_router(sso_router)
+app.include_router(sso_callback_router)
+
+app.include_router(repos_router)
+app.include_router(remediation_router)
+app.include_router(monitoring_router)
+
+
+class ValidateReq(BaseModel):
+    target: str
+
+
+@app.post("/api/validate")
+async def api_validate(req: ValidateReq, request: Request):
+    security.require(request, "member")
+    try:
+        url = normalize_target(req.target)
+        info = await validate_url(url)
+        return {"ok": True, "url": url, **info}
+    except TargetError as e:
+        return {"ok": False, "error": str(e)}
+
+
+@app.get("/api/checks")
+def api_checks(request: Request):
+    from .aisec import LLM_CATALOG
+    from .apisec import API_CATALOG
+    return {"categories": catalog(), "api_categories": API_CATALOG, "llm_categories": LLM_CATALOG, "allow_private": config.ALLOW_PRIVATE}
+
+
+@app.post("/api/scans", status_code=201)
+async def api_start(req: ScanRequest, request: Request):
+    p = security.require(request, "member")
+    if not req.authorized:
+        raise HTTPException(400, "You must confirm you own or are authorized to test this target.")
+    from . import billing
+    if req.config.llm:
+        billing.require_feature(p.org_id, "llm_scans")
+    if req.config.api:
+        billing.require_feature(p.org_id, "api_scans")
+    billing.check(p.org_id, "scans_per_month")
+    try:
+        url = normalize_target(req.target)
+        await validate_url(url)
+    except TargetError as e:
+        raise HTTPException(400, str(e))
+    scan = get_manager().start(url, req.config, p.org_id, p.user_id)
+    billing.meter(p.org_id, "scans")
+    store.audit(p.org_id, p.user_id, "scan.start", url, {"scan_id": scan.id, "authorized_attestation": True},
+                security.client_ip(request))
+    return {"id": scan.id, "target": scan.target}
+
+
+@app.get("/api/scans")
+def api_list(request: Request):
+    p = security.require(request)
+    m = get_manager()
+    out = db.list_scans(p.org_id)
+    for row in out:
+        live = m.active.get(row["id"])
+        if live and live.org_id == p.org_id:
+            snap = live.snapshot(full=False)
+            row.update(status=snap["status"], summary=snap["summary"], progress=snap["progress"])
+    return out
+
+
+def scan_doc(org_id: str, scan_id: str, since: int = 0):
+    live = get_manager().active.get(scan_id)
+    if live and live.org_id == org_id:
+        return live.snapshot(since=since)
+    d = db.get(scan_id, org_id)
+    if not d:
+        raise HTTPException(404, "Scan not found")
+    if since:
+        d["events"] = d.get("events", [])[since:] if since < d.get("event_count", 0) else []
+    if d.get("findings") and d.get("status") == "completed":
+        try:  # re-prioritize against current threat feeds (a CVE may have entered KEV since the scan)
+            from .intel import rescore
+            from .risk import summarize
+            rescore(d["findings"])
+            d["summary"] = summarize(d["findings"])
+        except Exception:
+            pass
+    return d
+
+
+@app.get("/api/scans/{scan_id}")
+def api_get(scan_id: str, request: Request, since: int = 0):
+    p = security.require(request)
+    return scan_doc(p.org_id, scan_id, since)
+
+
+@app.post("/api/scans/{scan_id}/cancel")
+def api_cancel(scan_id: str, request: Request):
+    p = security.require(request, "member")
+    from . import taskqueue
+    if taskqueue.distributed():
+        d = db.get(scan_id, p.org_id)
+        if not d or d["status"] not in ("queued", "running") or not taskqueue.request_cancel("scan", scan_id):
+            raise HTTPException(409, "Scan is not running")
+        if not taskqueue.active("scan", scan_id):  # was still queued: cancelled before any worker picked it up
+            d.update(status="cancelled", phase="cancelled", finished=__import__("time").time())
+            db.save(d)
+    else:
+        live = get_manager().active.get(scan_id)
+        if not live or live.org_id != p.org_id or not get_manager().cancel(scan_id):
+            raise HTTPException(409, "Scan is not running")
+    store.audit(p.org_id, p.user_id, "scan.cancel", scan_id, ip=security.client_ip(request))
+    return {"ok": True}
+
+
+@app.delete("/api/scans/{scan_id}")
+def api_delete(scan_id: str, request: Request):
+    p = security.require(request, "admin")
+    m = get_manager()
+    live = m.active.get(scan_id)
+    if live and live.org_id == p.org_id and live.status in ("queued", "running"):
+        raise HTTPException(409, "Cancel the scan before deleting it")
+    if not db.delete(scan_id, p.org_id):
+        raise HTTPException(404, "Scan not found")
+    m.active.pop(scan_id, None)
+    store.audit(p.org_id, p.user_id, "scan.delete", scan_id, ip=security.client_ip(request))
+    return {"ok": True}
+
+
+def _fname(d, ext):
+    host = (d.get("target_info") or {}).get("host") or "target"
+    return f"cataphract-report-{host}-{d['id']}.{ext}"
+
+
+@app.get("/api/scans/{scan_id}/report.{fmt}")
+def api_report(scan_id: str, fmt: str, request: Request, download: int = 0):
+    p = security.require(request)
+    d = scan_doc(p.org_id, scan_id)
+    if fmt == "html":
+        h = {"Content-Disposition": f'attachment; filename="{_fname(d, "html")}"'} if download else {}
+        return HTMLResponse(report.to_html(d), headers=h)
+    if fmt == "json":
+        return Response(report.to_json(d), media_type="application/json",
+                        headers={"Content-Disposition": f'attachment; filename="{_fname(d, "json")}"'})
+    if fmt == "csv":
+        return PlainTextResponse(report.to_csv(d), media_type="text/csv",
+                                 headers={"Content-Disposition": f'attachment; filename="{_fname(d, "csv")}"'})
+    raise HTTPException(404, "Unknown format")
+
+
+app.mount("/static", StaticFiles(directory=str(config.FRONTEND_DIR)), name="static")
+
+
+@app.get("/{path:path}")
+def spa(path: str):
+    if path.startswith("api/"):
+        raise HTTPException(404)
+    return FileResponse(str(config.FRONTEND_DIR / "index.html"))

@@ -1,0 +1,13 @@
+{$CATAPHRACT_DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	# Health probes are for the orchestrator only.
+	@probes path /healthz /readyz
+	respond @probes 404
+	reverse_proxy cataphract:8000 {
+		header_up X-Forwarded-Proto {scheme}
+	}
+}

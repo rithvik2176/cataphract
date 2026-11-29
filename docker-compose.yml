@@ -1,0 +1,84 @@
+# Production deployment: Caddy (automatic HTTPS) -> Cataphract API nodes; Cataphract workers; PostgreSQL.
+#   cp .env.example .env   # fill in CATAPHRACT_DOMAIN, CATAPHRACT_MASTER_KEY, POSTGRES_PASSWORD
+#   docker compose up -d --build
+#   docker compose up -d --scale worker=4      # scale workers horizontally
+# Only Caddy publishes ports; Cataphract is reachable solely on the internal network,
+# which is why it trusts X-Forwarded-* headers. API nodes and workers share the data
+# volume (repository clones / worktrees) and the database.
+x-cataphract: &cataphract
+  build: .
+  image: cataphract:latest
+  env_file: .env
+  environment: &cataphract-env
+    CATAPHRACT_PUBLIC_URL: https://${CATAPHRACT_DOMAIN:?set CATAPHRACT_DOMAIN in .env}
+    CATAPHRACT_DATABASE_URL: postgresql://cataphract:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/cataphract
+  volumes:
+    - cataphract-data:/data
+  read_only: true
+  tmpfs:
+    - /tmp:size=512m
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  networks: [internal]
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  cataphract:
+    <<: *cataphract
+    environment:
+      <<: *cataphract-env
+      CATAPHRACT_ROLE: api
+    expose: ["8000"]
+
+  worker:
+    <<: *cataphract
+    environment:
+      <<: *cataphract-env
+      CATAPHRACT_ROLE: worker
+    command: ["python", "-m", "app.worker"]
+    healthcheck:
+      disable: true
+
+  db:
+    image: postgres:16.4-alpine
+    environment:
+      POSTGRES_USER: cataphract
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: cataphract
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cataphract -d cataphract"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+    networks: [internal]
+
+  caddy:
+    image: caddy:2.8.4
+    depends_on:
+      cataphract:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      CATAPHRACT_DOMAIN: ${CATAPHRACT_DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+    networks: [internal]
+
+volumes:
+  cataphract-data:
+  pg-data:
+  caddy-data:
+  caddy-config:
+
+networks:
+  internal:

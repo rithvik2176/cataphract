@@ -1,0 +1,12 @@
+.git
+.venv
+.venv-tools
+data
+testrepos
+testlab
+docs
+**/__pycache__
+**/*.pyc
+backend/tests
+.env
+*.pem

@@ -1,0 +1,170 @@
+"""Report generation: standalone HTML (print-to-PDF ready), JSON and CSV."""
+import csv
+import datetime as dt
+import html
+import io
+import json
+
+from .checks import catalog
+
+SEV_COLORS = {"critical": "#c1121f", "high": "#e85d04", "medium": "#d4a106", "low": "#2a7fff", "info": "#6b7280"}
+STATUS_LABEL = {"confirmed": "Confirmed", "potential": "Needs verification", "not_assessable": "Not externally assessable",
+                "informational": "Informational"}
+
+
+def _catalog(doc):
+    if doc.get("kind") == "api":
+        from .apisec import API_CATALOG
+        return API_CATALOG
+    if doc.get("kind") == "llm":
+        from .aisec import LLM_CATALOG
+        return LLM_CATALOG
+    return catalog()
+
+
+def _std(doc):
+    return {"api": "OWASP API Security Top 10:2023", "llm": "OWASP Top 10 for LLM Applications 2025"}.get(doc.get("kind"), "OWASP Top 10:2025")
+
+
+def _ts(t):
+    return dt.datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M:%S") if t else "—"
+
+
+def to_json(doc):
+    out = {k: v for k, v in doc.items() if k != "events"}
+    out["report_generated"] = dt.datetime.now().isoformat()
+    out["owasp_catalog"] = _catalog(doc)
+    return json.dumps(out, indent=2, default=str)
+
+
+def to_csv(doc):
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["id", "owasp", "check_id", "title", "severity", "cvss_score", "cvss_vector", "status", "confidence",
+                "url", "parameter", "cwe", "affected_count", "description", "remediation"])
+    for f in doc.get("findings", []):
+        w.writerow([f["id"], f["owasp"], f["check_id"], f["title"], f["severity"], f["cvss_score"] or "", f["cvss_vector"],
+                    f["status"], f["confidence"], f["url"], f["parameter"], f["cwe"], len(f.get("affected", [])),
+                    f["description"], f["remediation"]])
+    return buf.getvalue()
+
+
+def to_html(doc):
+    e = lambda s: html.escape(str(s if s is not None else ""))
+    s = doc.get("summary", {})
+    sc = s.get("severity_counts", {})
+    st = s.get("status_counts", {})
+    findings = doc.get("findings", [])
+    actionable = [f for f in findings if f["status"] in ("confirmed", "potential")]
+    other = [f for f in findings if f["status"] not in ("confirmed", "potential")]
+    cat = _catalog(doc)
+    mods = {m["id"]: m for m in doc.get("modules", [])}
+    dur = (doc.get("finished") or 0) - (doc.get("started") or 0)
+
+    def sev_badge(sev):
+        return f'<span class="sev" style="background:{SEV_COLORS.get(sev, "#666")}">{e(sev.upper())}</span>'
+
+    rows = []
+    for c in cat:
+        bc = s.get("by_category", {}).get(c["id"], {})
+        n = sum(bc.values()) if bc else 0
+        m = mods.get(c["id"], {})
+        rows.append(f"<tr><td><b>{e(c['id'])}</b> {e(c['name'])}</td><td>{e(m.get('status', '—'))}</td>"
+                    + "".join(f"<td class='num'>{bc.get(k, 0) or ''}</td>" for k in ("critical", "high", "medium", "low"))
+                    + f"<td class='num'>{n}</td><td class='small'>{len(c['tests'])} tests</td></tr>")
+
+    def finding_html(f, i):
+        ev = f.get("evidence") or {}
+        evh = ""
+        if ev.get("payload") or ev.get("true_payload"):
+            evh += f"<div class='lbl'>Payload</div><pre>{e(ev.get('payload') or ev.get('true_payload'))}</pre>"
+        if ev.get("request"):
+            evh += f"<div class='lbl'>Request</div><pre>{e(ev['request'][:2500])}</pre>"
+        if ev.get("response"):
+            evh += f"<div class='lbl'>Response headers</div><pre>{e(ev['response'][:2500])}</pre>"
+        if ev.get("snippet"):
+            evh += f"<div class='lbl'>Evidence</div><pre>{e(ev['snippet'][:2500])}</pre>"
+        if ev.get("advisories"):
+            evh += "<div class='lbl'>Advisories</div><pre>" + e("\n".join(ev["advisories"])) + "</pre>"
+        aff = f.get("affected") or []
+        affh = ""
+        if len(aff) > 1:
+            affh = "<div class='lbl'>Affected locations (" + str(len(aff)) + ")</div><pre>" + e("\n".join(aff[:50])) + "</pre>"
+        refs = "".join(f"<li><a href='{e(r)}'>{e(r)}</a></li>" for r in f.get("references", []))
+        return f"""
+<section class="finding">
+  <h3>{i}. {sev_badge(f['severity'])} {e(f['title'])}</h3>
+  <table class="meta">
+    <tr><th>OWASP</th><td>{e(f['owasp'])}</td><th>Status</th><td>{e(STATUS_LABEL.get(f['status'], f['status']))}</td></tr>
+    <tr><th>CVSS 3.1</th><td>{e(f['cvss_score'] if f['cvss_score'] is not None else 'n/a')} <span class="small">{e(f['cvss_vector'])}</span></td><th>Confidence</th><td>{e(f['confidence'])}</td></tr>
+    <tr><th>Location</th><td colspan="3" class="mono">{e(f['url'] or '—')}{(' · parameter <b>' + e(f['parameter']) + '</b>') if f['parameter'] else ''}</td></tr>
+    <tr><th>CWE</th><td>{e(f['cwe'] or '—')}</td><th>Check</th><td class="mono">{e(f['check_id'])}</td></tr>
+  </table>
+  <div class="lbl">Description</div><p>{e(f['description']).replace(chr(10), '<br>')}</p>
+  {f"<div class='lbl'>Impact</div><p>{e(f['impact'])}</p>" if f.get('impact') else ''}
+  {f"<div class='lbl'>Remediation</div><p>{e(f['remediation'])}</p>" if f.get('remediation') else ''}
+  {affh}{evh}
+  {f"<div class='lbl'>References</div><ul class='refs'>{refs}</ul>" if refs else ''}
+</section>"""
+
+    other_rows = "".join(
+        f"<tr><td>{e(f['owasp'])}</td><td>{e(STATUS_LABEL.get(f['status']))}</td><td>{e(f['title'])}</td><td class='small'>{e(f['description'][:300])}</td></tr>"
+        for f in other)
+    na_rows = "".join(f"<tr><td><b>{e(c['id'])}</b></td><td>{'<br>'.join(e(x) for x in c['not_assessable'])}</td></tr>" for c in cat)
+    top = actionable[:5]
+    exec_lines = "".join(f"<li>{sev_badge(f['severity'])} {e(f['title'])}</li>" for f in top) or "<li>No actionable findings.</li>"
+    ti = doc.get("target_info", {})
+    tls = (doc.get("extra") or {}).get("tls") or {}
+    grade = s.get("grade", "?")
+    grade_color = {"A": "#16a34a", "B": "#65a30d", "C": "#d4a106", "D": "#e85d04", "F": "#c1121f"}.get(grade, "#666")
+
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Security Assessment – {e(ti.get('host') or doc['target'])}</title>
+<style>
+:root{{--fg:#111827;--muted:#6b7280;--line:#e5e7eb;--bg:#fff;--soft:#f9fafb}}
+*{{box-sizing:border-box}} body{{font:14px/1.55 -apple-system,Segoe UI,Inter,Roboto,sans-serif;color:var(--fg);background:var(--bg);margin:0}}
+.wrap{{max-width:980px;margin:0 auto;padding:40px 28px}}
+h1{{font-size:26px;margin:0 0 4px}} h2{{font-size:18px;margin:34px 0 12px;padding-bottom:6px;border-bottom:2px solid var(--fg)}}
+h3{{font-size:15px;margin:0 0 10px}} .small{{color:var(--muted);font-size:12px}} .mono,pre{{font-family:ui-monospace,Consolas,monospace}}
+.cover{{border:1px solid var(--line);border-radius:12px;padding:24px;display:flex;gap:28px;align-items:center;background:var(--soft)}}
+.grade{{width:96px;height:96px;border-radius:16px;color:#fff;font-size:52px;font-weight:800;display:flex;align-items:center;justify-content:center;background:{grade_color};flex:none}}
+.kpis{{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:18px}} .kpi{{border:1px solid var(--line);border-radius:10px;padding:12px;text-align:center}}
+.kpi b{{display:block;font-size:24px}} table{{width:100%;border-collapse:collapse}} td,th{{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}}
+th{{font-size:12px;color:var(--muted);font-weight:600}} .num{{text-align:center}}
+.sev{{display:inline-block;color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;letter-spacing:.04em;vertical-align:middle}}
+.finding{{border:1px solid var(--line);border-radius:10px;padding:18px;margin:14px 0;page-break-inside:avoid}}
+.meta th{{width:90px}} .lbl{{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-top:12px}}
+pre{{background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:8px;white-space:pre-wrap;word-break:break-all;font-size:11.5px;max-height:none}}
+.refs{{margin:4px 0;padding-left:18px;font-size:12px}} a{{color:#2563eb}}
+.disclaimer{{font-size:12px;color:var(--muted);border-left:3px solid var(--line);padding-left:12px}}
+.btn{{position:fixed;right:20px;top:20px;background:#111827;color:#fff;border:0;border-radius:8px;padding:9px 14px;cursor:pointer;font-weight:600}}
+@media print{{.btn{{display:none}} .wrap{{padding:0}} pre{{background:#f3f4f6;color:#111}} h2{{page-break-after:avoid}}}}
+</style></head><body><button class="btn" onclick="window.print()">Save as PDF</button><div class="wrap">
+<div class="small">{e(_std(doc))} Automated Security Assessment</div>
+<h1>{e(ti.get('host') or doc['target'])}</h1>
+<div class="small mono">{e(doc['target'])} · Scan {e(doc['id'])} · {e(_ts(doc.get('started')))} · duration {dur:.0f}s · {e(doc.get('requests', 0))} requests</div>
+<h2>1. Executive summary</h2>
+<div class="cover"><div class="grade">{e(grade)}</div><div>
+<div><b>Overall risk score: {e(s.get('risk_score', 0))}/100</b> — status <b>{e(doc['status'])}</b></div>
+<div class="small">{st.get('confirmed', 0)} confirmed · {st.get('potential', 0)} require manual verification · {st.get('not_assessable', 0)} not externally assessable · {st.get('informational', 0)} informational</div>
+<div style="margin-top:8px"><b>Top issues</b><ul style="margin:4px 0;padding-left:18px">{exec_lines}</ul></div></div></div>
+<div class="kpis">{''.join(f"<div class='kpi'><b style='color:{SEV_COLORS[k]}'>{sc.get(k, 0)}</b><span class='small'>{k.title()}</span></div>" for k in ('critical', 'high', 'medium', 'low', 'info'))}</div>
+<h2>2. Target & scope</h2>
+<table><tr><th>Target URL</th><td class="mono">{e(doc['target'])}</td></tr>
+<tr><th>Resolved IPs</th><td class="mono">{e(', '.join(ti.get('ips', [])))}</td></tr>
+<tr><th>Server</th><td>{e(ti.get('server') or 'undisclosed')} {e(ti.get('powered_by') or '')}</td></tr>
+<tr><th>TLS</th><td>{e(tls.get('version', 'n/a'))} {e(tls.get('cipher', ''))} {('· cert expires in ' + str(tls.get('expires_days')) + ' days') if tls.get('expires_days') is not None else ''}</td></tr>
+<tr><th>Crawl</th><td>{len((doc.get('site') or {}).get('pages', []))} pages · {len((doc.get('site') or {}).get('forms', []))} forms · {len((doc.get('site') or {}).get('scripts', []))} external/linked scripts · {len((doc.get('site') or {}).get('endpoints', []))} endpoints</td></tr>
+<tr><th>Config</th><td class="small mono">depth {doc['config']['max_depth']} · pages {doc['config']['max_pages']} · budget {doc['config']['max_requests']} · form submission {'on' if doc['config']['submit_forms'] else 'off'}</td></tr></table>
+<h2>3. {e(_std(doc))} coverage</h2>
+<table><tr><th>Category</th><th>Module</th><th class="num">Crit</th><th class="num">High</th><th class="num">Med</th><th class="num">Low</th><th class="num">Total</th><th>Coverage</th></tr>{''.join(rows)}</table>
+<h2>4. Findings ({len(actionable)})</h2>
+{''.join(finding_html(f, i + 1) for i, f in enumerate(actionable)) or '<p>No confirmed or potential vulnerabilities were identified.</p>'}
+<h2>5. Informational observations & non-assessable controls</h2>
+<table><tr><th>OWASP</th><th>Type</th><th>Observation</th><th>Detail</th></tr>{other_rows}</table>
+<h3 style="margin-top:20px">Controls requiring manual / internal assessment</h3>
+<table>{na_rows}</table>
+<h2>6. Methodology & limitations</h2>
+<p class="disclaimer">This report was produced by an automated, non-destructive external scanner. Payloads are inert markers, syntax probes and arithmetic canaries; no data-modifying, time-based or denial-of-service tests were executed. <b>Confirmed</b> findings were verified automatically with evidence. <b>Needs verification</b> findings are indicators that require manual confirmation. Automated scanning cannot prove the absence of vulnerabilities; business-logic, authorization between roles and internal controls require manual testing. CVSS v3.1 base scores are estimates for the observed issue class and should be adjusted to the environment. Only scan systems you own or are explicitly authorised to test.</p>
+<p class="small">Generated {e(dt.datetime.now().strftime('%Y-%m-%d %H:%M'))}</p>
+</div></body></html>"""
