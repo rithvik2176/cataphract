@@ -556,22 +556,50 @@
   async function billingCard() {
     const { api, esc, toast } = S();
     const box = document.getElementById("billing-card");
-    let b;
-    try { b = await api("/api/org/billing"); } catch (e) { box.querySelector(".card-b").textContent = e.message; return; }
-    const label = (k) => ({ scans_per_month: "Scans this month", remediation_jobs_per_month: "Remediation jobs this month", monitors: "Monitors",
-      repositories: "Repositories", asm_domains: "Attack-surface domains", seats: "Seats" }[k] || k);
-    const bar = (u) => u.limit == null ? `<span class="dim">${u.used} · unlimited</span>`
-      : `<div class="bar" style="margin-top:4px"><i style="width:${Math.min(100, (u.used / u.limit) * 100)}%;${u.used >= u.limit ? "background:var(--err)" : ""}"></i></div><span class="dim">${u.used} / ${u.limit}</span>`;
-    box.innerHTML = `<div class="card-h"><h2>Plan &amp; usage</h2><div class="grow"></div><span class="tag cls-ok">${esc(b.plan_name)}</span><span class="small muted">period ${esc(b.period)}</span></div>
+    let b, cat;
+    try { [b, cat] = await Promise.all([api("/api/org/billing"), api("/api/catalog")]); }
+    catch (e) { box.querySelector(".card-b").textContent = e.message; return; }
+    const owner = window.CataphractViews.role() === "owner";
+    const DIV = { web: "Web security", cloud: "Cloud security", ai: "AI security" };
+    const cap = (k) => (cat.capabilities[k] || {});
+    const fmtInr = (v) => v == null ? "custom" : "₹" + Number(v).toLocaleString("en-IN");
+    const bar = (used, limit) => limit == null ? `<span class="dim">${used} · unlimited</span>`
+      : `<div class="bar" style="margin-top:4px"><i style="width:${Math.min(100, limit ? (used / limit) * 100 : 100)}%;${used >= limit ? "background:var(--err)" : ""}"></i></div><span class="dim">${used} / ${limit}</span>`;
+    const cr = b.credits || {};
+    const status = { trialing: "trial", active: "active", past_due: "payment due", canceled: "cancels at period end", free: "free" }[b.status] || b.status;
+    const divRows = Object.entries(b.divisions).map(([d, v]) => {
+      const caps = v.capabilities.filter((k) => cap(k).implemented);
+      const soon = d === "cloud" && !caps.length;
+      return `<div class="small" style="padding:10px 0;border-top:1px solid var(--line)">
+        <div class="row"><b>${esc(DIV[d])}</b><span class="tag">${esc(v.tier)}</span>${soon ? '<span class="dim">not available yet</span>' : ""}<div class="grow"></div>
+          ${b.self_hosted ? "" : `<span class="dim">scans this month ${b.usage[d].scans_this_month} / ${v.limits.scans_per_month ?? "∞"}</span>`}</div>
+        ${caps.length ? `<div style="margin-top:6px">${caps.map((k) => `<span class="tag cls-ok" title="${esc(cap(k).detail)}">✓ ${esc(cap(k).label)}</span>`).join(" ")}</div>` : ""}
+      </div>`;
+    }).join("");
+    const plans = (b.checkout_plans || []).filter((k) => k !== b.plan).map((k) => {
+      const bundle = cat.bundles[k];
+      const [d, t] = k.split(":");
+      const name = bundle ? bundle.name : `${DIV[d] || d} ${t || ""}`;
+      const price = bundle ? bundle.price_inr_monthly : (cat.divisions[d] || {})[t]?.price_inr_monthly;
+      return `<button class="btn accent" data-plan="${esc(k)}">Upgrade to ${esc(name)} · ${esc(fmtInr(price))}/mo</button>`;
+    }).join("");
+    box.innerHTML = `<div class="card-h"><h2>Plan &amp; usage</h2><div class="grow"></div><span class="tag cls-ok">${esc(b.plan_name)}</span><span class="small muted">${esc(status)}</span></div>
       <div class="card-b">
-        ${b.billing_enabled ? "" : '<div class="hint" style="margin-bottom:10px">Self-hosted instance: billing is disabled and every limit is unlimited.</div>'}
-        <div class="grid g-3">${Object.entries(b.limits).map(([k, u]) => `<div class="small"><div>${esc(label(k))}</div>${bar(u)}</div>`).join("")}</div>
-        <div class="small" style="margin-top:12px">Features: ${Object.entries(b.features).map(([k, v]) => `<span class="tag ${v ? "cls-ok" : ""}">${v ? "✓" : "✕"} ${esc(k.replace(/_/g, " "))}</span>`).join(" ")}</div>
-        ${b.billing_enabled && b.checkout_available && window.CataphractViews.role() === "owner" ? `<div class="row" style="margin-top:14px">${Object.entries(b.plans).filter(([k]) => k !== b.plan && k !== "free")
-          .map(([k, v]) => `<button class="btn accent" data-plan="${esc(k)}">Upgrade to ${esc(v.name)}${v.price_usd ? ` · $${v.price_usd}/mo` : ""}</button>`).join("")}</div>` : ""}
-        ${b.billing_enabled && b.portal_available && window.CataphractViews.role() === "owner" ? '<div class="row" style="margin-top:10px"><button class="btn" data-portal="1">Manage subscription, invoices &amp; payment method</button></div>' : ""}
+        ${b.billing_enabled ? "" : '<div class="hint" style="margin-bottom:10px">Self-hosted instance: billing is disabled, every implemented capability is included and nothing is metered.</div>'}
+        ${(b.notices || []).map((n) => `<div class="hint ${n.level === "err" ? "err" : ""}" style="margin-bottom:8px">${esc(n.text)}</div>`).join("")}
+        ${b.trial ? `<div class="hint" style="margin-bottom:10px">Professional trial: <b>${b.trial.days_left} day(s)</b> left. When it ends the organization moves to Free and keeps all assets, scans and reports.</div>` : ""}
+        ${cr.metered ? `<div class="small" style="margin-bottom:10px"><div>Usage credits (${esc(String(cr.period).startsWith("trial") ? "trial allowance" : "period " + cr.period)})</div>${bar(cr.used, cr.allowance + cr.bonus)}
+          <span class="dim"> · ${cr.remaining} remaining${cr.bonus ? ` · includes ${cr.bonus} bonus` : ""}</span></div>` : ""}
+        ${divRows}
+        ${b.billing_enabled && owner && b.trial_available ? '<div class="row" style="margin-top:14px"><button class="btn accent" data-trial="1">Start 14-day Professional trial · no card required</button></div>' : ""}
+        ${b.billing_enabled && b.checkout_available && owner && plans ? `<div class="row" style="margin-top:14px;flex-wrap:wrap">${plans}</div>` : ""}
+        ${b.billing_enabled && b.portal_available && owner ? '<div class="row" style="margin-top:10px"><button class="btn" data-portal="1">Manage subscription, invoices &amp; payment method</button></div>' : ""}
       </div>`;
     box.onclick = async (e) => {
+      if (e.target.closest("[data-trial]")) {
+        try { await api("/api/org/billing/trial", { method: "POST" }); toast("Professional trial started"); billingCard(); } catch (err) { toast(err.message); }
+        return;
+      }
       if (e.target.closest("[data-portal]")) {
         try { const r = await api("/api/org/billing/portal", { method: "POST" }); location.href = r.url; } catch (err) { toast(err.message); }
         return;

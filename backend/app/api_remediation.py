@@ -7,7 +7,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from . import security, store
+from . import entitlements, security, store
 from .repos import gitops, providers
 from .remediation import agents, llm, mapping
 from .repos import policy as repo_policy
@@ -62,13 +62,16 @@ async def start_job(body: StartJob, request: Request):
     branch = body.branch or repo.get("branch") or repo.get("default_branch")
     if not branch or branch.startswith("-") or ".." in branch:
         raise HTTPException(400, "Invalid branch")
-    from . import billing
-    billing.check(p.org_id, "remediation_jobs_per_month")
+    entitlements.require(p.org_id, "web.remediation_assisted")
     settings = store.org_settings(p.org_id)
-    use_llm = (bool(settings.get("llm_enabled")) and llm.credentials_present() and billing.plan(p.org_id)["features"]["llm_remediation"]
+    use_llm = (bool(settings.get("llm_enabled")) and llm.credentials_present() and entitlements.has(p.org_id, "web.remediation_ai")
                and pol["allow_llm"])
-    doc = get_jobs().create(p.org_id, p, repo, body.scan_id, finding, branch, use_llm)
-    billing.meter(p.org_id, "remediation_jobs")
+    charged = entitlements.spend(p.org_id, "remediation_agent", ref=finding["check_id"], user_id=p.user_id)
+    try:
+        doc = get_jobs().create(p.org_id, p, repo, body.scan_id, finding, branch, use_llm)
+    except Exception:
+        entitlements.refund(p.org_id, "remediation_agent", charged, ref=finding["check_id"])
+        raise
     store.audit(p.org_id, p.user_id, "remediation.start", repo["full_name"],
                 {"job": doc["id"], "finding": finding["check_id"], "llm": use_llm}, security.client_ip(request))
     return _public(doc)

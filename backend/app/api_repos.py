@@ -13,7 +13,7 @@ from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from . import config, security, store
+from . import config, entitlements, security, store
 from .net import normalize_target, TargetError
 from .repos import gitops, providers
 from .repos.providers import ProviderError
@@ -147,8 +147,10 @@ def _targets(ts: List[str]) -> List[str]:
 @router.post("/repos", status_code=201)
 async def add_repo(body: AddRepo, request: Request):
     p = security.require(request, "admin")
-    from . import billing
-    billing.check(p.org_id, "repositories")
+    if not (entitlements.has(p.org_id, "web.dependency_scan") or entitlements.has(p.org_id, "web.source_correlation")):
+        entitlements.require(p.org_id, "web.dependency_scan")
+    entitlements.check_limit(p.org_id, "web", "repositories",
+                             store.q("SELECT COUNT(*) AS n FROM repositories WHERE org_id=?", (p.org_id,), one=True)["n"])
     rid, now, meta = store.new_id("repo"), time.time(), {}
     try:
         if body.provider == "github":

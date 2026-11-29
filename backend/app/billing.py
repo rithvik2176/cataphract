@@ -1,10 +1,11 @@
-"""Plans, quotas, usage metering and Stripe billing hooks.
+"""Payments: usage counters, Stripe Checkout / customer portal and verified, idempotent webhook handling.
 
-Billing is OFF by default (self-hosted: every org gets the unlimited plan). With
-CATAPHRACT_BILLING=1 new orgs start on the free plan and limits are enforced (HTTP 402).
+Plans, prices, limits and capabilities are NOT defined here: they come from the product catalog (catalog.py) and
+are enforced by entitlements.py. This module only moves an organization between catalog plans when a payment
+provider *confirms*, through a signature-verified webhook, that a payment succeeded or a subscription changed.
+Frontend "payment success" redirects never change entitlements.
 
-Stripe: Checkout sessions are created server-side (CATAPHRACT_STRIPE_SECRET_KEY); the plan only
-changes when a *signature-verified* webhook (CATAPHRACT_STRIPE_WEBHOOK_SECRET) confirms payment.
+Billing is OFF by default (self-hosted: every capability, no limits). CATAPHRACT_BILLING=1 turns on plans.
 """
 from __future__ import annotations
 
@@ -18,23 +19,8 @@ from urllib.parse import urlencode
 import httpx
 from fastapi import HTTPException
 
-from . import config, store
+from . import catalog, config, entitlements, store
 
-UNLIMITED = None
-PLANS: Dict[str, Dict] = {
-    "free": {"name": "Free", "price_usd": 0, "limits": {"scans_per_month": 20, "remediation_jobs_per_month": 5, "monitors": 1,
-                                                        "repositories": 1, "asm_domains": 1, "seats": 3},
-             "features": {"sso": False, "api_scans": True, "llm_scans": False, "llm_remediation": False}},
-    "team": {"name": "Team", "price_usd": 499, "limits": {"scans_per_month": 500, "remediation_jobs_per_month": 200, "monitors": 25,
-                                                          "repositories": 25, "asm_domains": 10, "seats": 25},
-             "features": {"sso": False, "api_scans": True, "llm_scans": True, "llm_remediation": True}},
-    "enterprise": {"name": "Enterprise", "price_usd": None, "limits": {k: UNLIMITED for k in ("scans_per_month", "remediation_jobs_per_month", "monitors",
-                                                                                              "repositories", "asm_domains", "seats")},
-                   "features": {"sso": True, "api_scans": True, "llm_scans": True, "llm_remediation": True}},
-    "unlimited": {"name": "Self-hosted", "price_usd": None, "limits": {k: UNLIMITED for k in ("scans_per_month", "remediation_jobs_per_month", "monitors",
-                                                                                              "repositories", "asm_domains", "seats")},
-                  "features": {"sso": True, "api_scans": True, "llm_scans": True, "llm_remediation": True}},
-}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS usage (
   org_id TEXT NOT NULL, metric TEXT NOT NULL, period TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0,
@@ -47,6 +33,8 @@ CREATE TABLE IF NOT EXISTS billing_events (
 def init():
     from . import db
     db.database().script(SCHEMA)
+    db.database().add_column("billing_events", "provider TEXT")
+    db.database().add_column("billing_events", "outcome TEXT")
 
 
 def period(ts: Optional[float] = None) -> str:
@@ -54,16 +42,13 @@ def period(ts: Optional[float] = None) -> str:
 
 
 def plan_of(org_id: str) -> str:
-    if not config.BILLING:
+    """The org's effective plan key: 'unlimited' (self-hosted), 'free', 'trial', a bundle key or 'division:tier'."""
+    if entitlements.self_hosted():
         return "unlimited"
-    return store.org_settings(org_id).get("plan") or "free"
+    return entitlements.subscription(org_id)["plan"]
 
 
-def plan(org_id: str) -> Dict:
-    return PLANS[plan_of(org_id)]
-
-
-# ------------------------------------------------------------------ metering
+# ------------------------------------------------------------------ metering (generic counters)
 def usage(org_id: str, metric: str) -> int:
     r = store.q("SELECT count FROM usage WHERE org_id=? AND metric=? AND period=?", (org_id, metric, period()), one=True)
     return r["count"] if r else 0
@@ -75,52 +60,20 @@ def meter(org_id: str, metric: str, n: int = 1):
             (org_id, metric, period(), n))
 
 
-COUNTERS = {  # limits on current totals rather than monthly usage
-    "monitors": "SELECT COUNT(*) AS n FROM monitors WHERE org_id=?",
-    "repositories": "SELECT COUNT(*) AS n FROM repositories WHERE org_id=?",
-    "asm_domains": "SELECT COUNT(*) AS n FROM asm_domains WHERE org_id=?",
-    "seats": "SELECT COUNT(*) AS n FROM memberships WHERE org_id=?",
-}
-MONTHLY = {"scans_per_month": "scans", "remediation_jobs_per_month": "remediation_jobs"}
-
-
-def current(org_id: str, limit_key: str) -> int:
-    if limit_key in MONTHLY:
-        return usage(org_id, MONTHLY[limit_key])
-    return store.q(COUNTERS[limit_key], (org_id,), one=True)["n"]
-
-
-def check(org_id: str, limit_key: str, adding: int = 1):
-    """Raise 402 if adding would exceed the org's plan limit."""
-    p = plan(org_id)
-    lim = p["limits"].get(limit_key)
-    if lim is UNLIMITED:
-        return
-    used = current(org_id, limit_key)
-    if used + adding > lim:
-        raise HTTPException(402, f"{p['name']} plan limit reached: {limit_key.replace('_', ' ')} ({used}/{lim}). Upgrade in Settings → Plan & usage.")
-
-
-def require_feature(org_id: str, feature: str):
-    p = plan(org_id)
-    if not p["features"].get(feature):
-        raise HTTPException(402, f"{feature.replace('_', ' ').upper() if feature == 'sso' else feature.replace('_', ' ').capitalize()} "
-                                 f"is not included in the {p['name']} plan. Upgrade in Settings → Plan & usage.")
-
-
 def summary(org_id: str) -> Dict:
-    key = plan_of(org_id)
-    p = PLANS[key]
-    return {"billing_enabled": config.BILLING, "plan": key, "plan_name": p["name"], "features": p["features"], "period": period(),
-            "limits": {k: {"limit": v, "used": current(org_id, k)} for k, v in p["limits"].items()},
-            "plans": {k: {"name": v["name"], "price_usd": v["price_usd"], "limits": v["limits"], "features": v["features"]}
-                      for k, v in PLANS.items() if k != "unlimited"},
-            "checkout_available": bool(config.STRIPE_SECRET_KEY and config.STRIPE_PRICES),
-            "portal_available": bool(config.STRIPE_SECRET_KEY and store.org_settings(org_id).get("stripe_customer"))}
+    s = entitlements.summary(org_id)
+    sub = entitlements.subscription(org_id) if not s["self_hosted"] else {}
+    s.update(billing_enabled=config.BILLING, plan_name=catalog.plan_name(s["plan"]),
+             checkout_available=bool(config.STRIPE_SECRET_KEY and config.STRIPE_PRICES),
+             checkout_plans=sorted(config.STRIPE_PRICES),
+             portal_available=bool(config.STRIPE_SECRET_KEY and (sub.get("customer_ref") or store.org_settings(org_id).get("stripe_customer"))))
+    return s
 
 
 # ------------------------------------------------------------------ Stripe
 async def create_checkout(org_id: str, plan_key: str, email: str) -> str:
+    if plan_key not in catalog.plan_keys():
+        raise HTTPException(400, "Unknown plan")
     price = config.STRIPE_PRICES.get(plan_key)
     if not (config.STRIPE_SECRET_KEY and price):
         raise HTTPException(400, "Online checkout is not configured for this plan")
@@ -139,7 +92,9 @@ async def create_checkout(org_id: str, plan_key: str, email: str) -> str:
 
 async def create_portal(org_id: str) -> str:
     """Stripe customer portal session: the owner manages payment methods, invoices and cancellation at Stripe."""
-    customer = store.org_settings(org_id).get("stripe_customer")
+    sub = entitlements.subscription(org_id)
+    customer = sub.get("customer_ref") if sub.get("provider") == "stripe" else None
+    customer = customer or store.org_settings(org_id).get("stripe_customer")
     if not (config.STRIPE_SECRET_KEY and customer):
         raise HTTPException(400, "No Stripe subscription is linked to this organization yet")
     form = {"customer": customer, "return_url": f"{config.PUBLIC_URL.rstrip('/')}/#/settings"}
@@ -168,33 +123,85 @@ def verify_stripe_signature(payload: bytes, header: str, secret: str, tolerance:
     return any(hmac.compare_digest(expected, s) for s in sigs)
 
 
+_LEGACY_PLAN = {"team": "business", "enterprise": "enterprise_unified"}  # Phase-2 Stripe metadata
+
+
+def _record(eid: str, org_id: Optional[str], etype: str, provider: str, outcome: str):
+    store.x("INSERT INTO billing_events (id, org_id, type, received, provider, outcome) VALUES (?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING",
+            (eid, org_id, etype, time.time(), provider, outcome))
+
+
+def stale(org_id: str, created: Optional[float]) -> bool:
+    """True if a newer provider event already updated this org: delayed events never roll state backwards."""
+    if not created:
+        return False
+    last = (entitlements.subscription(org_id).get("meta") or {}).get("last_event_at") or 0
+    return created < last
+
+
+def apply_change(org_id: str, *, plan: Optional[str], status: str, provider: str, created: Optional[float],
+                 period_end: Optional[float] = None, provider_ref: Optional[str] = None, customer_ref: Optional[str] = None,
+                 cancel_at_period_end: bool = False) -> str:
+    """Move an org to a provider-confirmed subscription state. Shared by every payment provider."""
+    cur = entitlements.subscription(org_id)
+    meta = {**(cur.get("meta") or {}), "last_event_at": created or time.time()}
+    if status == "free":
+        entitlements.set_subscription(org_id, "free", "free", provider=provider, meta=meta,
+                                      customer_ref=customer_ref)
+        outcome = "plan=free"
+    else:
+        plan = plan or cur.get("plan")
+        if plan not in catalog.plan_keys():
+            return "unknown_plan"
+        entitlements.set_subscription(org_id, plan, status, period_end=period_end, provider=provider, provider_ref=provider_ref,
+                                      customer_ref=customer_ref, cancel_at_period_end=cancel_at_period_end, meta=meta)
+        outcome = f"plan={plan}" if status == "active" else f"{status}:{plan}"
+    store.audit(org_id, None, "billing.subscription_changed", outcome, {"provider": provider, "status": status})
+    return outcome
+
+
 def handle_event(event: Dict) -> str:
-    """Apply a verified Stripe event idempotently. Returns a short outcome string."""
-    eid = event.get("id", "")
+    """Apply a signature-verified Stripe event exactly once. Returns a short outcome string."""
+    eid = str(event.get("id", ""))[:200]
+    if not eid:
+        return "ignored"
     if store.q("SELECT 1 AS x FROM billing_events WHERE id=?", (eid,), one=True):
         return "duplicate"
+    etype = event.get("type", "")
     obj = (event.get("data") or {}).get("object") or {}
     meta = obj.get("metadata") or {}
     org_id = meta.get("org_id") or obj.get("client_reference_id")
+    plan = _LEGACY_PLAN.get(meta.get("plan"), meta.get("plan"))
+    created = event.get("created")
     outcome = "ignored"
     if org_id and store.q("SELECT 1 AS x FROM orgs WHERE id=?", (org_id,), one=True):
-        settings = store.org_settings(org_id)
-        lapsed = event.get("type") == "customer.subscription.updated" and obj.get("status") in ("canceled", "unpaid", "incomplete_expired")
-        if event.get("type") == "customer.subscription.deleted" or lapsed:
-            settings["plan"] = "free"
-            outcome = "plan=free"
-        elif event.get("type") in ("checkout.session.completed", "customer.subscription.updated") and meta.get("plan") in ("team", "enterprise"):
-            status = obj.get("status", "active")
-            if event["type"] == "checkout.session.completed" and obj.get("payment_status") not in ("paid", "no_payment_required"):
+        if stale(org_id, created):
+            outcome = "stale"
+        elif etype == "customer.subscription.deleted" or (
+                etype == "customer.subscription.updated" and obj.get("status") in ("canceled", "unpaid", "incomplete_expired")):
+            outcome = apply_change(org_id, plan=None, status="free", provider="stripe", created=created)
+        elif etype == "checkout.session.completed":
+            if obj.get("payment_status") not in ("paid", "no_payment_required"):
                 outcome = "unpaid"
-            elif status in ("active", "trialing", "complete"):
-                settings.update(plan=meta["plan"], stripe_customer=obj.get("customer") or settings.get("stripe_customer"))
-                outcome = f"plan={meta['plan']}"
-        elif event.get("type") == "invoice.payment_failed":
+            else:
+                outcome = apply_change(org_id, plan=plan, status="active", provider="stripe", created=created,
+                                       provider_ref=obj.get("subscription"), customer_ref=obj.get("customer"))
+        elif etype == "customer.subscription.updated":
+            st = obj.get("status")
+            if st in ("active", "trialing"):
+                outcome = apply_change(org_id, plan=plan, status="canceled" if obj.get("cancel_at_period_end") else "active",
+                                       provider="stripe", created=created, period_end=obj.get("current_period_end"),
+                                       provider_ref=obj.get("id"), customer_ref=obj.get("customer"),
+                                       cancel_at_period_end=bool(obj.get("cancel_at_period_end")))
+            elif st == "past_due":
+                outcome = apply_change(org_id, plan=plan, status="past_due", provider="stripe", created=created,
+                                       period_end=obj.get("current_period_end") or time.time(), customer_ref=obj.get("customer"))
+        elif etype == "invoice.payment_failed":
             store.audit(org_id, None, "billing.payment_failed", str(obj.get("id", ""))[:80], {"attempt": obj.get("attempt_count")})
+            cur = entitlements.subscription(org_id)
+            if cur["status"] == "active":
+                apply_change(org_id, plan=cur["plan"], status="past_due", provider="stripe", created=created,
+                             period_end=cur.get("period_end") or time.time(), customer_ref=cur.get("customer_ref"))
             outcome = "payment_failed"
-        if outcome.startswith("plan="):
-            store.set_org_settings(org_id, settings)
-            store.audit(org_id, None, "billing.plan_changed", outcome, {"event": event.get("type"), "id": eid})
-    store.x("INSERT INTO billing_events (id, org_id, type, received) VALUES (?,?,?,?)", (eid, org_id, event.get("type", ""), time.time()))
+    _record(eid, org_id, etype, "stripe", outcome)
     return outcome

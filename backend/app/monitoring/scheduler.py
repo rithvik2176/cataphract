@@ -84,6 +84,12 @@ class Scheduler:
                     await intel_service.tick()
                 except Exception:
                     log.exception("intel refresh failed")
+                try:
+                    from .. import entitlements
+                    if entitlements.expire_trials():
+                        log.info("downgraded expired trials / lapsed subscriptions to Free")
+                except Exception:
+                    log.exception("subscription expiry sweep failed")
                 if taskqueue.distributed():
                     try:
                         if taskqueue.reap():
@@ -150,7 +156,27 @@ class Scheduler:
 
     async def _execute(self, mon: Dict, run_id: str):
         cfg = ScanConfig.model_validate(mon["config"])
-        scan = get_manager().start(mon["target"], cfg, mon["org_id"], mon["attested_by"], monitor_id=mon["id"])
+        # Every scheduled run is gated and metered like a manual scan: a plan change, an exhausted quota or no credits
+        # skips the run (recorded and alerted) instead of scanning outside what the plan pays for.
+        from fastapi import HTTPException
+        from .. import assets, entitlements
+        from ..scan_gate import plan_scan
+        try:
+            entitlements.require(mon["org_id"], "web.scheduled_scans")
+            plan = plan_scan(mon["org_id"], cfg, None)
+            asset = assets.resolve_for_scan(mon["org_id"], mon["attested_by"], plan["asset_kind"], mon["target"])
+            charged = entitlements.spend(mon["org_id"], plan["op"], ref=f"monitor:{mon['id']}")
+        except HTTPException as e:
+            now = time.time()
+            summary = {"error": f"Run skipped: {e.detail}", "skipped": True}
+            store.x("UPDATE monitor_runs SET status='skipped', finished=?, summary=? WHERE id=?", (now, json.dumps(summary), run_id))
+            store.x("UPDATE monitors SET last_status='skipped', last_run=? WHERE id=?", (now, mon["id"]))
+            await self._alert(mon, {"id": run_id, "status": "skipped", "summary": summary}, "monitor.scan_failed", None)
+            return
+        scan = get_manager().start(mon["target"], cfg, mon["org_id"], mon["attested_by"], monitor_id=mon["id"],
+                                   meta={"asset_id": asset["id"], "division": plan["division"], "profile": plan["profile"],
+                                         "credits": charged})
+        entitlements.count_scan(mon["org_id"], plan["division"])
         store.x("UPDATE monitor_runs SET scan_id=? WHERE id=?", (scan.id, run_id))
         store.audit(mon["org_id"], None, "monitor.scan", mon["target"], {"monitor": mon["id"], "scan_id": scan.id})
         await scan.done.wait()

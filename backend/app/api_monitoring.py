@@ -8,7 +8,7 @@ from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
-from . import security, store
+from . import entitlements, security, store
 from .models import ScanConfig
 from .monitoring import alerts
 from .monitoring.diff import SEV_RANK
@@ -47,6 +47,18 @@ class MonitorPatch(BaseModel):
     interval_minutes: Optional[int] = Field(None, ge=15, le=10080)
     alert_min_severity: Optional[str] = None
     channel_ids: Optional[List[str]] = Field(None, max_length=20)
+
+
+def monitor_gate(org_id: str, cfg, interval_minutes: int):
+    """Scheduling is a plan capability; the shortest interval is a plan limit; the monitor's scan depth must be in the
+    plan. Each scheduled run is gated and metered again when it runs (monitoring/scheduler.py)."""
+    from .scan_gate import plan_scan
+    entitlements.require(org_id, "web.scheduled_scans")
+    plan_scan(org_id, cfg.model_copy(deep=True), None, quota=False)
+    lim = entitlements.limit(org_id, "web", "monitor_min_interval_minutes")
+    if lim is not None and interval_minutes < lim:
+        hint = " Continuous monitoring at shorter intervals is part of Professional." if not entitlements.has(org_id, "web.continuous_monitoring") else ""
+        raise HTTPException(402, f"Your plan's shortest scan interval is {int(lim)} minutes.{hint}")
 
 
 def _channels_ok(org_id, ids):
@@ -94,10 +106,7 @@ async def create_monitor(body: MonitorIn, request: Request):
     p = security.require(request, "admin")
     if not body.authorized:
         raise HTTPException(400, "Confirm you own or are authorized to continuously test this target.")
-    from . import billing
-    billing.check(p.org_id, "monitors")
-    if body.config.llm:
-        billing.require_feature(p.org_id, "llm_scans")
+    monitor_gate(p.org_id, body.config, body.interval_minutes)
     try:
         url = normalize_target(body.target)
         await validate_url(url)
@@ -143,6 +152,9 @@ def get_monitor(mid: str, request: Request):
 def update_monitor(mid: str, body: MonitorPatch, request: Request):
     p = security.require(request, "admin")
     m = _mon(p, mid)
+    if body.interval_minutes is not None or (body.enabled and not m["enabled"]):
+        from .models import ScanConfig
+        monitor_gate(p.org_id, ScanConfig.model_validate(m["config"]), body.interval_minutes or m["interval_minutes"])
     sets, args = [], []
     if body.name is not None:
         sets.append("name=?"); args.append(body.name.strip() or m["name"])

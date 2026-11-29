@@ -7,7 +7,7 @@ import re
 
 from fastapi import APIRouter, HTTPException, Request
 
-from . import billing, db, security, store
+from . import db, entitlements, security, store
 from .intel import feeds, rescore, service
 from .repos import providers
 
@@ -100,11 +100,12 @@ async def start_dependencies(repo_id: str, request: Request):
     repo = providers.load_repo(p.org_id, repo_id)
     if not repo:
         raise HTTPException(404, "Repository not found")
-    billing.check(p.org_id, "scans_per_month")
+    entitlements.require(p.org_id, "web.dependency_scan")
+    entitlements.check_scan_quota(p.org_id, "web")
     sid = service.start_dep_scan(p.org_id, repo_id)
     if not sid:
         raise HTTPException(409, "A dependency scan is already running for this repository")
-    billing.meter(p.org_id, "scans")
+    entitlements.count_scan(p.org_id, "web")
     store.audit(p.org_id, p.user_id, "repo.dependency_scan", repo["full_name"], ip=security.client_ip(request))
     return {"id": sid, "status": "queued"}
 

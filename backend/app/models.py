@@ -164,6 +164,8 @@ class ScanRequest(BaseModel):
     target: str = Field(max_length=2048)
     authorized: bool = False
     config: ScanConfig = Field(default_factory=ScanConfig)
+    # Web scans: basic | advanced | authenticated (see assets.PROFILES). Omitted: the deepest profile the plan allows.
+    profile: Optional[str] = Field(None, max_length=20)
 
 
 # Finding status buckets requested by the spec.

@@ -170,8 +170,11 @@ def add_member(body: AddMember, request: Request):
         uid = u["id"]
     if store.q("SELECT 1 AS x FROM memberships WHERE org_id=? AND user_id=?", (p.org_id, uid), one=True):
         raise HTTPException(409, "Already a member")
-    from . import billing
-    billing.check(p.org_id, "seats")
+    from . import entitlements
+    seats = entitlements.entitlements(p.org_id)["seats"]
+    used = store.q("SELECT COUNT(*) AS n FROM memberships WHERE org_id=?", (p.org_id,), one=True)["n"]
+    if seats is not None and used + 1 > seats:
+        raise HTTPException(402, f"Plan limit reached: team seats ({used}/{seats}). Upgrade in Settings → Plan & usage.")
     store.x("INSERT INTO memberships (org_id, user_id, role, created) VALUES (?,?,?,?)", (p.org_id, uid, body.role, time.time()))
     store.audit(p.org_id, p.user_id, "org.member_add", email, {"role": body.role}, security.client_ip(request))
     return {"ok": True}

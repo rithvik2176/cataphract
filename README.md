@@ -328,22 +328,19 @@ docker compose up -d --scale worker=4    # optional: more workers
   - a running cancel took effect within one heartbeat.
 
 ## Plans and billing
-Billing is off by default (`CATAPHRACT_BILLING=0`): a self-hosted instance runs on the *Unlimited* plan. With `CATAPHRACT_BILLING=1`:
 
-| Plan | Scans / month | Remediation jobs / month | Monitors | Repositories | ASM domains | Seats | Features |
-|---|---|---|---|---|---|---|---|
-| Free | 20 | 5 | 1 | 1 | 1 | 3 | web and API scans |
-| Team ($499/mo) | 500 | 200 | 25 | 25 | 10 | 25 | + AI-app scans, LLM remediation |
-| Enterprise | unlimited | unlimited | unlimited | unlimited | unlimited | unlimited | + SSO |
+Plans are capability-based: higher tiers unlock different testing *methods* (authenticated testing, cross-user API
+authorization, attack-path validation, verified remediation, AI agent testing), not just more scans. Everything is
+defined in one catalog (`backend/app/catalog.py`, editable at runtime by platform admins) and enforced server-side by
+`backend/app/entitlements.py`. See **PRODUCT_CATALOG.md** for tiers, prices (INR pricing hypotheses), bundles,
+credits and the 14-day Professional trial, and **ARCHITECTURE.md** for how the gates work.
 
-(The limits above are the defaults in `backend/app/billing.py`.)
-
-- **Over-limit requests** get HTTP 402 with a message saying which limit was hit. Usage is metered per calendar month and shown under **Settings → Plan & usage**.
-- **Stripe:** set `CATAPHRACT_STRIPE_SECRET_KEY`, `CATAPHRACT_STRIPE_PRICE_TEAM` and `CATAPHRACT_STRIPE_PRICE_ENTERPRISE` so owners can upgrade through Stripe Checkout.
-- **Webhook:** point a Stripe webhook at `https://<host>/api/billing/stripe/webhook` and set `CATAPHRACT_STRIPE_WEBHOOK_SECRET`. Cataphract verifies the signature and rejects events older than 5 minutes. Events are processed once, so replays are ignored. Plan changes are written to the audit log.
-- **Customer portal:** once a subscription exists, owners get **Manage subscription, invoices & payment method**, which opens a Stripe billing-portal session.
-- **Downgrades:** subscriptions that become `canceled`, `unpaid` or `incomplete_expired` drop the org to Free. Failed invoice payments are written to the audit log.
-- **Testing:** checkout and portal requests are unit-tested against a mock Stripe API (`CATAPHRACT_STRIPE_API` makes the base URL configurable, and production requires https). The webhook was verified with locally signed events. Neither has been run against real Stripe keys.
+- Billing is off by default (self-hosted: every implemented capability, nothing metered). Set `CATAPHRACT_BILLING=1`.
+- **Stripe:** `CATAPHRACT_STRIPE_SECRET_KEY`, `CATAPHRACT_STRIPE_WEBHOOK_SECRET` and `CATAPHRACT_STRIPE_PRICES` (JSON map
+  of plan key to price ID). Phase-2 `CATAPHRACT_STRIPE_PRICE_TEAM` / `_ENTERPRISE` still map to Business / Enterprise Unified.
+  Entitlements only change on signature-verified webhooks (idempotent, delayed events never roll state back).
+- **Platform admin API** (`/api/admin`): accounts listed in `CATAPHRACT_PLATFORM_ADMINS`.
+- Razorpay is planned (Milestone 6); see IMPLEMENTATION_ROADMAP.md.
 
 ## Configuration
 | Variable | Default | Purpose |

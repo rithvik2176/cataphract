@@ -72,7 +72,24 @@ BILLING = _flag("CATAPHRACT_BILLING")                       # off: self-hosted, 
 STRIPE_SECRET_KEY = _env("CATAPHRACT_STRIPE_SECRET_KEY")
 STRIPE_WEBHOOK_SECRET = _env("CATAPHRACT_STRIPE_WEBHOOK_SECRET")
 STRIPE_API = _env("CATAPHRACT_STRIPE_API", default="https://api.stripe.com").rstrip("/")
-STRIPE_PRICES = {k: v for k, v in (("team", _env("CATAPHRACT_STRIPE_PRICE_TEAM")), ("enterprise", _env("CATAPHRACT_STRIPE_PRICE_ENTERPRISE"))) if v}
+# Stripe price IDs per catalog plan key, as JSON: {"business": "price_...", "web:professional": "price_..."}.
+# The Phase-2 variables still work: _TEAM maps to the Business bundle, _ENTERPRISE to Enterprise Unified.
+def _stripe_prices():
+    import json as _json
+    try:
+        out = {str(k): str(v) for k, v in _json.loads(_env("CATAPHRACT_STRIPE_PRICES", default="{}")).items() if v}
+    except ValueError:
+        out = {}
+    for legacy, key in (("CATAPHRACT_STRIPE_PRICE_TEAM", "business"), ("CATAPHRACT_STRIPE_PRICE_ENTERPRISE", "enterprise_unified")):
+        if _env(legacy):
+            out.setdefault(key, _env(legacy))
+    return out
+
+
+STRIPE_PRICES = _stripe_prices()
+# Platform administrators (comma-separated e-mails). Only these accounts can open the admin dashboard; the list
+# lives in the environment so no in-app action can grant it.
+PLATFORM_ADMINS = {e.strip().lower() for e in _env("CATAPHRACT_PLATFORM_ADMINS").split(",") if e.strip()}
 
 # --- Platform / auth ---------------------------------------------------------
 # After the first user exists, self-service sign-up creates a new org only if enabled.

@@ -1,0 +1,132 @@
+# Cataphract: development status
+
+Last updated: 2026-11-29. Branch: `phase-3-expansion`. Phase 3 milestone reached: **Milestone 1 (audit and commercial foundation) complete.**
+
+This file records what exists and how complete it is. Status labels:
+
+- **Implemented:** backend, API, persistence, authorization, tests and a UI, verified against the local labs in `testlab/`.
+- **Partial:** works, but a named piece is missing.
+- **Planned:** not started.
+- **Mocked:** only ever exercised against a mock or fake (in tests, never in production paths).
+- **External:** implemented, but it needs third-party credentials and has never been run against the real service here.
+
+## 1. Audit of the code base at the start of Phase 3
+
+### Architecture as found
+
+| Layer | What exists |
+|---|---|
+| Backend | Python 3.10 and FastAPI. 15.7k lines in `backend/app`, organized as one module per capability: `checks/` (OWASP 2025), `apisec/`, `aisec/`, `pentest/`, `asm/`, `intel/`, `codeintel/`, `remediation/`, `repos/`, `monitoring/`. |
+| Frontend | A vanilla-JS single-page app in `frontend/`, with no build step and no framework. It uses the "Intaglio" design system (`DESIGN.md`), which is light-only, with self-hosted fonts. |
+| Persistence | `db.py` is a dual adapter for SQLite (default) and PostgreSQL (`CATAPHRACT_DATABASE_URL`). All SQL is written in a single portable dialect. Scans are JSON documents in `scans`. Everything else is relational (`store.py`). |
+| Jobs | `taskqueue.py` is a database-backed queue with leases, heartbeats and a reaper. `CATAPHRACT_ROLE` is one of `all`, `api` or `worker`. The scheduler holds a leader lease. |
+| Authentication and authorization | Scrypt password hashes. Server-side sessions with hashed tokens. CSRF protection uses a custom header plus an Origin check. Four roles: owner, admin, member, viewer. Org-enforced OIDC single sign-on. Login throttling and an audit log. |
+| Secrets | Fernet, with a master key from the environment or a generated key file. Stored repository tokens, alert URLs and monitor credentials are encrypted. |
+| SSRF guard | `net.SafeClient` pins DNS, blocks private, link-local and metadata ranges (metadata is blocked even with `ALLOW_PRIVATE`), and re-validates every redirect. |
+| Integrations | GitHub App (installation tokens), GitLab (project tokens), Stripe (checkout, portal and webhook), SMTP, Slack, generic signed webhooks, OSV, CISA KEV, FIRST EPSS, and Anthropic (opt-in LLM remediation). |
+| Deployment | `Dockerfile`, `docker-compose.yml` (app, worker, PostgreSQL, Caddy), and GitHub Actions CI. |
+
+### Capability inventory against the Phase 3 specification
+
+| Spec area | Status | Notes |
+|---|---|---|
+| Foundational web checks (SQLi, XSS, CSRF, SSRF, auth, access control, misconfiguration, exposure, traversal, headers, components) | Implemented | `checks/a01`–`a10`. Safe, non-destructive payloads. |
+| Insecure file upload testing | Planned | Not covered by any module. |
+| Scan profiles: Basic, Advanced, Authenticated | Implemented (M1) | `assets.PROFILES`. Basic runs only the passive modules. |
+| Autonomous profile | Partial | The attack-path engine (`pentest/`) chains proven findings. It is not yet the full nine-agent architecture in Part 5. |
+| API security (OpenAPI import, BOLA, BFLA, mass assignment, rate limiting, data exposure) | Implemented | `apisec/` covers the OWASP API Top 10 with multi-identity testing. |
+| GraphQL testing | Implemented | `checks/graphql.py`. |
+| API schema drift detection | Planned | |
+| Browser-based testing (Playwright) | Planned | No headless browser exists today. |
+| Business-logic and multi-step workflow testing | Planned | |
+| Attack-surface discovery (subdomains, DNS, TLS, ports, forgotten hosts) | Implemented | `asm/`, with domain verification by DNS TXT or a file. |
+| Third-party scanners (ZAP, Nuclei, httpx CLI, Trivy, Checkov, Prowler) | Planned | Semgrep, ruff, mypy and tsc are integrated, on the remediation side. |
+| AWS cloud security | Planned | Nothing exists. The capabilities are defined in the catalog with `implemented: False`. |
+| AI security (LLM Top 10, prompt injection, leakage, insecure output, excessive agency, indirect injection) | Implemented | `aisec/`, including poisoned documents and URL-ingestion canaries. |
+| Dedicated RAG-leakage and cross-user context tests | Partial | Indirect injection covers the retrieval path. There are no dedicated cross-user tests yet. |
+| Remediation engine (explorer, analyst, engineer, tester, reviewer, regression analyst) | Implemented | Six agents. Isolated worktrees. Regression tests must fail before the fix and pass after. Human approval is required. Delivery as a patch, branch or PR. |
+| Root Cause Analyst as a separate agent | Partial | Its work is folded into the Analyst. |
+| Fix verification by rescanning the live target | Planned | Verification today is by regression test only. |
+| Continuous monitoring (scheduled scans, new, fixed and regressed findings, alerts) | Implemented | `monitoring/`. |
+| Notifications: Email, Slack, webhook | Implemented | |
+| Notifications: Discord, Microsoft Teams | Planned | |
+| Vulnerability intelligence (OSV, KEV, EPSS, prioritization, SBOM) | Implemented | |
+| NVD integration | Planned | |
+| Unified security posture score per division | Planned | Per-scan risk score and grade exist (`risk.py`). |
+| Cross-domain attack-path graph | Planned | |
+| Multi-organization management (create, switch, invite, roles, audit) | Implemented | |
+| Agency mode and white-label reports | Planned | |
+| Ticketing (GitHub Issues, Jira, Linear) | Planned | |
+| Executive reports | Planned | HTML, JSON and SARIF technical reports exist. |
+| Compliance evidence center | Planned | |
+| CI/CD gates and organization API keys | Planned | |
+| Marketing website and pricing page | Planned | |
+| Admin dashboard | Partial (M1) | The API is done (`/api/admin/*`). No UI yet. |
+| Capability-based entitlements | Implemented (M1) | See below. |
+| Usage credits | Implemented (M1) | |
+| 14-day Professional trial | Implemented (M1) | The backend is complete. The UI only shows the trial through the billing summary. |
+| Stripe | External | Signature verification, idempotency, delayed events and the lifecycle are unit-tested with signed synthetic events. It has never been run against a real Stripe account. |
+| Razorpay | Planned | Milestone 6. |
+| Invoices and payment history UI | Planned | Milestone 6. |
+| Redis | Not adopted | The database-backed queue covers job coordination. Redis would only be added for a shared rate-limit store; see weakness W2. |
+| Object storage for artifacts | Planned | Reports are rendered on demand from the database. |
+
+### Mocked or simulated paths
+
+- LLM remediation is exercised against a mock in tests, because no API key is set locally. The production path calls the real Anthropic API.
+- Stripe and webhook tests use `httpx.MockTransport` and synthetic signed events.
+- The labs in `testlab/` are deliberately vulnerable local apps used as scan targets for validation. They are not part of the product.
+- No production path returns mock scan results.
+
+### Security weaknesses found in the existing implementation
+
+| ID | Weakness | Status |
+|---|---|---|
+| W1 | Plan gates were scattered across endpoints. Feature flags were coarse (`api_scans`, `llm_scans`), and Free allowed 20 full active scans a month on any target. | **Fixed in M1.** There is now one entitlement service, one scan gate, assets and profiles. |
+| W2 | Rate limiters (`security.Throttle`, `deploy._api`) are in-process. With several web nodes, every limit is multiplied by the node count. | Open (M8). The fix is a database- or Redis-backed sliding window. |
+| W3 | Scheduled monitor runs did not re-check the organization's plan, so a downgraded org kept being scanned. | **Fixed in M1.** Each run is gated, metered and skipped with an alert when not allowed. |
+| W4 | No platform-operator role existed. Plan changes needed database edits. | **Fixed in M1.** Admins come from `CATAPHRACT_PLATFORM_ADMINS` in the environment and cannot be granted from inside the app. |
+| W5 | The test suite writes to the default data directory (`data/scans.db`) unless `CATAPHRACT_DATA_DIR` is set. | Open (M8). Add a `conftest.py` that points the tests at a temporary directory. |
+| W6 | Webhook events applied state changes in arrival order, so a delayed event could roll a subscription back. | **Fixed in M1** with an event-timestamp guard. |
+| W7 | Scans were not tied to registered assets, so the plan's asset limits could not be enforced. | **Fixed in M1** with the asset inventory and churn guard. |
+
+## 2. Milestone 1: what was built
+
+- **`app/catalog.py`:** the single source of truth for capabilities, which are code with real `implemented` flags. It also holds the editable configuration:
+  - tiers per division;
+  - limits, bundles, credit weights, trial and add-ons;
+  - versioned saves with validation, including monotonic depth (a higher tier never loses a capability);
+  - a public view for the pricing page.
+- **`app/entitlements.py`:**
+  - subscription state machine (free, trialing, active, past_due, canceled, with a 3-day grace period);
+  - capability and limit checks that return 402 with the cheapest tier that unlocks the feature;
+  - monthly scan quotas per division;
+  - usage credits with atomic conditional spending, refunds, grants and a ledger;
+  - the 14-day trial: one per org and per normalized email, at most 3 per network per month, a fixed credit allowance, then a downgrade that keeps all data;
+  - dashboard notices.
+- **`app/assets.py`:** the unified asset inventory (website, API, AI app, cloud account), with plan limits, a churn guard, archive-never-delete, per-asset scan history and the web scan profiles.
+- **`app/scan_gate.py`:** one gate for every scan, whether manual or scheduled. It checks capability, depth limits (API identities, AI probes), the monthly quota and concurrency per division.
+- **Gates applied** to scans, attack-path validation (plus the high-impact opt-ins), remediation (assisted, plus AI), monitors (capability, minimum interval and per-run gating), ASM, dependency scans, repositories, SSO and seats.
+- **`app/billing.py`:** now payments only. Stripe events map onto catalog plans, with idempotency, a delayed-event guard, upgrades, downgrades, cancel-at-period-end and past_due. The Phase 2 `team` and `enterprise` metadata maps to the Business and Enterprise Unified plans.
+- **API endpoints:**
+  - `GET /api/catalog` (public);
+  - `GET /api/org/credits`;
+  - `POST /api/org/billing/trial`;
+  - `/api/assets` CRUD and `GET /api/scan-profiles`;
+  - `/api/admin/*`: overview, orgs, subscription override, credit grants, catalog editor, failed jobs, billing events.
+- **Tests:** `tests/test_entitlements.py` (17) and a rewritten `tests/test_billing.py` (9). The full suite passes: **116 tests, on SQLite and on PostgreSQL**.
+
+## 3. Configuration added in M1
+
+| Variable | Purpose |
+|---|---|
+| `CATAPHRACT_BILLING=1` | Enables plans, limits and credits. When unset, the instance is self-hosted with every implemented capability. |
+| `CATAPHRACT_PLATFORM_ADMINS` | Comma-separated e-mails allowed into `/api/admin`. |
+| `CATAPHRACT_STRIPE_PRICES` | JSON map from plan key to Stripe price ID, e.g. `{"business":"price_…","web:professional":"price_…"}`. `CATAPHRACT_STRIPE_PRICE_TEAM` and `_ENTERPRISE` still work, mapped to `business` and `enterprise_unified`. |
+
+## 4. Known limitations (current)
+
+- **Cloud division:** not implemented. The catalog lists cloud tiers and capabilities, but every cloud capability reports `implemented: false`, so `require()` returns 501 and the pricing page must not sell them.
+- **Frontend:** the dashboard still shows the Phase 2 plan card. A new Plan & usage view (credits, trial, scan profiles, assets) is part of M7, and so is the dark-first theme.
+- **Credit packs:** purchases are recorded as current-period bonus credits and expire with the period.
+- **ASM domains:** they count against the web division's asset limit, shared with websites and APIs.

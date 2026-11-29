@@ -129,6 +129,8 @@ def database() -> Database:
                 id TEXT PRIMARY KEY, target TEXT, status TEXT, created {FLOAT}, finished {FLOAT},
                 summary TEXT, doc TEXT, org_id TEXT)""")
             _db.add_column("scans", "org_id TEXT")
+            _db.add_column("scans", "asset_id TEXT")
+            _db.add_column("scans", "division TEXT")
     return _db
 
 
@@ -139,11 +141,11 @@ def db() -> Database:  # backwards-compatible accessor
 # ------------------------------------------------------------------ scans
 def save(doc: Dict):
     database().execute(
-        """INSERT INTO scans (id, target, status, created, finished, summary, doc, org_id) VALUES (?,?,?,?,?,?,?,?)
+        """INSERT INTO scans (id, target, status, created, finished, summary, doc, org_id, asset_id, division) VALUES (?,?,?,?,?,?,?,?,?,?)
            ON CONFLICT (id) DO UPDATE SET target=excluded.target, status=excluded.status, finished=excluded.finished,
-           summary=excluded.summary, doc=excluded.doc, org_id=excluded.org_id""",
+           summary=excluded.summary, doc=excluded.doc, org_id=excluded.org_id, asset_id=excluded.asset_id, division=excluded.division""",
         (doc["id"], doc["target"], doc["status"], doc["created"], doc.get("finished"),
-         json.dumps(doc.get("summary") or {}), json.dumps(doc), doc.get("org_id")))
+         json.dumps(doc.get("summary") or {}), json.dumps(doc), doc.get("org_id"), doc.get("asset_id"), doc.get("division")))
 
 
 def get(scan_id: str, org_id: str) -> Optional[Dict]:

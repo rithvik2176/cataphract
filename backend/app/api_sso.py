@@ -94,8 +94,8 @@ async def put_sso(body: SsoConfigIn, request: Request):
     settings = store.org_settings(p.org_id)
     cur = settings.get("sso") or {}
     if body.enabled:
-        from . import billing
-        billing.require_feature(p.org_id, "sso")
+        from . import entitlements
+        entitlements.require(p.org_id, "platform.sso")
     if body.default_role not in ("viewer", "member"):
         raise HTTPException(400, "Default role for provisioned users must be viewer or member")
     domains = sorted({d.strip().lower() for d in body.domains if d.strip()})

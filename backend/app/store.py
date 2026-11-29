@@ -83,6 +83,13 @@ def init():
     d.script(SCHEMA)
     d.add_column("scans", "org_id TEXT")
     d.add_column("sessions", "method TEXT NOT NULL DEFAULT 'password'")
+    # Phase 3 commercial foundation: catalog, subscriptions/credits, unified assets (and the usage table they meter)
+    from . import assets, billing, catalog, entitlements, taskqueue
+    taskqueue.init()
+    billing.init()
+    catalog.init()
+    entitlements.init()
+    assets.init()
 
 
 def new_id(prefix: str) -> str:

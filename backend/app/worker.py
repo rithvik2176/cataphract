@@ -28,7 +28,7 @@ async def execute(t: dict):
         from .models import ScanConfig
         from .orchestrator import Scan, get_manager
         scan = Scan(p["target"], ScanConfig.model_validate(p["config"]), org, p.get("user_id", ""), p.get("monitor_id"),
-                    scan_id=ref, created=p.get("created"))
+                    scan_id=ref, created=p.get("created"), meta=p.get("meta"))
         get_manager().run_local(scan)
         await scan.done.wait()
         return "cancelled" if scan.status == "cancelled" else "done" if scan.status == "completed" else "failed"

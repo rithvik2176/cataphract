@@ -6,14 +6,16 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTex
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import config, db, report, security, store
+from . import assets, config, db, entitlements, report, security, store
+from .scan_gate import plan_scan
 from .api_auth import router as auth_router
 from .checks import catalog
 from .models import ScanRequest
 from .net import TargetError, normalize_target, validate_url
 from .orchestrator import get_manager
 
-PUBLIC_API = {"/api/auth/state", "/api/auth/login", "/api/auth/register", "/api/auth/sso/start", "/api/billing/stripe/webhook"}
+PUBLIC_API = {"/api/auth/state", "/api/auth/login", "/api/auth/register", "/api/auth/sso/start", "/api/billing/stripe/webhook",
+              "/api/catalog"}
 SIGNED_WEBHOOKS = {"/api/billing/stripe/webhook"}  # authenticated by signature, not session/CSRF
 
 
@@ -120,8 +122,12 @@ from .api_asm import router as asm_router  # noqa: E402
 app.include_router(asm_router)
 from .api_sso import callback_router as sso_callback_router, router as sso_router  # noqa: E402
 from .api_billing import router as billing_router  # noqa: E402
+from .api_assets import router as assets_router  # noqa: E402
+from .api_admin import router as admin_router  # noqa: E402
 
 app.include_router(billing_router)
+app.include_router(assets_router)
+app.include_router(admin_router)
 from .api_intel import router as intel_router  # noqa: E402
 
 app.include_router(intel_router)
@@ -164,22 +170,27 @@ async def api_start(req: ScanRequest, request: Request):
     p = security.require(request, "member")
     if not req.authorized:
         raise HTTPException(400, "You must confirm you own or are authorized to test this target.")
-    from . import billing
-    if req.config.llm:
-        billing.require_feature(p.org_id, "llm_scans")
-    if req.config.api:
-        billing.require_feature(p.org_id, "api_scans")
-    billing.check(p.org_id, "scans_per_month")
     try:
         url = normalize_target(req.target)
         await validate_url(url)
     except TargetError as e:
         raise HTTPException(400, str(e))
-    scan = get_manager().start(url, req.config, p.org_id, p.user_id)
-    billing.meter(p.org_id, "scans")
-    store.audit(p.org_id, p.user_id, "scan.start", url, {"scan_id": scan.id, "authorized_attestation": True},
-                security.client_ip(request))
-    return {"id": scan.id, "target": scan.target}
+    plan = plan_scan(p.org_id, req.config, req.profile)
+    asset = assets.resolve_for_scan(p.org_id, p.user_id, plan["asset_kind"], url)
+    charged = entitlements.spend(p.org_id, plan["op"], ref=url, user_id=p.user_id)
+    try:
+        scan = get_manager().start(url, req.config, p.org_id, p.user_id,
+                                   meta={"asset_id": asset["id"], "division": plan["division"], "profile": plan["profile"],
+                                         "credits": charged})
+    except Exception:
+        entitlements.refund(p.org_id, plan["op"], charged, ref=url)
+        raise
+    entitlements.count_scan(p.org_id, plan["division"])
+    store.audit(p.org_id, p.user_id, "scan.start", url, {"scan_id": scan.id, "authorized_attestation": True, "profile": plan["profile"],
+                                                         "asset_id": asset["id"], "credits": charged}, security.client_ip(request))
+    return {"id": scan.id, "target": scan.target, "profile": plan["profile"], "asset_id": asset["id"], "credits_charged": charged}
+
+
 
 
 @app.get("/api/scans")

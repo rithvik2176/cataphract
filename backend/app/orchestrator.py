@@ -24,8 +24,10 @@ STATUS_ORDER = {"confirmed": 0, "potential": 1, "informational": 2, "not_assessa
 
 class Scan:
     def __init__(self, target: str, cfg: ScanConfig, org_id: str = "", user_id: str = "", monitor_id: Optional[str] = None,
-                 scan_id: Optional[str] = None, created: Optional[float] = None):
+                 scan_id: Optional[str] = None, created: Optional[float] = None, meta: Optional[Dict] = None):
         self.id = scan_id or uuid.uuid4().hex[:16]
+        # asset_id / division / profile / credits charged: set by the API from entitlements, carried to workers
+        self.meta: Dict = dict(meta or {})
         self.org_id = org_id
         self.user_id = user_id
         self.monitor_id = monitor_id
@@ -109,6 +111,7 @@ class Scan:
             "request_budget": self.cfg.max_requests,
             "summary": summarize(findings),
             "event_count": len(self.events),
+            "asset_id": self.meta.get("asset_id"), "division": self.meta.get("division"), "profile": self.meta.get("profile"),
         }
         if full:
             doc["findings"] = findings
@@ -281,13 +284,14 @@ class ScanManager:
         self.active: Dict[str, Scan] = {}
         self.sem = asyncio.Semaphore(config.MAX_CONCURRENT_SCANS)
 
-    def start(self, target: str, cfg: ScanConfig, org_id: str, user_id: str = "", monitor_id: Optional[str] = None) -> Scan:
-        scan = Scan(target, cfg, org_id, user_id, monitor_id)
+    def start(self, target: str, cfg: ScanConfig, org_id: str, user_id: str = "", monitor_id: Optional[str] = None,
+              meta: Optional[Dict] = None) -> Scan:
+        scan = Scan(target, cfg, org_id, user_id, monitor_id, meta=meta)
         if config.ROLE == "api":  # web node: persist as queued and hand to a worker
             from . import taskqueue
             scan.persist(force=True)
             taskqueue.enqueue("scan", org_id, scan.id, {"target": target, "config": cfg.model_dump(), "user_id": user_id,
-                                                         "monitor_id": monitor_id, "created": scan.created})
+                                                         "monitor_id": monitor_id, "created": scan.created, "meta": scan.meta})
             return scan
         return self.run_local(scan)
 

@@ -8,7 +8,7 @@ from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
-from . import config, security, store
+from . import config, entitlements, security, store
 from .asm import discovery as disc
 from .asm.service import DEV_DOMAINS, AsmError, get_runner, instructions, load_domain, new_token, normalize_domain, verify
 
@@ -51,8 +51,9 @@ def add_domain(body: DomainIn, request: Request):
         raise HTTPException(400, str(e))
     if store.q("SELECT 1 AS x FROM asm_domains WHERE org_id=? AND domain=?", (p.org_id, dom), one=True):
         raise HTTPException(409, "Domain already added")
-    from . import billing
-    billing.check(p.org_id, "asm_domains")
+    entitlements.require(p.org_id, "web.asm_discovery")
+    entitlements.check_limit(p.org_id, "web", "assets",
+                             store.q("SELECT COUNT(*) AS n FROM asm_domains WHERE org_id=?", (p.org_id,), one=True)["n"])
     did = store.new_id("dom")
     settings = {"interval_hours": 24, "use_ct": True, "use_wordlist": True, "ports": disc.DEFAULT_PORTS, "seeds": [],
                 "channel_ids": [], "alert_min_severity": "high", "alert_new_hosts": True, "max_hosts": 300}

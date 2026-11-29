@@ -1,14 +1,20 @@
-"""Billing endpoints: plan & usage, checkout, Stripe webhook."""
+"""Billing endpoints: public catalog, plan & usage, trial, credits ledger, checkout, Stripe webhook."""
 from __future__ import annotations
 
 import json
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from . import billing, config, security, store
+from . import billing, catalog, config, entitlements, security, store
 
 router = APIRouter(prefix="/api")
+
+
+@router.get("/catalog")
+def public_catalog():
+    """The pricing page's data: plans, limits, credit weights, add-ons and each capability's real implementation status."""
+    return catalog.public()
 
 
 @router.get("/org/billing")
@@ -17,8 +23,21 @@ def get_billing(request: Request):
     return billing.summary(p.org_id)
 
 
+@router.get("/org/credits")
+def credit_ledger(request: Request):
+    p = security.require(request)
+    return {"balance": entitlements.credits(p.org_id), "costs": catalog.current()["credit_costs"],
+            "operations": catalog.OPERATIONS, "ledger": entitlements.ledger(p.org_id)}
+
+
+@router.post("/org/billing/trial")
+def start_trial(request: Request):
+    p = security.require(request, "owner")
+    return entitlements.start_trial(p.org_id, p.user_id, p.email, security.client_ip(request))
+
+
 class CheckoutIn(BaseModel):
-    plan: str
+    plan: str = Field(max_length=60)
 
 
 @router.post("/org/billing/checkout")
@@ -26,8 +45,6 @@ async def checkout(body: CheckoutIn, request: Request):
     p = security.require(request, "owner")
     if not config.BILLING:
         raise HTTPException(400, "Billing is disabled on this instance")
-    if body.plan not in ("team", "enterprise"):
-        raise HTTPException(400, "Unknown plan")
     url = await billing.create_checkout(p.org_id, body.plan, p.email)
     store.audit(p.org_id, p.user_id, "billing.checkout_started", body.plan, ip=security.client_ip(request))
     return {"url": url}
