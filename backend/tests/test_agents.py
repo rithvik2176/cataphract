@@ -155,3 +155,16 @@ def test_recon_budget_is_a_valid_scan_config():
     import re
     n = int(re.search(r"ScanConfig\(max_requests=(\d+)", src).group(1))
     ScanConfig(max_requests=n)     # regression: 40 was below the model's minimum and the recon step failed
+
+
+def test_approval_wait_does_not_spend_time_budget_and_expires_on_cancel():
+    run = new_run()
+    run.deadline = time.time() + 0.3                 # tiny budget
+    aid = run.request_approval("write_tests", "x")
+    assert asyncio.run(run.wait_approval(aid, timeout_s=0.8)) is False
+    run.check()                                      # still inside budget: the 0.8 s wait was credited back
+    aid2 = run.request_approval("write_tests", "y")
+    workflow.request_cancel(run.org_id, run.id)
+    with pytest.raises(runtime.Cancelled):
+        asyncio.run(run.wait_approval(aid2, timeout_s=5))
+    assert store.q("SELECT status FROM agent_approvals WHERE id=?", (aid2,), one=True)["status"] == "expired"

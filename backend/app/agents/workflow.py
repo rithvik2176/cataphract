@@ -254,7 +254,7 @@ async def execute(org_id: str, run_id: str):
     except runtime.Cancelled:
         status = "cancelled"
     except runtime.BudgetSpent as e:
-        status, error = "completed", f"Stopped early: {e} exhausted"
+        status, error = "stopped", f"Stopped early: the {e} was exhausted; results so far are kept"
     except Exception as e:  # pragma: no cover - defensive
         log.exception("agent run failed")
         status, error = "failed", f"{type(e).__name__}: {str(e)[:300]}"

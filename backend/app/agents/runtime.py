@@ -66,6 +66,14 @@ class Run:
         store.x(f"UPDATE agent_runs SET {sets} WHERE id=?", (*[json.dumps(v, default=str) if isinstance(v, (dict, list)) else v
                                                                for v in cols.values()], self.id))
 
+    def check_cancel(self):
+        if self.cancel.is_set():
+            raise Cancelled()
+        r = store.q("SELECT cancel_requested FROM agent_runs WHERE id=?", (self.id,), one=True)
+        if r and r["cancel_requested"]:
+            self.cancel.set()
+            raise Cancelled()
+
     def check(self):
         """Raise if the run was cancelled or ran out of wall-clock budget."""
         if self.cancel.is_set():
@@ -126,10 +134,11 @@ class Run:
 
     async def wait_approval(self, aid: str, timeout_s: float = APPROVAL_TIMEOUT_S) -> bool:
         self.set(status="awaiting_approval")
-        end = time.time() + timeout_s
+        began = time.time()
+        end = began + timeout_s
         try:
             while time.time() < end:
-                self.check()
+                self.check_cancel()
                 r = store.q("SELECT status FROM agent_approvals WHERE id=?", (aid,), one=True)
                 if r and r["status"] in ("approved", "rejected"):
                     return r["status"] == "approved"
@@ -137,6 +146,8 @@ class Run:
             store.x("UPDATE agent_approvals SET status='expired', decided=? WHERE id=? AND status='pending'", (time.time(), aid))
             return False
         finally:
+            store.x("UPDATE agent_approvals SET status='expired', decided=? WHERE id=? AND status='pending'", (time.time(), aid))
+            self.deadline += time.time() - began  # waiting for a human never spends the run's time budget
             self.set(status="running")
 
 
