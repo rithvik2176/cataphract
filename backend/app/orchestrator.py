@@ -28,6 +28,8 @@ class Scan:
         self.id = scan_id or uuid.uuid4().hex[:16]
         # asset_id / division / profile / credits charged: set by the API from entitlements, carried to workers
         self.meta: Dict = dict(meta or {})
+        # In-process observers (agent runtime): crawled(site), module_start(mid), module_done(mid, module_dict)
+        self.hooks: Dict = {}
         self.org_id = org_id
         self.user_id = user_id
         self.monitor_id = monitor_id
@@ -235,6 +237,8 @@ class Scan:
             site = ctx.site
         ctx.site = site
         self.site_summary = site.summary()
+        if self.hooks.get("crawled"):
+            self.hooks["crawled"](site)
         self.log(f"Crawl finished: {len(site.pages)} pages, {len(site.forms)} forms, "
                  f"{len([s for s in site.scripts if s.src])} scripts, {len(site.param_urls)} parameterised URLs, {len(site.js_endpoints)} API endpoints")
         self.progress = 25
@@ -249,6 +253,8 @@ class Scan:
             mod["status"] = "running"
             mod["started"] = time.time()
             ctx.current_module = mid
+            if self.hooks.get("module_start"):
+                self.hooks["module_start"](mid)
             self.log(f"Running {REGISTRY[mid].title}", module=mid)
             try:
                 await REGISTRY[mid].run(ctx)
@@ -266,6 +272,8 @@ class Scan:
                 mod["error"] = f"{type(e).__name__}: {e}"
                 self.log(f"Module {mid} failed: {type(e).__name__}: {e}\n{traceback.format_exc()[-600:]}", "error", module=mid)
             mod["finished"] = time.time()
+            if self.hooks.get("module_done"):
+                self.hooks["module_done"](mid, mod)
             self.progress = 25 + 73 * (i + 1) / len(mods)
             self.persist()
         ctx.current_module = ""

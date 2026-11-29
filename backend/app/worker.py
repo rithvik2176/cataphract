@@ -44,6 +44,10 @@ async def execute(t: dict):
         from .asm.service import get_runner
         await get_runner().run_task(org, p["domain_id"], ref)
         return "done"
+    if kind == "agent_run":
+        from .agents import workflow
+        await workflow.execute(org, ref)
+        return "done"
     if kind == "cloud_assessment":
         from .cloud import service as cloud_service
         await cloud_service.run(org, ref)

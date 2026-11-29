@@ -92,6 +92,8 @@ def init():
     assets.init()
     from .cloud import service as cloud_service
     cloud_service.init()
+    from .agents import runtime as agent_runtime
+    agent_runtime.init()
 
 
 def new_id(prefix: str) -> str:

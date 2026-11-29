@@ -85,7 +85,8 @@ def readiness() -> tuple:
 _api = Throttle(limit=config.RATE_LIMIT_PER_MIN, window=60)
 _anon = Throttle(limit=120, window=60)
 _starts = Throttle(limit=config.SCAN_STARTS_PER_HOUR, window=3600)
-EXPENSIVE = ("/api/scans", "/api/remediation/jobs", "/api/asm/domains/", "/api/monitoring/monitors", "/api/repos/", "/api/intel/refresh")
+EXPENSIVE = ("/api/scans", "/api/remediation/jobs", "/api/asm/domains/", "/api/monitoring/monitors", "/api/repos/", "/api/intel/refresh",
+             "/api/agent-runs", "/api/cloud/accounts/")
 
 
 def client_ip(request: Request) -> str:
@@ -103,7 +104,7 @@ def rate_limited(request: Request, principal) -> Optional[str]:
         return None if _anon.check("ip:" + client_ip(request)) else "Too many requests"
     if not _api.check("org:" + principal.org_id):
         return "Organization API rate limit exceeded"
-    if request.method == "POST" and path.startswith(EXPENSIVE) and (path in ("/api/scans", "/api/remediation/jobs", "/api/intel/refresh") or path.endswith(("/discover", "/run", "/dependencies", "/pentest"))):
+    if request.method == "POST" and path.startswith(EXPENSIVE) and (path in ("/api/scans", "/api/remediation/jobs", "/api/intel/refresh", "/api/agent-runs") or path.endswith(("/discover", "/run", "/dependencies", "/pentest", "/assess"))):
         if not _starts.check("starts:" + principal.org_id):
             return f"Limit of {config.SCAN_STARTS_PER_HOUR} scans/jobs per hour reached for this organization"
     return None
