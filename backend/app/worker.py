@@ -44,6 +44,10 @@ async def execute(t: dict):
         from .asm.service import get_runner
         await get_runner().run_task(org, p["domain_id"], ref)
         return "done"
+    if kind == "cloud_assessment":
+        from .cloud import service as cloud_service
+        await cloud_service.run(org, ref)
+        return "done"
     if kind == "dep_scan":
         from .intel import service as intel_service
         await intel_service.run_dep_scan(org, ref, p["repo_id"])

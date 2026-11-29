@@ -104,7 +104,7 @@ def test_self_hosted_is_unlimited(org, monkeypatch):
     assert billing.plan_of(org) == "unlimited"
     ent = entitlements.entitlements(org)
     assert ent["self_hosted"] and "web.pentest_high_impact" in ent["capabilities"]
-    assert "cloud.posture_basic" not in ent["capabilities"]  # not implemented yet, so not granted even self-hosted
+    assert "platform.white_label" not in ent["capabilities"]  # not implemented yet, so not granted even self-hosted
     for _ in range(50):
         entitlements.check_scan_quota(org, "web")
         entitlements.count_scan(org, "web")

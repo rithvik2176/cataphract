@@ -1,0 +1,122 @@
+"""Cloud Security division API (AWS): connection setup, accounts, read-only assessments, attack paths."""
+from __future__ import annotations
+
+import asyncio
+from typing import List, Optional
+
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
+
+from . import assets, config, entitlements, security, store
+from .cloud import aws, service
+
+router = APIRouter(prefix="/api/cloud")
+
+
+@router.get("/setup")
+def setup(request: Request):
+    """Everything the customer needs to create the read-only role: external ID, trust policy, CloudFormation."""
+    p = security.require(request)
+    return {"provider": "aws", "external_id": aws.external_id(p.org_id), "principal_arn": config.AWS_PRINCIPAL_ARN or None,
+            "configured": bool(config.AWS_PRINCIPAL_ARN),
+            "managed_policies": ["arn:aws:iam::aws:policy/SecurityAudit", "arn:aws:iam::aws:policy/job-function/ViewOnlyAccess"],
+            "trust_policy": aws.trust_policy(p.org_id), "cloudformation": aws.cloudformation_template(p.org_id),
+            "read_only": "Cataphract refuses every AWS API call that is not a read, and never reads secret values or object contents."}
+
+
+class AccountIn(BaseModel):
+    name: str = Field("", max_length=120)
+    role_arn: str = Field(max_length=600)
+    regions: List[str] = Field(default_factory=lambda: list(aws.DEFAULT_REGIONS), max_length=20)
+    business_importance: str = Field("high", max_length=10)
+    authorized: bool = False
+
+
+@router.get("/accounts")
+def accounts(request: Request):
+    p = security.require(request)
+    out = []
+    for a in assets.list_assets(p.org_id, "cloud"):
+        last = service.list_for(p.org_id, a["id"], 1)
+        out.append({**a, "last_assessment": last[0] if last else None})
+    return out
+
+
+@router.post("/accounts", status_code=201)
+async def connect(body: AccountIn, request: Request):
+    p = security.require(request, "admin")
+    if not body.authorized:
+        raise HTTPException(400, "Confirm you own or are authorized to assess this AWS account.")
+    entitlements.require(p.org_id, "cloud.posture_basic")
+    try:
+        regions = aws.validate_regions(body.regions)
+        acct = aws.validate_role_arn(body.role_arn)
+        ident = await asyncio.to_thread(aws.verify, body.role_arn.strip(), aws.external_id(p.org_id))
+    except aws.CloudError as e:
+        raise HTTPException(400, str(e))
+    a = assets.register(p.org_id, p.user_id, "cloud_account", body.name or f"AWS {acct}", f"aws:{acct}", body.business_importance,
+                        meta={"provider": "aws", "account_id": acct, "role_arn": body.role_arn.strip(), "regions": regions,
+                              "session_arn": ident.get("arn")})
+    store.audit(p.org_id, p.user_id, "cloud.account_connected", f"aws:{acct}", {"asset_id": a["id"], "regions": regions},
+                security.client_ip(request))
+    return a
+
+
+class AccountPatch(BaseModel):
+    name: Optional[str] = Field(None, max_length=120)
+    regions: Optional[List[str]] = Field(None, max_length=20)
+
+
+@router.put("/accounts/{asset_id}")
+def update_account(asset_id: str, body: AccountPatch, request: Request):
+    p = security.require(request, "admin")
+    a = assets.get(p.org_id, asset_id)
+    if not a or a["division"] != "cloud" or a["archived"]:
+        raise HTTPException(404, "Cloud account not found")
+    meta = dict(a["meta"])
+    if body.regions is not None:
+        try:
+            meta["regions"] = aws.validate_regions(body.regions)
+        except aws.CloudError as e:
+            raise HTTPException(400, str(e))
+        import json
+        store.x("UPDATE assets SET meta=? WHERE id=? AND org_id=?", (json.dumps(meta), asset_id, p.org_id))
+    return assets.update(p.org_id, asset_id, body.name, None)
+
+
+@router.post("/accounts/{asset_id}/assess", status_code=202)
+async def assess(asset_id: str, request: Request):
+    p = security.require(request, "member")
+    a = assets.get(p.org_id, asset_id)
+    if not a or a["division"] != "cloud" or a["archived"]:
+        raise HTTPException(404, "Cloud account not found")
+    entitlements.require(p.org_id, "cloud.posture_basic")
+    cats = ["posture"] + [c for cap, c in (("cloud.iam_analysis", "iam"), ("cloud.attack_paths", "attack_paths"))
+                          if entitlements.has(p.org_id, cap)]
+    entitlements.check_scan_quota(p.org_id, "cloud")
+    running = store.q("SELECT COUNT(*) AS n FROM cloud_assessments WHERE org_id=? AND status IN ('queued','running')", (p.org_id,), one=True)["n"]
+    entitlements.check_limit(p.org_id, "cloud", "concurrent_scans", running)
+    charged = entitlements.spend(p.org_id, "cloud_assessment", ref=asset_id, user_id=p.user_id)
+    aid = service.start(p.org_id, a, cats, p.user_id)
+    if not aid:
+        entitlements.refund(p.org_id, "cloud_assessment", charged, ref=asset_id)
+        raise HTTPException(409, "An assessment of this account is already running")
+    entitlements.count_scan(p.org_id, "cloud")
+    store.audit(p.org_id, p.user_id, "cloud.assessment_started", a["origin"], {"assessment": aid, "categories": cats, "credits": charged},
+                security.client_ip(request))
+    return {"id": aid, "status": "queued", "categories": cats, "credits_charged": charged}
+
+
+@router.get("/assessments")
+def assessments(request: Request, asset_id: Optional[str] = None):
+    p = security.require(request)
+    return service.list_for(p.org_id, asset_id)
+
+
+@router.get("/assessments/{aid}")
+def assessment(aid: str, request: Request):
+    p = security.require(request)
+    a = service.get(p.org_id, aid)
+    if not a:
+        raise HTTPException(404, "Assessment not found")
+    return a

@@ -1,6 +1,6 @@
 # Cataphract: development status
 
-Last updated: 2026-11-29. Branch: `phase-3-expansion`. Phase 3 milestone reached: **Milestone 1 (audit and commercial foundation) complete.**
+Last updated: 2026-11-29. Branch: `phase-3-expansion`. Phase 3 milestone reached: **Milestone 1 complete. Milestone 2 in progress: the AWS Cloud division is done.**
 
 This file records what exists and how complete it is. Status labels:
 
@@ -41,7 +41,7 @@ This file records what exists and how complete it is. Status labels:
 | Business-logic and multi-step workflow testing | Planned | |
 | Attack-surface discovery (subdomains, DNS, TLS, ports, forgotten hosts) | Implemented | `asm/`, with domain verification by DNS TXT or a file. |
 | Third-party scanners (ZAP, Nuclei, httpx CLI, Trivy, Checkov, Prowler) | Planned | Semgrep, ruff, mypy and tsc are integrated, on the remediation side. |
-| AWS cloud security | Planned | Nothing exists. The capabilities are defined in the catalog with `implemented: False`. |
+| AWS cloud security | Implemented (M2), External | `backend/app/cloud/`: STS AssumeRole with a per-org external ID, a hard read-only guard, 20 posture checks, IAM analysis and an attack-path graph. Verified against moto, in unit tests and through the UI against a moto server. **Not yet run against a real AWS account.** Scheduled cloud monitoring is still planned. |
 | AI security (LLM Top 10, prompt injection, leakage, insecure output, excessive agency, indirect injection) | Implemented | `aisec/`, including poisoned documents and URL-ingestion canaries. |
 | Dedicated RAG-leakage and cross-user context tests | Partial | Indirect injection covers the retrieval path. There are no dedicated cross-user tests yet. |
 | Remediation engine (explorer, analyst, engineer, tester, reviewer, regression analyst) | Implemented | Six agents. Isolated worktrees. Regression tests must fail before the fix and pass after. Human approval is required. Delivery as a patch, branch or PR. |
@@ -126,7 +126,56 @@ This file records what exists and how complete it is. Status labels:
 
 ## 4. Known limitations (current)
 
-- **Cloud division:** not implemented. The catalog lists cloud tiers and capabilities, but every cloud capability reports `implemented: false`, so `require()` returns 501 and the pricing page must not sell them.
+- **Cloud division (AWS):**
+  - Posture checks, IAM analysis and attack paths are implemented.
+  - Not covered yet: GuardDuty, AWS Config, Lambda, EKS, organizations, SCPs.
+  - Policy evaluation ignores conditions (affected edges are flagged as conditional) and does not expand NotAction/NotResource.
+  - Scheduled cloud monitoring is not implemented (`cloud.scheduled_monitoring` reports `implemented: false`).
 - **Frontend:** the dashboard still shows the Phase 2 plan card. A new Plan & usage view (credits, trial, scan profiles, assets) is part of M7, and so is the dark-first theme.
 - **Credit packs:** purchases are recorded as current-period bonus credits and expire with the period.
 - **ASM domains:** they count against the web division's asset limit, shared with websites and APIs.
+
+## 5. Milestone 2 progress: AWS Cloud Security division
+
+**Connection** (`cloud/aws.py`):
+- The customer deploys a CloudFormation role with the AWS-managed `SecurityAudit` and `ViewOnlyAccess` policies. The role trusts `CATAPHRACT_AWS_PRINCIPAL_ARN` and requires the org's HMAC-derived external ID.
+- Each assessment calls `sts:AssumeRole` for 1-hour credentials, held only in memory.
+- The account ID returned by `GetCallerIdentity` must match the role ARN.
+
+**Read-only guard:**
+- A botocore `before-call` hook refuses every operation that isn't a Describe/Get/List-style read.
+- It also refuses reads of secret material: `s3:GetObject`, `secretsmanager:GetSecretValue`, `ssm:GetParameter*`, `kms:Decrypt` and others.
+- Tests prove that `CreateBucket`, `RevokeSecurityGroupIngress`, `GetObject` and `GetSecretValue` are blocked.
+
+**Checks** (`cloud/checks.py`), each citing the API evidence and a proposed fix (never applied):
+- *Posture:*
+  - IAM: root MFA, root keys, console users without MFA, keys older than 90 days, password policy;
+  - S3: public buckets via ACL or policy (honouring Block Public Access), missing Block Public Access;
+  - EC2: security groups open to the world (all ports, admin ports, database ports), IMDSv1 (high when the instance is internet-facing with a role), EBS volume encryption, EBS default encryption;
+  - RDS: public instances, unencrypted instances;
+  - CloudTrail: multi-region and logging, log file validation;
+  - KMS: key rotation.
+- *IAM analysis* (Professional):
+  - administrator principals;
+  - privilege-escalation primitives (10 IAM actions, plus PassRole combinations);
+  - roles anyone can assume;
+  - cross-account trust without an external ID;
+  - attached wildcard policies.
+
+**Attack paths** (`cloud/graph.py`, Professional), each step carrying its evidence. Footholds the assessment did not observe are labelled *inferred*.
+- Internet → exposed instance → instance role → S3 or RDS, or full account admin.
+- Internet → public bucket.
+- Any AWS account → publicly assumable role → data or admin.
+- Internet → public database.
+
+**Service and API:**
+- Assessments run in-process or on workers (`cloud_assessment` task) and are persisted in `cloud_assessments`, with new and fixed findings diffed against the previous run.
+- Services or regions the role can't read are recorded as **coverage gaps**, shown as "unknown, not secure".
+- `/api/cloud/{setup, accounts, accounts/{id}/assess, assessments}`.
+- Assessments are gated (`cloud.posture_basic`), with depth set by plan (`iam`, `attack_paths`), plus the cloud quota, concurrency and 5 credits each.
+
+**UI:** a Cloud security page (setup template, connect form, accounts) and an assessment view (KPIs, attack paths with step evidence, findings with proposed fixes, coverage gaps).
+
+**Tests:** `tests/test_cloud.py` has 7 tests: guard, input validation, posture, IAM, attack paths, service persistence and diff, tier and tenant API. The suite is **123 tests, passing on SQLite and PostgreSQL**.
+
+**Remaining M2 items:** insecure file upload testing, Playwright browser testing, Nuclei integration, API schema drift, cloud scheduled monitoring.

@@ -124,10 +124,12 @@ from .api_sso import callback_router as sso_callback_router, router as sso_route
 from .api_billing import router as billing_router  # noqa: E402
 from .api_assets import router as assets_router  # noqa: E402
 from .api_admin import router as admin_router  # noqa: E402
+from .api_cloud import router as cloud_router  # noqa: E402
 
 app.include_router(billing_router)
 app.include_router(assets_router)
 app.include_router(admin_router)
+app.include_router(cloud_router)
 from .api_intel import router as intel_router  # noqa: E402
 
 app.include_router(intel_router)

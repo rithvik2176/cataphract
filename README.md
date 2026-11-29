@@ -327,6 +327,15 @@ docker compose up -d --scale worker=4    # optional: more workers
   - killing the scheduler-holding worker mid-scan moved the lease to the other worker, which requeued and completed the scan;
   - a running cancel took effect within one heartbeat.
 
+## Cloud security (AWS, read-only)
+
+Connect an AWS account by deploying the CloudFormation role shown on **Cloud security**. The role uses the AWS-managed
+`SecurityAudit` and `ViewOnlyAccess` policies, trusts `CATAPHRACT_AWS_PRINCIPAL_ARN` and requires your organization's
+external ID. Assessments use 1-hour `sts:AssumeRole` credentials kept in memory only. Every non-read API call, and
+every read of secret material (object contents, secret values, parameters, decrypt), is refused in code before it is
+signed. Results include configuration findings, IAM privilege analysis and evidence-backed attack paths. Every fix is
+a proposal (CLI command or policy JSON). Cataphract never changes your infrastructure.
+
 ## Plans and billing
 
 Plans are capability-based: higher tiers unlock different testing *methods* (authenticated testing, cross-user API

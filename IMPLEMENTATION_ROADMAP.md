@@ -13,7 +13,7 @@ Work proceeds milestone by milestone. A milestone is complete only when it has:
 | # | Milestone | Status |
 |---|---|---|
 | 1 | Audit and foundation: docs, unified assets, central catalog and entitlements, credits, trial, admin API | **Done** (2026-11-29) |
-| 2 | Core security divisions | Next |
+| 2 | Core security divisions | **In progress**: AWS Cloud division done |
 | 3 | Autonomous intelligence | Planned |
 | 4 | Remediation | Planned (mostly exists) |
 | 5 | Monitoring and intelligence | Planned (partly exists) |
@@ -121,10 +121,14 @@ Work proceeds milestone by milestone. A milestone is complete only when it has:
 
 ## Exact next step
 
-Start Milestone 2 with the AWS Cloud division. The steps are:
+Continue Milestone 2. AWS is done. The remaining items, in order:
 
-1. Create `backend/app/cloud/` with an `aws.py` client (STS AssumeRole, SigV4).
-2. Add `checks.py`, `iam_graph.py` and an `api_cloud.py` router.
-3. Register the cloud-account asset kind in the UI and API (today `POST /api/assets` returns 501 for `cloud_account`).
-4. Write moto-backed tests.
-5. Mark `cloud.*` as implemented only after those tests pass.
+1. **Insecure file upload module** (`checks/upload.py`):
+   - Discover multipart forms from the crawl.
+   - Upload benign test files: a text file with a `.php`, `.jsp` or `.svg` extension and an inert marker, a double extension, and a mismatched content type.
+   - Fetch the uploaded file's URL to see whether it is served inline or with a script-capable content type.
+   - Advanced profile and above. Writes require the `submit_forms` opt-in.
+2. **API schema drift:** store the spec's endpoint set per API asset and diff it on each scan.
+3. **Nuclei:** curated non-intrusive templates for the Essential tier and above, through the SSRF guard.
+4. **Playwright browser testing:** a worker extra, Professional and above.
+5. **Cloud scheduled monitoring:** reuse the monitor scheduler with a `cloud` target kind.

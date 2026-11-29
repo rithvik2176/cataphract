@@ -75,12 +75,16 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
                            "implemented": True},
     # Cloud
     "cloud.posture_basic": {"division": "cloud", "label": "Cloud configuration checks",
-                            "detail": "Read-only AWS posture checks: public storage, open security groups, encryption, logging.",
-                            "implemented": False},
+                            "detail": "Read-only AWS posture checks: root and user MFA, old keys, public S3, internet-open security "
+                                      "groups, IMDSv1, public or unencrypted databases and volumes, CloudTrail, KMS rotation.",
+                            "implemented": True},
     "cloud.iam_analysis": {"division": "cloud", "label": "IAM analysis",
-                           "detail": "Over-privileged identities, risky trust relationships and resource policies.", "implemented": False},
+                           "detail": "Effective-permission analysis: administrator principals, privilege-escalation primitives, "
+                                     "publicly assumable roles, cross-account trust without external IDs, wildcard policies.",
+                           "implemented": True},
     "cloud.attack_paths": {"division": "cloud", "label": "Cloud attack-path analysis",
-                           "detail": "Correlates IAM, network exposure and storage permissions into attack paths.", "implemented": False},
+                           "detail": "Evidence-backed paths from the internet or any AWS account to data stores or account control, "
+                                     "through exposed instances, instance roles and trust policies.", "implemented": True},
     "cloud.scheduled_monitoring": {"division": "cloud", "label": "Scheduled cloud monitoring",
                                    "detail": "Recurring posture assessments with change detection.", "implemented": False},
     # AI

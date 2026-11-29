@@ -37,7 +37,7 @@ async def create_asset(body: AssetIn, request: Request):
     if not body.authorized:
         raise HTTPException(400, "Confirm you own or are authorized to test this asset.")
     if body.kind == "cloud_account":
-        raise HTTPException(501, "Cloud accounts are connected from the Cloud security page once that division is available.")
+        raise HTTPException(400, "Connect cloud accounts with POST /api/cloud/accounts (role ARN + external ID).")
     try:
         url = normalize_target(body.target)
         await validate_url(url)

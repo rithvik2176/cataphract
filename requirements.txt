@@ -16,3 +16,7 @@ psycopg[binary]>=3.2
 psycopg_pool>=3.2
 # Test labs (testlab/graphql_lab.py) and their unit tests
 graphql-core==3.2.5
+# Phase 3: Cloud Security division (AWS, read-only)
+boto3>=1.34
+# Tests: moto mocks AWS for the cloud division suite
+moto[s3,iam,ec2,sts,cloudtrail,kms,rds]>=5.0

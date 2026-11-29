@@ -42,8 +42,10 @@ Capabilities are defined in code. A capability with `implemented: false` is neve
 | `ai.indirect_injection`: RAG and URL ingestion | AI | ✅ | | | ✅ | ✅ |
 | `ai.agent_security`: excessive agency, tool use | AI | ✅ | | | ✅ | ✅ |
 | `ai.redteam_advanced` | AI | ✅ | | | | ✅ |
-| `cloud.posture_basic` | Cloud | ❌ | ✅ | ✅ | ✅ | ✅ |
-| `cloud.iam_analysis`, `cloud.attack_paths`, `cloud.scheduled_monitoring` | Cloud | ❌ | | | ✅ | ✅ |
+| `cloud.posture_basic`: read-only AWS configuration checks | Cloud | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `cloud.iam_analysis`: admin principals, privilege escalation, trust, wildcards | Cloud | ✅ | | | ✅ | ✅ |
+| `cloud.attack_paths`: evidence-backed AWS attack paths | Cloud | ✅ | | | ✅ | ✅ |
+| `cloud.scheduled_monitoring` | Cloud | ❌ | | | ✅ | ✅ |
 | `platform.sso` | Platform | ✅ | | | | ✅ |
 | `platform.cross_domain_paths`, `platform.white_label`, `platform.cicd` | Platform | ❌ | | | | ✅ |
 
@@ -54,7 +56,7 @@ Platform capabilities follow the highest tier the organization holds in any divi
 | Division | Free | Essential | Professional | Enterprise |
 |---|---|---|---|---|
 | Web | ₹0: 1 asset, 3 scans, 7-day history | ₹1,999: 1 asset, 30 scans | ₹5,999: 3 assets, 150 scans | ₹17,999: 10 assets, 600 scans |
-| Cloud (not yet implemented) | ₹0: 1 account | ₹2,499: 1 account | ₹7,999: 3 accounts | ₹21,999: 10 accounts |
+| Cloud (AWS) | ₹0: 1 account | ₹2,499: 1 account | ₹7,999: 3 accounts | ₹21,999: 10 accounts |
 | AI | ₹0: 1 app, 2 scans | ₹2,999: 1 app, 20 scans | ₹9,999: 3 apps, 100 scans | ₹24,999: 10 apps, 400 scans |
 
 Other limits per tier:

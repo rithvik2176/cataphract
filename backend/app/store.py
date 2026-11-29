@@ -90,6 +90,8 @@ def init():
     catalog.init()
     entitlements.init()
     assets.init()
+    from .cloud import service as cloud_service
+    cloud_service.init()
 
 
 def new_id(prefix: str) -> str:

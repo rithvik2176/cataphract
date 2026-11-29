@@ -89,6 +89,9 @@ def _stripe_prices():
 STRIPE_PRICES = _stripe_prices()
 # Platform administrators (comma-separated e-mails). Only these accounts can open the admin dashboard; the list
 # lives in the environment so no in-app action can grant it.
+# Cloud division: the AWS principal (role or user ARN) Cataphract assumes customer roles from. Customers put it in
+# their role's trust policy. The credentials themselves come from the standard AWS chain (env / instance role).
+AWS_PRINCIPAL_ARN = _env("CATAPHRACT_AWS_PRINCIPAL_ARN")
 PLATFORM_ADMINS = {e.strip().lower() for e in _env("CATAPHRACT_PLATFORM_ADMINS").split(",") if e.strip()}
 
 # --- Platform / auth ---------------------------------------------------------
