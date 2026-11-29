@@ -92,6 +92,10 @@ STRIPE_PRICES = _stripe_prices()
 # Cloud division: the AWS principal (role or user ARN) Cataphract assumes customer roles from. Customers put it in
 # their role's trust policy. The credentials themselves come from the standard AWS chain (env / instance role).
 AWS_PRINCIPAL_ARN = _env("CATAPHRACT_AWS_PRINCIPAL_ARN")
+# Optional third-party scanner: Nuclei binary or command (e.g. "docker run --rm projectdiscovery/nuclei:v3.3.7"),
+# and an optional local templates directory (otherwise Nuclei's installed templates are used, never auto-updated).
+NUCLEI_BIN = _env("CATAPHRACT_NUCLEI_BIN")
+NUCLEI_TEMPLATES = _env("CATAPHRACT_NUCLEI_TEMPLATES")
 PLATFORM_ADMINS = {e.strip().lower() for e in _env("CATAPHRACT_PLATFORM_ADMINS").split(",") if e.strip()}
 
 # --- Platform / auth ---------------------------------------------------------

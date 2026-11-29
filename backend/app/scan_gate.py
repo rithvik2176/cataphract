@@ -37,7 +37,13 @@ def plan_scan(org_id: str, cfg, profile: Optional[str] = None, quota: bool = Tru
     else:
         prof = assets.web_profile(cfg, profile, org_id)
         entitlements.require(org_id, assets.PROFILES[prof]["capability"])
-        out = {"division": "web", "asset_kind": "website", "profile": prof, "op": assets.PROFILES[prof]["op"]}
+        out = {"division": "web", "asset_kind": "website", "profile": prof, "op": assets.PROFILES[prof]["op"], "tools": []}
+        from .tools import nuclei
+        if prof in ("advanced", "authenticated") and nuclei.available() and entitlements.has(org_id, "web.nuclei"):
+            out["tools"].append("nuclei")
+        from . import browser
+        if prof in ("advanced", "authenticated") and browser.available() and entitlements.has(org_id, "web.browser_testing"):
+            out["tools"].append("browser")
     if not quota:
         return out
     entitlements.check_scan_quota(org_id, out["division"])

@@ -28,7 +28,9 @@ Capabilities are defined in code. A capability with `implemented: false` is neve
 | `web.active_scan`: Advanced profile | Web | ✅ | | ✅ | ✅ | ✅ |
 | `web.api_basic`: OpenAPI import and the API Top 10 with one identity | Web | ✅ | | ✅ | ✅ | ✅ |
 | `web.dependency_scan`: OSV, KEV, EPSS, SBOM | Web | ✅ | | ✅ | ✅ | ✅ |
+| `web.nuclei`: curated Nuclei templates (only where installed) | Web | instance-dependent | | ✅ | ✅ | ✅ |
 | `web.scheduled_scans` | Web | ✅ | | ✅ (weekly at most) | ✅ | ✅ |
+| `web.browser_testing`: headless Chromium (XSS by execution, rendered routes, storage tokens) | Web | ✅ (with Playwright installed) | | | ✅ | ✅ |
 | `web.asm_discovery` | Web | ✅ | | ✅ | ✅ | ✅ |
 | `web.authenticated_scan` | Web | ✅ | | | ✅ | ✅ |
 | `web.api_advanced`: cross-user BOLA, BFLA, mass assignment | Web | ✅ | | | ✅ | ✅ |
@@ -45,7 +47,7 @@ Capabilities are defined in code. A capability with `implemented: false` is neve
 | `cloud.posture_basic`: read-only AWS configuration checks | Cloud | ✅ | ✅ | ✅ | ✅ | ✅ |
 | `cloud.iam_analysis`: admin principals, privilege escalation, trust, wildcards | Cloud | ✅ | | | ✅ | ✅ |
 | `cloud.attack_paths`: evidence-backed AWS attack paths | Cloud | ✅ | | | ✅ | ✅ |
-| `cloud.scheduled_monitoring` | Cloud | ❌ | | | ✅ | ✅ |
+| `cloud.scheduled_monitoring` | Cloud | ✅ | | | ✅ | ✅ |
 | `platform.sso` | Platform | ✅ | | | | ✅ |
 | `platform.cross_domain_paths`, `platform.white_label`, `platform.cicd` | Platform | ❌ | | | | ✅ |
 

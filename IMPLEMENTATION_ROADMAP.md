@@ -13,8 +13,8 @@ Work proceeds milestone by milestone. A milestone is complete only when it has:
 | # | Milestone | Status |
 |---|---|---|
 | 1 | Audit and foundation: docs, unified assets, central catalog and entitlements, credits, trial, admin API | **Done** (2026-11-29) |
-| 2 | Core security divisions | **In progress**: AWS Cloud division done |
-| 3 | Autonomous intelligence | Planned |
+| 2 | Core security divisions | **Done** (2026-11-29) |
+| 3 | Autonomous intelligence | **Next** |
 | 4 | Remediation | Planned (mostly exists) |
 | 5 | Monitoring and intelligence | Planned (partly exists) |
 | 6 | Commercialization (payments) | Planned |
@@ -121,14 +121,24 @@ Work proceeds milestone by milestone. A milestone is complete only when it has:
 
 ## Exact next step
 
-Continue Milestone 2. AWS is done. The remaining items, in order:
+Milestone 3: autonomous intelligence.
 
-1. **Insecure file upload module** (`checks/upload.py`):
-   - Discover multipart forms from the crawl.
-   - Upload benign test files: a text file with a `.php`, `.jsp` or `.svg` extension and an inert marker, a double extension, and a mismatched content type.
-   - Fetch the uploaded file's URL to see whether it is served inline or with a script-capable content type.
-   - Advanced profile and above. Writes require the `submit_forms` opt-in.
-2. **API schema drift:** store the spec's endpoint set per API asset and diff it on each scan.
-3. **Nuclei:** curated non-intrusive templates for the Essential tier and above, through the SSRF guard.
-4. **Playwright browser testing:** a worker extra, Professional and above.
-5. **Cloud scheduled monitoring:** reuse the monitor scheduler with a `cloud` target kind.
+1. **Agent framework** (`backend/app/agents/`):
+   - an agent registry and a shared assessment state (assets, endpoints, findings, evidence);
+   - a run record with per-agent trace rows (tool, input, output summary, duration, status), budgets (requests, wall time, credits), retries, cancellation and confidence;
+   - human approval checkpoints, stored as pending approvals that need an admin.
+2. **The nine agents.** Each wraps existing engines rather than duplicating them:
+   - recon (ASM, fingerprinting);
+   - mapping (crawler, browser routes, API spec);
+   - authentication (A07 and session checks);
+   - API (apisec);
+   - injection (A05);
+   - business logic (new: workflow replay with step skipping, numeric tampering on supplied flows);
+   - exploitation validation (pentest engine);
+   - analyst (dedupe, confidence, correlation);
+   - reporting.
+3. **Unified attack-path graph** (`graph_entities` and `graph_edges` tables), built from web, API, cloud and AI findings, with evidence references or an explicit inferred label. Cross-domain links include:
+   - web SSRF to a cloud instance with IMDSv1;
+   - exposed secrets to a cloud principal;
+   - an AI app's tools to a data store.
+4. **Confidence and risk scoring** shared across all three divisions.

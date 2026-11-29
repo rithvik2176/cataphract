@@ -1,6 +1,6 @@
 # Cataphract: development status
 
-Last updated: 2026-11-29. Branch: `phase-3-expansion`. Phase 3 milestone reached: **Milestone 1 complete. Milestone 2 in progress: the AWS Cloud division is done.**
+Last updated: 2026-11-29. Branch: `phase-3-expansion`. Phase 3 milestone reached: **Milestones 1 and 2 complete.** Next: Milestone 3 (autonomous intelligence).
 
 This file records what exists and how complete it is. Status labels:
 
@@ -31,16 +31,16 @@ This file records what exists and how complete it is. Status labels:
 | Spec area | Status | Notes |
 |---|---|---|
 | Foundational web checks (SQLi, XSS, CSRF, SSRF, auth, access control, misconfiguration, exposure, traversal, headers, components) | Implemented | `checks/a01`–`a10`. Safe, non-destructive payloads. |
-| Insecure file upload testing | Planned | Not covered by any module. |
+| Insecure file upload testing | Implemented (M2) | `checks/upload.py`, opt-in (it writes files): inert HTML, SVG and PHP uploads, confirmed by fetching them back. |
 | Scan profiles: Basic, Advanced, Authenticated | Implemented (M1) | `assets.PROFILES`. Basic runs only the passive modules. |
 | Autonomous profile | Partial | The attack-path engine (`pentest/`) chains proven findings. It is not yet the full nine-agent architecture in Part 5. |
 | API security (OpenAPI import, BOLA, BFLA, mass assignment, rate limiting, data exposure) | Implemented | `apisec/` covers the OWASP API Top 10 with multi-identity testing. |
 | GraphQL testing | Implemented | `checks/graphql.py`. |
-| API schema drift detection | Planned | |
-| Browser-based testing (Playwright) | Planned | No headless browser exists today. |
+| API schema drift detection | Implemented (M2) | `apisec/drift.py`: compared per asset with the previous scan. |
+| Browser-based testing (Playwright) | Implemented (M2) | `browser.py`: XSS proven by execution, rendered routes and XHR, tokens in web storage, origin-pinned. |
 | Business-logic and multi-step workflow testing | Planned | |
 | Attack-surface discovery (subdomains, DNS, TLS, ports, forgotten hosts) | Implemented | `asm/`, with domain verification by DNS TXT or a file. |
-| Third-party scanners (ZAP, Nuclei, httpx CLI, Trivy, Checkov, Prowler) | Planned | Semgrep, ruff, mypy and tsc are integrated, on the remediation side. |
+| Third-party scanners | Partial (M2) | Nuclei is integrated (`tools/nuclei.py`) and verified only with a stand-in binary: **Nuclei itself was not installed or run here**. ZAP, Trivy, Checkov and Prowler are not integrated; the built-in cloud checks cover Prowler's core ground. |
 | AWS cloud security | Implemented (M2), External | `backend/app/cloud/`: STS AssumeRole with a per-org external ID, a hard read-only guard, 20 posture checks, IAM analysis and an attack-path graph. Verified against moto, in unit tests and through the UI against a moto server. **Not yet run against a real AWS account.** Scheduled cloud monitoring is still planned. |
 | AI security (LLM Top 10, prompt injection, leakage, insecure output, excessive agency, indirect injection) | Implemented | `aisec/`, including poisoned documents and URL-ingestion canaries. |
 | Dedicated RAG-leakage and cross-user context tests | Partial | Indirect injection covers the retrieval path. There are no dedicated cross-user tests yet. |
@@ -178,4 +178,40 @@ This file records what exists and how complete it is. Status labels:
 
 **Tests:** `tests/test_cloud.py` has 7 tests: guard, input validation, posture, IAM, attack paths, service persistence and diff, tier and tenant API. The suite is **123 tests, passing on SQLite and PostgreSQL**.
 
-**Remaining M2 items:** insecure file upload testing, Playwright browser testing, Nuclei integration, API schema drift, cloud scheduled monitoring.
+
+## 6. Milestone 2 completed
+
+- **Insecure file upload** (`checks/upload.py`):
+  - Runs only with `submit_forms`, because it writes files.
+  - Uploads inert `.html`, `.svg` and `.php` files (the PHP file is declared as `image/png`), then finds where they are served.
+  - Confirms stored-XSS vectors (HTML or SVG served inline from the origin) and executed uploads: the PHP tag is gone from the response but the marker remains.
+  - Every finding names the test files left on the server.
+  - Verified live against the lab: one critical, two medium.
+- **API schema drift** (`apisec/drift.py`): compares each scan with the previous one for the same API asset and reports:
+  - authentication removed from an operation;
+  - new operations without authentication;
+  - removed GET operations that still answer, probed without guessing IDs;
+  - a change summary.
+
+  Verified live against `api_lab`: a removed endpoint was confirmed still live, and a dropped authentication requirement was flagged.
+- **Scheduled cloud monitoring:**
+  - Per-account interval, bounded by the plan.
+  - A scheduler tick that applies the same gates and credits as a manual run.
+  - Skipped runs are audited and alerted.
+  - Alerts go to existing channels for new findings at or above the minimum severity.
+  - Interval selector on the UI.
+- **Nuclei** (`tools/nuclei.py`):
+  - Uses the operator-installed binary (`CATAPHRACT_NUCLEI_BIN`).
+  - Tag allow-list, with intrusive, DoS, fuzz, brute-force, OAST and default-login templates excluded.
+  - `-no-interactsh`, no redirects, no update checks, bounded rate.
+  - Matches outside the scanned host are dropped; results are *potential* signature matches.
+  - The capability reports `implemented` only where Nuclei is installed.
+  - **Not verified against a real Nuclei binary.**
+- **Browser-based testing** (`browser.py`, Professional and above, Playwright with Chromium):
+  - Proves XSS by execution: the inert payload's only action is a call back into Cataphract.
+  - Fragment vectors are reported as DOM XSS; query vectors as XSS executed in the browser.
+  - Discovers JavaScript-rendered routes and XHR endpoints, and flags session tokens kept in web storage.
+  - Every off-origin request is aborted, and the session header is attached only to same-origin requests.
+  - Verified live: 10 pages rendered, 74 third-party requests blocked, 1 executed XSS.
+  - No false positive on the lab's `innerHTML = location.hash` sink, because browsers URL-encode the fragment.
+- **Tests:** 134, passing on SQLite and PostgreSQL.

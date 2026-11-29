@@ -29,7 +29,7 @@ PAGE = """<!doctype html><html><head><title>{title}</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/dist/css/bootstrap.min.css">
 </head><body><nav><a href="/">Home</a> <a href="/search?q=hello">Search</a> <a href="/product?id=1">Product</a>
 <a href="/view?file=about.txt">About</a> <a href="/go?url=/">Go</a> <a href="/login">Login</a> <a href="/guestbook">Guestbook</a>
-<a href="/ping?host=example.com">Ping</a> <a href="/order?id=1001">My order</a> <a href="/avatar">Avatar</a></nav>{body}</body></html>"""
+<a href="/ping?host=example.com">Ping</a> <a href="/order?id=1001">My order</a> <a href="/avatar">Avatar</a></nav><div id="x"></div>{body}</body></html>"""
 
 
 def page(title, body, status=200):

@@ -15,9 +15,12 @@ All prices are initial pricing hypotheses in INR, not validated market prices.
 from __future__ import annotations
 
 import copy
+import importlib.util
 import json
 import time
 from typing import Any, Dict, List, Optional
+
+from . import config
 
 DIVISIONS = ("web", "cloud", "ai")
 TIERS = ("free", "essential", "professional", "enterprise")
@@ -56,6 +59,14 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
     "web.dependency_scan": {"division": "web", "label": "Dependency vulnerability detection",
                             "detail": "Repository manifests and lockfiles checked against OSV, with CISA KEV and EPSS context and an SBOM.",
                             "implemented": True},
+    "web.nuclei": {"division": "web", "label": "Known-exposure template checks (Nuclei)",
+                   "detail": "Curated, non-intrusive Nuclei templates (exposures, misconfigurations, CVEs, panels, takeovers) on "
+                             "Advanced and Authenticated scans; results are reported as unverified signature matches.",
+                   "implemented": bool(config.NUCLEI_BIN)},  # available only where the operator installed Nuclei
+    "web.browser_testing": {"division": "web", "label": "Browser-based testing",
+                            "detail": "Headless Chromium proves DOM XSS by execution, finds JavaScript-rendered routes and API calls, "
+                                      "and flags session tokens kept in web storage; every browser request is pinned to the scanned origin.",
+                            "implemented": importlib.util.find_spec("playwright") is not None},
     "web.scheduled_scans": {"division": "web", "label": "Scheduled scans",
                             "detail": "Recurring scans with new/fixed/regressed finding tracking. Minimum interval set by plan.",
                             "implemented": True},
@@ -143,8 +154,10 @@ def _tier(price, caps, **limits):
 
 
 _WEB_FREE = ["web.passive_scan", "web.remediation_suggest"]
-_WEB_ESS = _WEB_FREE + ["web.active_scan", "web.api_basic", "web.dependency_scan", "web.scheduled_scans", "web.asm_discovery"]
+_WEB_ESS = _WEB_FREE + ["web.active_scan", "web.api_basic", "web.dependency_scan", "web.scheduled_scans", "web.asm_discovery",
+                         "web.nuclei"]
 _WEB_PRO = _WEB_ESS + ["web.authenticated_scan", "web.api_advanced", "web.autonomous_pentest", "web.continuous_monitoring",
+                       "web.browser_testing",
                        "web.source_correlation", "web.remediation_assisted", "web.remediation_ai"]
 _WEB_ENT = _WEB_PRO + ["web.pentest_high_impact"]
 _AI_FREE = ["ai.llm_testing"]

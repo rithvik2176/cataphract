@@ -269,8 +269,41 @@ class Scan:
             self.progress = 25 + 73 * (i + 1) / len(mods)
             self.persist()
         ctx.current_module = ""
+        if "nuclei" in (self.meta.get("tools") or []) and not self.cancel_event.is_set():
+            await self._nuclei(ctx)
+        if "browser" in (self.meta.get("tools") or []) and not self.cancel_event.is_set():
+            await self._browser(ctx)
         self.phase = "reporting"
         self.progress = 99
+
+    async def _browser(self, ctx):
+        """Headless-browser checks (see browser.py). Supplementary: a failure never fails the scan."""
+        from .browser import BrowserTester
+        self.phase = "browser"
+        self.log("Running browser-based checks (headless Chromium, origin-pinned)")
+        try:
+            bt = BrowserTester(ctx, self.target, self.cfg.custom_headers, log=lambda m, lvl="info": self.log(m, lvl))
+            r = await bt.run()
+            bt.report(r)
+            self.extra["browser"] = {k: r[k] for k in ("pages", "routes", "xhr", "blocked_hosts")} | {"dom_xss": len(r["dom_xss"])}
+            self.log(f"Browser: {r['pages']} pages rendered, {len(r['dom_xss'])} DOM XSS, {len(r['xhr'])} XHR endpoints")
+        except Exception as e:
+            self.log(f"Browser step failed: {type(e).__name__}: {str(e)[:160]}", "warn")
+
+    async def _nuclei(self, ctx):
+        """Third-party template checks (see tools/nuclei.py). Supplementary: a failure never fails the scan."""
+        from urllib.parse import urlsplit
+        from .tools import nuclei
+        self.log("Running curated Nuclei templates (non-intrusive)")
+        try:
+            results = await nuclei.run(self.target, timeout_s=min(900, int(self.cfg.timeout_s * 60)), rate=max(5, 1000 // max(1, self.cfg.delay_ms or 50)),
+                                       log=lambda m, lvl="info": self.log(m, lvl))
+            for f in nuclei.to_findings(results, urlsplit(self.target).hostname or ""):
+                ctx.add(**f)
+            self.log(f"Nuclei: {len(results)} template matches")
+            self.extra["nuclei"] = {"matches": len(results)}
+        except Exception as e:
+            self.log(f"Nuclei step failed: {type(e).__name__}", "warn")
 
 
 def _title(html: str) -> str:

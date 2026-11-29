@@ -183,7 +183,7 @@ async def api_start(req: ScanRequest, request: Request):
     try:
         scan = get_manager().start(url, req.config, p.org_id, p.user_id,
                                    meta={"asset_id": asset["id"], "division": plan["division"], "profile": plan["profile"],
-                                         "credits": charged})
+                                         "credits": charged, "tools": plan.get("tools", [])})
     except Exception:
         entitlements.refund(p.org_id, plan["op"], charged, ref=url)
         raise

@@ -70,7 +70,8 @@ def test_admin_saved_catalog_changes_plans_without_code(billing_on):
         assert catalog.version() == v and catalog.current()["credit_costs"]["passive_scan"] == 2
         assert entitlements.limit(new_org(), "web", "scans_per_month") == 9
     finally:
-        catalog.save(catalog.DEFAULT_CATALOG, "usr_admin", "restore defaults")
+        store.x("DELETE FROM catalog WHERE saved_by='usr_admin'")  # back to the code defaults
+        catalog.invalidate()
 
 
 # ------------------------------------------------------------------ tier differentiation (methods, not volume)
