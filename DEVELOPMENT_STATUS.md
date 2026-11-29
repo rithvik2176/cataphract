@@ -1,6 +1,6 @@
 # Cataphract: development status
 
-Last updated: 2026-11-29. Branch: `phase-3-expansion`. Phase 3 milestone reached: **Milestones 1–3 complete.** Next: Milestone 4 (remediation: live fix verification).
+Last updated: 2026-11-29. Branch: `phase-3-expansion`. Phase 3 milestone reached: **Milestones 1–4 complete.** Next: Milestone 5 (monitoring and intelligence).
 
 This file records what exists and how complete it is. Status labels:
 
@@ -46,7 +46,7 @@ This file records what exists and how complete it is. Status labels:
 | Dedicated RAG-leakage and cross-user context tests | Partial | Indirect injection covers the retrieval path. There are no dedicated cross-user tests yet. |
 | Remediation engine (explorer, analyst, engineer, tester, reviewer, regression analyst) | Implemented | Six agents. Isolated worktrees. Regression tests must fail before the fix and pass after. Human approval is required. Delivery as a patch, branch or PR. |
 | Root Cause Analyst as a separate agent | Partial | Its work is folded into the Analyst. |
-| Fix verification by rescanning the live target | Planned | Verification today is by regression test only. |
+| Fix verification by rescanning the live target | Implemented (M4) | `verify.py`: retest re-runs the finding's check family on the live target. |
 | Continuous monitoring (scheduled scans, new, fixed and regressed findings, alerts) | Implemented | `monitoring/`. |
 | Notifications: Email, Slack, webhook | Implemented | |
 | Notifications: Discord, Microsoft Teams | Planned | |
@@ -244,3 +244,29 @@ This file records what exists and how complete it is. Status labels:
 - **Tests:** 144, passing.
 
 **Not verified:** the graph's cross-domain chain against a real AWS account (unit-tested with recorded data shapes). An approval-gated run with write tests is waiting for a human decision in the dev instance.
+
+## 8. Milestone 4: remediation (complete)
+
+- **Live fix verification** (`verify.py`):
+  - `POST /api/scans/{id}/findings/{fid}/retest` re-runs only the finding's OWASP module on the original target, with the original settings and an optional test session.
+  - It is gated and metered like a scan, and the plan's depth applies: Free cannot retest an active check.
+  - Verdicts are matched by the finding's stable fingerprint:
+    - **fixed:** the module completed and the finding is gone;
+    - **still reproducible:** the finding appears again;
+    - **inconclusive:** the scan did not complete, the module was partial, or the target was unreachable. An incomplete scan is never counted as fixed.
+  - Each verification is its own record, linked to the finding, the retest scan and optionally the remediation job. The original evidence is untouched.
+  - A *fixed* verdict closes the finding in every monitor that tracks it. Retests interrupted by a restart are re-watched.
+  - The UI shows a *Fix verification* section in the finding drawer and on published remediation jobs.
+  - Verified live: an SQL injection retest against the still-vulnerable lab returned *still reproducible*.
+- **Remediation modes** (repository policy, in the UI's policy card):
+  - **Suggestion:** guidance only; fix jobs are refused.
+  - **Assisted** (the default): a human approves each fix.
+  - **Autonomous** (Enterprise, owner-only, pull-request delivery):
+    - opens a **draft** pull request only when the regression test fails before and passes after the patch, and the security review approved it;
+    - otherwise the job waits for a human;
+    - nothing is ever merged or deployed.
+- **Cloud remediation change set:** `GET /api/cloud/assessments/{id}/changeset.sh` returns every proposed fix in one review script.
+  - Every command is commented out (tested), the download is audited, and the script is tenant-scoped.
+  - A *Download proposed changes* button sits on the assessment page.
+- **Not separated:** the Root Cause Analyst remains part of the existing Analyst agent (root-cause classification: confirmed source, likely, unknown). The remediation pipeline already traces it as its own step.
+- **Tests:** 153, passing on SQLite and PostgreSQL.

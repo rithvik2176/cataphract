@@ -560,13 +560,45 @@
     if ((f.references || []).length) sections.push(`<div class="sec reflist"><h3>References</h3>${f.references.map((r) => `<a href="${esc(r)}" target="_blank" rel="noopener noreferrer">${esc(r)}</a>`).join("")}</div>`);
     void hl;
     const pi = f.cvss_vector ? 2 : 1;  // after the metadata grid (and CVSS vector line)
-    sections.splice(pi, 0, window.CataphractIntel.priorityBlock(f), `<div class="sec" id="remediate-slot"></div>`);
+    sections.splice(pi, 0, window.CataphractIntel.priorityBlock(f), `<div class="sec" id="remediate-slot"></div>`, `<div class="sec" id="verify-slot"></div>`);
     $("#drawer-b").innerHTML = sections.join("");
     window.CataphractViews.remediatePanel($("#remediate-slot"), state.scan, f);
+    verifyPanel($("#verify-slot"), state.scan.id, state.scan.kind || "web", f);
     $("#drawer").classList.add("open");
     $("#scrim").classList.add("open");
     $("#dclose").addEventListener("click", closeDrawer);
     $("#drawer-b").scrollTop = 0;
+  }
+  /** Live fix verification: retest button + verification history for one finding. */
+  async function verifyPanel(el, scanId, kind, f, jobId) {
+    if (!el || !f || !f.fingerprint) return;
+    const RES = { fixed: ["Fixed", "cls-ok"], still_reproducible: ["Still reproducible", ""], inconclusive: ["Inconclusive", ""] };
+    const retestable = kind === "web" && /^A(0[1-9]|10)$/.test(f.owasp || "") && ["confirmed", "potential"].includes(f.status);
+    let timer = null;
+    const render = async () => {
+      let hist = [];
+      try { hist = await api(`/api/findings/${encodeURIComponent(f.fingerprint)}/verifications`); } catch (e) { /* not fatal */ }
+      const running = hist.some((v) => v.status === "running");
+      const role = window.CataphractViews.role?.() || "viewer";
+      el.innerHTML = `<h3>Fix verification</h3>
+        <p class="small muted" style="margin:0 0 8px">Re-runs the ${esc(f.owasp)} checks against the live target and records whether this issue is still reproducible. The original evidence is kept.</p>
+        ${retestable && role !== "viewer" ? `<button class="btn" data-retest ${running ? "disabled" : ""}>${running ? "Retest running…" : "Retest on live target"}</button>` : ""}
+        ${!retestable ? '<div class="small dim">API, AI and third-party findings are verified by re-running their assessment.</div>' : ""}
+        ${hist.length ? `<table class="tbl" style="margin-top:10px"><tbody>${hist.map((v) => `<tr><td class="small">${esc(fmtTime(v.created))}</td>
+          <td>${v.status === "running" ? '<span class="pill running"><span class="d"></span>running</span>'
+            : `<span class="tag ${(RES[v.result] || ["", ""])[1]}">${esc((RES[v.result] || [v.result])[0])}</span>`}</td>
+          <td class="small muted">${esc((v.detail || {}).detail || "")}${v.job_id ? " · after remediation job" : ""}</td>
+          <td>${v.retest_scan_id ? `<a class="small" href="#/scan/${esc(v.retest_scan_id)}/findings">scan</a>` : ""}</td></tr>`).join("")}</tbody></table>` : ""}`;
+      if (running) timer = setTimeout(() => { if (document.body.contains(el)) render(); }, 3000);
+    };
+    el.onclick = async (e) => {
+      if (!e.target.closest("[data-retest]")) return;
+      if (!confirm("Re-run this check against the live target now? It uses usage credits like a scan.")) return;
+      try { await api(`/api/scans/${scanId}/findings/${f.id}/retest`, { method: "POST", body: JSON.stringify(jobId ? { job_id: jobId } : {}) }); toast("Retest started"); }
+      catch (err) { toast(err.message); }
+      clearTimeout(timer); render();
+    };
+    render();
   }
   function closeDrawer() { $("#drawer").classList.remove("open"); $("#scrim").classList.remove("open"); }
 
@@ -678,7 +710,7 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
   window.addEventListener("hashchange", route);
 
-  window.Cataphract = { api, esc, $, $$, toast, pill, sev, tag, fmtTime, ago, dur, host, crumbs, nav, state, closeDrawer, route, I, SEVS, SEV_VAR , serial, seal, verified, proofMethod };
+  window.Cataphract = { api, esc, $, $$, toast, pill, sev, tag, fmtTime, ago, dur, host, crumbs, nav, state, closeDrawer, route, I, SEVS, SEV_VAR , serial, seal, verified, proofMethod, verifyPanel };
   (async function init() {
     const ok = await window.CataphractViews.boot();
     if (!ok) return;

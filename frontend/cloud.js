@@ -135,6 +135,8 @@
         ${SEVS.slice(0, 4).map((k) => `<div class="card kpi"><div class="l"><i class="sw" style="background:var(--${k})"></i>${k}</div><div class="v">${s.severity_counts[k] || 0}</div></div>`).join("")}
         <div class="card kpi"><div class="l">Attack paths</div><div class="v">${s.attack_paths}</div></div>
       </div>
+      <div class="row" style="margin-bottom:12px"><a class="btn" href="/api/cloud/assessments/${esc(aid)}/changeset.sh">Download proposed changes (review script)</a>
+        <span class="small muted">Every command is commented out; Cataphract never changes your infrastructure.</span></div>
       ${s.changes ? `<div class="hint" style="margin-bottom:12px">Since the previous assessment: ${s.changes.new} new, ${s.changes.fixed} fixed.</div>` : ""}
       ${gaps.length ? `<div class="hint err" style="margin-bottom:12px">Not assessed (the role could not read): ${gaps.map(([k, v]) => `<span class="mono">${esc(k)}</span> (${esc(v)})`).join(", ")}. These areas are unknown, not secure.</div>` : ""}
       ${(d.paths || []).length ? `<h2 style="margin:18px 0 10px">Attack paths</h2>${d.paths.map((p) => `<div class="card ap-path" style="margin-bottom:14px"><div class="card-h">${sev(p.severity)}<h2>${esc(p.title)}</h2></div>

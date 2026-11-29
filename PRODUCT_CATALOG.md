@@ -40,6 +40,7 @@ Capabilities are defined in code. A capability with `implemented: false` is neve
 | `web.remediation_assisted`: patch, regression test, approval, PR | Web | ✅ | | | ✅ | ✅ |
 | `web.remediation_ai`: LLM-assisted patching | Web | ✅ | | | ✅ | ✅ |
 | `web.pentest_high_impact`: token forgery, read-only OS commands, cloud credential requests | Web | ✅ | | | | ✅ |
+| `web.remediation_autonomous`: draft PR automatically when the fix is proven | Web | ✅ | | | | ✅ |
 | `ai.llm_testing`: LLM Top 10 probes | AI | ✅ | ✅ (15 probes) | ✅ (40) | ✅ (120) | ✅ (200) |
 | `ai.indirect_injection`: RAG and URL ingestion | AI | ✅ | | | ✅ | ✅ |
 | `ai.agent_security`: excessive agency, tool use | AI | ✅ | | | ✅ | ✅ |

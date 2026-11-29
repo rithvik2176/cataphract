@@ -295,3 +295,33 @@ def test_run_alerts_only_on_new_findings(aws_account, billing_on, monkeypatch):
     assert any("leaky-exports" in t and "publicly readable" in t for t in titles)
     assert all(f["severity"] in ("critical", "high") for f in sent[0]["findings"]["new"])   # min_severity honoured
     assert "/#/cloud/assessment/" in sent[0]["dashboard_url"]
+
+
+def test_changeset_is_reviewable_and_never_executable(aws_account, billing_on):
+    from fastapi.testclient import TestClient
+    from app import security
+    from app.main import app
+    org = new_org("cloud:professional")
+    a = assets.register(org, "u", "cloud_account", "Prod", f"aws:{ACCT}", meta={"role_arn": ROLE, "regions": ["us-east-1"], "account_id": ACCT})
+    aid = store.new_id("cla")
+    store.x("INSERT INTO cloud_assessments (id, org_id, asset_id, status, categories, created) VALUES (?,?,?,?,?,?)",
+            (aid, org, a["id"], "queued", json.dumps(["posture", "iam"]), time.time()))
+    asyncio.run(service.run(org, aid))
+    uid = store.new_id("usr")
+    store.x("INSERT INTO users (id, email, name, pw_hash, created) VALUES (?,?,?,?,?)", (uid, f"{uid}@lab.test", "", "x", time.time()))
+    store.x("INSERT INTO memberships (org_id, user_id, role, created) VALUES (?,?,?,?)", (org, uid, "viewer", time.time()))
+    tc = TestClient(app)
+    tc.cookies.set(security.SESSION_COOKIE, security.create_session(uid, org, "127.0.0.1", "pytest"))
+    r = tc.get(f"/api/cloud/assessments/{aid}/changeset.sh")
+    assert r.status_code == 200 and "attachment" in r.headers["content-disposition"]
+    body = r.text.splitlines()
+    executable = [ln for ln in body[1:] if ln.strip() and not ln.startswith("#") and ln.strip() != "set -euo pipefail"]
+    assert executable == []                                            # nothing runs unless a human uncomments it
+    assert any("put-public-access-block" in ln for ln in body) and any("modify-instance-metadata-options" in ln for ln in body)
+    other = new_org("cloud:professional")
+    uid2 = store.new_id("usr")
+    store.x("INSERT INTO users (id, email, name, pw_hash, created) VALUES (?,?,?,?,?)", (uid2, f"{uid2}@lab.test", "", "x", time.time()))
+    store.x("INSERT INTO memberships (org_id, user_id, role, created) VALUES (?,?,?,?)", (other, uid2, "owner", time.time()))
+    tc2 = TestClient(app)
+    tc2.cookies.set(security.SESSION_COOKIE, security.create_session(uid2, other, "127.0.0.1", "pytest"))
+    assert tc2.get(f"/api/cloud/assessments/{aid}/changeset.sh").status_code == 404     # other tenants cannot read it

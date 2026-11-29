@@ -15,8 +15,8 @@ Work proceeds milestone by milestone. A milestone is complete only when it has:
 | 1 | Audit and foundation: docs, unified assets, central catalog and entitlements, credits, trial, admin API | **Done** (2026-11-29) |
 | 2 | Core security divisions | **Done** (2026-11-29) |
 | 3 | Autonomous intelligence | **Done** (2026-11-29) |
-| 4 | Remediation | **Next** (mostly exists) |
-| 5 | Monitoring and intelligence | Planned (partly exists) |
+| 4 | Remediation | **Done** (2026-11-29) |
+| 5 | Monitoring and intelligence | **Next** (partly exists) |
 | 6 | Commercialization (payments) | Planned |
 | 7 | Marketing and customer experience | Planned |
 | 8 | Integrations and final hardening | Planned |
@@ -121,12 +121,17 @@ Work proceeds milestone by milestone. A milestone is complete only when it has:
 
 ## Exact next step
 
-Milestone 4: remediation.
+Milestone 5: monitoring and intelligence.
 
-1. **Live fix verification:** after a remediation job's PR is merged (or on demand), re-run the original check against the asset with the same parameters. Then:
-   - record verified or still-reproducible on the finding's history;
-   - keep the original evidence;
-   - move the monitor finding state to fixed.
-2. **Root Cause Analyst** as its own traced agent step in remediation jobs.
-3. **Remediation modes per repository policy:** suggestion, assisted, autonomous PR. Never merge.
-4. **Cloud remediation:** collect proposed fixes as a reviewable change set (CLI and Terraform snippets) per assessment.
+1. **Discord and Microsoft Teams channels:**
+   - allow-listed webhook hosts (`discord.com/api/webhooks`, `*.webhook.office.com`);
+   - a message format per platform;
+   - the same signing, retry and delivery log as the existing channels.
+2. **Per-channel event subscriptions** extended to: new subdomain, DNS change, certificate expiring (ASM), cloud finding, new attack path, exploited CVE.
+3. **NVD:** CVE details and CPE match, producing *suspected* exposures from fingerprints, never findings.
+4. **Security posture score:**
+   - overall, plus per division (web, API, cloud, AI, identity);
+   - computed from the latest assessment per asset, so more scans cannot raise it;
+   - a documented, configurable formula: severity × exploitability (KEV/EPSS) × exposure × business importance × confidence × remediation status;
+   - stored daily for trends;
+   - a dashboard card.

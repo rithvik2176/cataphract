@@ -257,6 +257,7 @@
             <div><label class="lbl">Who can start fixes</label>${sel("run_min_role", pol.run_min_role, [["member", "Members and above"], ["admin", "Admins and owners"], ["owner", "Owners only"]])}</div>
             <div><label class="lbl">Who can approve fixes</label>${sel("approve_min_role", pol.approve_min_role, [["admin", "Admins and owners"], ["owner", "Owners only"]])}</div>
             <div><label class="lbl">Delivery after approval</label>${sel("delivery", pol.delivery, [["pull_request", "Open a pull request"], ["branch_only", "Push a branch only"], ["patch_only", "Patch file only (no push)"]])}</div>
+            <div><label class="lbl">Remediation mode</label>${sel("mode", pol.mode || "assisted", [["suggestion", "Suggestion: guidance only"], ["assisted", "Assisted: a human approves each fix"], ["autonomous", "Autonomous: draft PR when the fix is proven (Enterprise)"]])}</div>
             <div><label class="lbl">LLM agents</label>${sel("allow_llm", String(pol.allow_llm), [["true", "Allowed (org opt-in still required)"], ["false", "Never for this repository"]])}</div>
           </div>
           <label class="lbl" style="margin-top:10px">Protected paths (agents may never modify)</label>
@@ -267,7 +268,7 @@
     document.getElementById("pol-form").onsubmit = async (e) => {
       e.preventDefault();
       const f = new FormData(e.target);
-      const body = { run_min_role: f.get("run_min_role"), approve_min_role: f.get("approve_min_role"), delivery: f.get("delivery"),
+      const body = { run_min_role: f.get("run_min_role"), approve_min_role: f.get("approve_min_role"), delivery: f.get("delivery"), mode: f.get("mode"),
         allow_llm: f.get("allow_llm") === "true", protected_paths: (f.get("protected_paths") || "").split(/\n+/).map((x) => x.trim()).filter(Boolean) };
       try { await api(`/api/repos/${r.id}/policy`, { method: "PUT", body: JSON.stringify(body) }); toast("Policy saved"); } catch (err) { toast(err.message); }
     };
@@ -451,6 +452,7 @@
             ${an.llm ? `<h3 class="h4">LLM analyst</h3><p class="small">${esc(an.llm.root_cause || "")}</p>${an.llm.rejected_citations?.length ? `<div class="small" style="color:var(--warn)">${an.llm.rejected_citations.length} citation(s) rejected because they could not be verified against the repository.</div>` : ""}` : ""}
             ${(an.config_candidates || []).length ? `<h3 class="h4">Configuration candidates</h3>${an.config_candidates.map((c) => `<div class="small mono">${esc(c.file)}:${c.line} <span class="dim">${esc(c.label)}</span></div>`).join("")}` : ""}
           </div></div>
+          ${j.status === "published" && j.scan_id ? '<div class="card"><div class="card-b" id="job-verify"></div></div>' : ""}
           ${j.patch?.diff ? `<div class="card"><div class="card-h"><h2>Proposed patch</h2><span class="tag">${esc(j.patch.strategy)}${j.patch.playbook ? " · " + esc(j.patch.playbook) : ""}</span><div class="grow"></div><span class="small muted mono">${esc((j.patch.diffstat || "").trim().split("\n").pop() || "")}</span></div>
             <div class="card-b"><p class="small" style="margin:0 0 10px">${esc(j.patch.notes || "")}</p>${diffHtml(j.patch.diff)}</div></div>` : j.patch ? `<div class="card"><div class="card-h"><h2>Patch</h2></div><div class="card-b small muted">${esc(j.patch.notes || "No patch produced.")}</div></div>` : ""}
           ${(an.related || []).length ? `<div class="card"><div class="card-h"><h2>Same weakness elsewhere</h2><span class="muted small">${an.related.length} · not modified</span></div><div class="card-b">
@@ -472,6 +474,8 @@
           <div class="card"><div class="card-h"><h2>Agent activity</h2></div><div class="console job-log" style="height:360px;border:0;border-radius:0 0 10px 10px">${(j.events || []).map((e) => `<div class="ln ${esc(e.level)}"><span class="t">${new Date(e.t * 1000).toLocaleTimeString()}</span><span class="m">${esc(e.agent)}</span><span class="x">${esc(e.msg)}</span></div>`).join("")}</div></div>
         </div>
       </div>`;
+    const jv = document.getElementById("job-verify");
+    if (jv) S().verifyPanel(jv, j.scan_id, "web", { ...j.finding, id: j.finding.id || j.finding_id }, j.id);
   }
 
   function code(text, hlLine) {

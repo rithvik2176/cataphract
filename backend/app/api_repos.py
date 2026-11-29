@@ -227,6 +227,7 @@ class PolicyIn(BaseModel):
     approve_min_role: Optional[str] = None
     allow_llm: Optional[bool] = None
     delivery: Optional[str] = None
+    mode: Optional[str] = None
     protected_paths: Optional[List[str]] = None
 
 
@@ -241,6 +242,13 @@ def update_policy(repo_id: str, body: PolicyIn, request: Request):
         changes = repo_policy.validate(body.model_dump(exclude_none=True))
     except ValueError as e:
         raise HTTPException(400, str(e))
+    if changes.get("mode") == "autonomous":
+        from . import entitlements
+        entitlements.require(p.org_id, "web.remediation_autonomous")
+        if {**repo_policy.get(repo), **changes}["delivery"] != "pull_request":
+            raise HTTPException(400, "Autonomous mode opens draft pull requests: set delivery to pull_request")
+        if p.role != "owner":
+            raise HTTPException(403, "Only an owner can enable autonomous remediation")
     if changes.get("approve_min_role") == "owner" and p.role != "owner":
         raise HTTPException(403, "Only an owner can require owner approval")
     meta = repo["meta"]

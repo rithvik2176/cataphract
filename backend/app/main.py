@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from . import assets, config, db, entitlements, report, security, store
 from .scan_gate import plan_scan
+from typing import Dict, Optional
 from .api_auth import router as auth_router
 from .checks import catalog
 from .models import ScanRequest
@@ -41,6 +42,8 @@ async def lifespan(app):
         pentest.recover()
         from .agents import runtime as agent_runtime
         agent_runtime.recover()
+        from . import verify
+        verify.recover()
     if config.ROLE == "all":
         db.mark_interrupted()  # distributed: workers own running scans; the reaper handles lost ones
     security.fernet()
@@ -197,6 +200,29 @@ async def api_start(req: ScanRequest, request: Request):
     return {"id": scan.id, "target": scan.target, "profile": plan["profile"], "asset_id": asset["id"], "credits_charged": charged}
 
 
+
+
+class RetestIn(BaseModel):
+    headers: Dict[str, str] = {}
+    job_id: Optional[str] = None
+
+
+@app.post("/api/scans/{scan_id}/findings/{finding_id}/retest", status_code=202)
+async def api_retest(scan_id: str, finding_id: str, body: RetestIn, request: Request):
+    """Re-run the check that produced a finding against the live target and record fixed / still reproducible."""
+    from . import verify
+    from .models import _clean_headers
+    p = security.require(request, "member")
+    if body.job_id and not store.get_job(p.org_id, body.job_id):
+        raise HTTPException(404, "Remediation job not found")
+    return verify.start(p.org_id, p.user_id, scan_id, finding_id, _clean_headers(body.headers), body.job_id)
+
+
+@app.get("/api/findings/{fingerprint}/verifications")
+def api_verifications(fingerprint: str, request: Request):
+    from . import verify
+    p = security.require(request)
+    return verify.history(p.org_id, fingerprint[:40])
 
 
 @app.get("/api/scans")

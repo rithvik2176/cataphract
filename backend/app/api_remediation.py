@@ -57,6 +57,8 @@ async def start_job(body: StartJob, request: Request):
     if not repo:
         raise HTTPException(404, "Repository not found")
     pol = repo_policy.get(repo)
+    if pol.get("mode") == "suggestion":
+        raise HTTPException(403, "This repository's policy is suggestion-only: use the remediation guidance instead of a fix job")
     if not repo_policy.role_allows(p.role, pol["run_min_role"]):
         raise HTTPException(403, f"This repository's policy requires the {pol['run_min_role']} role to start remediation")
     branch = body.branch or repo.get("branch") or repo.get("default_branch")

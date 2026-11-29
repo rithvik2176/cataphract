@@ -195,6 +195,7 @@ class JobManager:
                     "branch_only": "push the fix branch (repository policy: no pull request).",
                 }.get((doc.get("policy") or {}).get("delivery"), "open a pull request.")
                 self._log(doc, "orchestrator", doc["outcome"])
+                self._maybe_autopublish(doc)
         except Exception as e:
             doc["status"] = doc["phase"] = "failed"
             doc["error"] = f"{type(e).__name__}: {e}"
@@ -226,6 +227,28 @@ class JobManager:
             shutil.rmtree(wt, ignore_errors=True)
 
     # ------------------------------------------------------------------ approval
+    def _maybe_autopublish(self, doc: Dict):
+        """Autonomous mode: open a DRAFT pull request only when the fix is proven (regression test fails before and passes
+        after) and the security review approved, the policy is still autonomous and the plan still includes it."""
+        from .. import entitlements
+        repo = providers.load_repo(doc["org_id"], doc["repo_id"])
+        pol = repo_policy.get(repo) if repo else {}
+        if pol.get("mode") != "autonomous" or pol.get("delivery") != "pull_request":
+            return
+        if not (doc.get("tests") or {}).get("fix_verified"):
+            self._log(doc, "orchestrator", "Autonomous mode: the regression test did not prove the fix, so a human must approve.")
+            return
+        if not entitlements.has(doc["org_id"], "web.remediation_autonomous"):
+            self._log(doc, "orchestrator", "Autonomous mode is no longer in the plan; waiting for human approval.")
+            return
+        try:
+            self.publish(doc, draft=True)
+            doc["outcome"] = "Fix proven by its regression test and approved by the security review: draft pull request opened " \
+                             "automatically (repository policy: autonomous). It will not be merged by Cataphract."
+            store.audit(doc["org_id"], None, "remediation.auto_published", doc.get("pr_url") or "", {"job": doc["id"]})
+        except Exception as e:  # stays "ready" for a human
+            self._log(doc, "orchestrator", f"Automatic pull request failed ({type(e).__name__}); waiting for human approval.", "warn")
+
     def publish(self, doc: Dict, draft: bool = True) -> Dict:
         repo = providers.load_repo(doc["org_id"], doc["repo_id"])
         if not repo:

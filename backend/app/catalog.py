@@ -81,6 +81,10 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
                                  "detail": "Six-agent pipeline generates a patch and a regression test in an isolated worktree, "
                                            "verifies the fix and waits for human approval before a branch or pull request.",
                                  "implemented": True},
+    "web.remediation_autonomous": {"division": "web", "label": "Autonomous remediation mode",
+                                   "detail": "Per-repository policy: when a fix's regression test fails before and passes after and the "
+                                             "security review approves, a draft pull request is opened without waiting. Never merged.",
+                                   "implemented": True},
     "web.remediation_ai": {"division": "web", "label": "AI-assisted patch generation",
                            "detail": "LLM-assisted root-cause analysis and patch writing (requires the organization's AI opt-in).",
                            "implemented": True},
@@ -160,7 +164,7 @@ _WEB_ESS = _WEB_FREE + ["web.active_scan", "web.api_basic", "web.dependency_scan
 _WEB_PRO = _WEB_ESS + ["web.authenticated_scan", "web.api_advanced", "web.autonomous_pentest", "web.continuous_monitoring",
                        "web.browser_testing",
                        "web.source_correlation", "web.remediation_assisted", "web.remediation_ai"]
-_WEB_ENT = _WEB_PRO + ["web.pentest_high_impact"]
+_WEB_ENT = _WEB_PRO + ["web.pentest_high_impact", "web.remediation_autonomous"]
 _AI_FREE = ["ai.llm_testing"]
 _AI_ESS = _AI_FREE
 _AI_PRO = _AI_ESS + ["ai.indirect_injection", "ai.agent_security"]

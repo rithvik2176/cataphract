@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException, Request
@@ -148,3 +149,34 @@ def assessment(aid: str, request: Request):
     if not a:
         raise HTTPException(404, "Assessment not found")
     return a
+
+
+@router.get("/assessments/{aid}/changeset.sh")
+def changeset(aid: str, request: Request):
+    """Every proposed fix of an assessment as one reviewable shell script. Nothing in it has been run, and every command
+    is commented out: an engineer uncomments what they accept after review (Cataphract never changes cloud resources)."""
+    from fastapi.responses import PlainTextResponse
+    p = security.require(request)
+    a = service.get(p.org_id, aid)
+    if not a or a["status"] != "completed":
+        raise HTTPException(404, "Completed assessment not found")
+    sev = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+    lines = ["#!/usr/bin/env bash", f"# Cataphract proposed changes for AWS account {a['doc'].get('account_id', '')} (assessment {aid})",
+             "# REVIEW BEFORE RUNNING. Every command is commented out on purpose; uncomment the ones you accept.",
+             "# Cataphract has not run any of these and never modifies cloud resources.", "set -euo pipefail", ""]
+    n = 0
+    for f in sorted(a["doc"].get("findings", []), key=lambda f: sev.get(f["severity"], 9)):
+        fix = f.get("fix") or {}
+        if not (fix.get("cli") or fix.get("policy")):
+            continue
+        n += 1
+        lines += [f"# [{f['severity'].upper()}] {f['title']}", f"#   resource: {f['resource']}", f"#   why: {f['description']}"]
+        if fix.get("cli"):
+            lines.append("# " + fix["cli"].replace("\n", " "))
+        if fix.get("policy"):
+            lines.append("#   proposed policy document (apply with the matching update-* command after review):")
+            lines += ["#   " + ln for ln in json.dumps(fix["policy"], indent=2).splitlines()]
+        lines.append("")
+    lines.append(f"# {n} proposed change(s).")
+    store.audit(p.org_id, p.user_id, "cloud.changeset_downloaded", aid)
+    return PlainTextResponse("\n".join(lines) + "\n", headers={"Content-Disposition": f'attachment; filename="cataphract-{aid}-changes.sh"'})

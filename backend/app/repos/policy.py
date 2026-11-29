@@ -13,11 +13,16 @@ from typing import Dict, List
 from ..security import ROLES
 
 DELIVERY = ("pull_request", "branch_only", "patch_only")
+# suggestion: explain and recommend only, no remediation jobs · assisted: patch + tests, a human approves publication
+# autonomous: when the regression test proves the fix and the security review approves, a DRAFT pull request is opened
+#             without waiting (Enterprise; delivery must be pull_request). Nothing is ever merged or deployed.
+MODES = ("suggestion", "assisted", "autonomous")
 DEFAULT: Dict = {
     "run_min_role": "member",          # start remediation jobs
     "approve_min_role": "admin",       # approve and publish a verified fix
     "allow_llm": True,                 # still requires the organization-level opt-in
     "delivery": "pull_request",        # pull_request | branch_only | patch_only (nothing is pushed)
+    "mode": "assisted",                # suggestion | assisted | autonomous
     "protected_paths": [".github/workflows/**", "**/migrations/**"],
 }
 GLOB_RX = re.compile(r"^[A-Za-z0-9_.*?/\-\[\]{}!]+$")
@@ -47,6 +52,10 @@ def validate(p: Dict) -> Dict:
         if p["delivery"] not in DELIVERY:
             raise ValueError("delivery must be pull_request, branch_only or patch_only")
         clean["delivery"] = p["delivery"]
+    if "mode" in p:
+        if p["mode"] not in MODES:
+            raise ValueError("mode must be suggestion, assisted or autonomous")
+        clean["mode"] = p["mode"]
     if "protected_paths" in p:
         globs = [str(g).strip().lstrip("/") for g in (p["protected_paths"] or []) if str(g).strip()]
         if len(globs) > 50 or any(len(g) > 200 or not GLOB_RX.match(g) or ".." in g for g in globs):

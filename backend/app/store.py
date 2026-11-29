@@ -96,6 +96,8 @@ def init():
     agent_runtime.init()
     from . import pentest
     pentest.init()
+    from . import verify
+    verify.init()
 
 
 def new_id(prefix: str) -> str:
