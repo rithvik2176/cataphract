@@ -86,7 +86,8 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
                            "detail": "Evidence-backed paths from the internet or any AWS account to data stores or account control, "
                                      "through exposed instances, instance roles and trust policies.", "implemented": True},
     "cloud.scheduled_monitoring": {"division": "cloud", "label": "Scheduled cloud monitoring",
-                                   "detail": "Recurring posture assessments with change detection.", "implemented": False},
+                                   "detail": "Recurring read-only assessments with new-finding alerts to e-mail, Slack or "
+                                             "webhook channels.", "implemented": True},
     # AI
     "ai.llm_testing": {"division": "ai", "label": "LLM application testing",
                        "detail": "OWASP Top 10 for LLM Applications probes: direct prompt injection, system prompt leakage, "

@@ -144,6 +144,14 @@ async def _test(scan, ctx, spec, url, identities, opts):
         scan.progress = 25 + 73 * (i + 1) / max(1, len(selected))
         scan.persist()
     ctx.current_module = ""
+    if "API9" in scan.cfg.modules:
+        from . import drift
+        try:
+            await drift.run(scan, ctx, tester, spec)
+        except (ScanCancelled, BudgetExceeded):
+            raise
+        except Exception as e:  # drift is supplementary: never fail the scan over it
+            scan.log(f"Schema drift comparison skipped: {type(e).__name__}", "warn")
     tester.not_assessable()
     for mid in ("API6", "API10"):
         if mid in scan.modules and scan.modules[mid]["status"] == "pending":

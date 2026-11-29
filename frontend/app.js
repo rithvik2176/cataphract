@@ -70,6 +70,7 @@
   async function route() {
     stopPoll();
     $("#view").onclick = null;
+    $("#view").onchange = null;
     closeDrawer();
     const h = location.hash.replace(/^#/, "") || "/";
     const parts = h.split("/").filter(Boolean);

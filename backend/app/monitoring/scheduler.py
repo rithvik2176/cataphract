@@ -85,6 +85,11 @@ class Scheduler:
                 except Exception:
                     log.exception("intel refresh failed")
                 try:
+                    from ..cloud import service as cloud_service
+                    await cloud_service.tick()
+                except Exception:
+                    log.exception("cloud schedule tick failed")
+                try:
                     from .. import entitlements
                     if entitlements.expire_trials():
                         log.info("downgraded expired trials / lapsed subscriptions to Free")

@@ -26,6 +26,9 @@ class A06(Check):
     async def run(self, ctx):
         await self.rate_limit(ctx)
         self.forms(ctx)
+        if getattr(ctx.cfg, "submit_forms", False):  # writes files to the target: opt-in only
+            from .upload import UploadTester
+            await UploadTester(ctx).run()
         ctx.add(check_id="A06-DESIGN-REVIEW", owasp=OW, title="Business-logic and threat-model review required", status=NOT_ASSESSABLE,
                 severity="info", confidence="certain", dedupe="site",
                 description="Insecure design flaws (missing controls in workflows, trust-boundary errors, abuse cases) generally require understanding of intended business behaviour and cannot be fully detected by automated external testing.",
@@ -90,7 +93,7 @@ class A06(Check):
                 accept = re.search(r'accept=["\']([^"\']+)', f.html)
                 ctx.add(check_id="A06-UPLOAD", owasp=OW, url=f.action, status=POTENTIAL, confidence="tentative", severity="info",
                         title="File upload functionality discovered",
-                        description=f"A file upload form exists on {f.page_url}" + (f" (client-side accept='{accept.group(1)}', which is not a security control)" if accept else "") + ". Upload handling was not exercised (non-destructive policy).",
+                        description=f"A file upload form exists on {f.page_url}" + (f" (client-side accept='{accept.group(1)}', which is not a security control)" if accept else "") + ". Upload handling is exercised only when the scan enables form submission (it writes test files).",
                         impact="Unrestricted upload can lead to stored XSS, malware hosting or remote code execution.",
                         remediation="Validate type by content, rename files, store outside the web root, scan for malware and set Content-Disposition: attachment.",
                         cwe="CWE-434", references=REF, evidence={"snippet": f.html[:1500], "url": f.page_url})

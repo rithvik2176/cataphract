@@ -108,6 +108,11 @@ class ApiTester:
     def ok(r: Optional[Resp]) -> bool:
         return r is not None and 200 <= r.status < 300
 
+    def soft404_like(self, r: Resp) -> bool:
+        """True when a 2xx response looks like the API's catch-all page for unknown paths."""
+        s = self.soft404
+        return bool(s and s.status < 400 and similarity(s.text, r.text) >= 0.9)
+
     def j(self, r: Resp) -> Any:
         try:
             return json.loads(r.text)

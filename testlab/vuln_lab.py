@@ -29,7 +29,7 @@ PAGE = """<!doctype html><html><head><title>{title}</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/dist/css/bootstrap.min.css">
 </head><body><nav><a href="/">Home</a> <a href="/search?q=hello">Search</a> <a href="/product?id=1">Product</a>
 <a href="/view?file=about.txt">About</a> <a href="/go?url=/">Go</a> <a href="/login">Login</a> <a href="/guestbook">Guestbook</a>
-<a href="/ping?host=example.com">Ping</a> <a href="/order?id=1001">My order</a></nav>{body}</body></html>"""
+<a href="/ping?host=example.com">Ping</a> <a href="/order?id=1001">My order</a> <a href="/avatar">Avatar</a></nav>{body}</body></html>"""
 
 
 def page(title, body, status=200):
@@ -148,6 +148,39 @@ def env():
 @app.get("/.git/HEAD")
 def githead():
     return PlainTextResponse("ref: refs/heads/main\n")
+
+
+UPLOADS = {}
+
+
+@app.get("/avatar")
+def avatar_form():
+    return page("Avatar", '<h1>Upload avatar</h1><form method="POST" action="/avatar" enctype="multipart/form-data">'
+                          '<input type="text" name="caption" value="me"><input type="file" name="avatar" accept="image/*">'
+                          '<button>Upload</button></form>')
+
+
+@app.post("/avatar")
+async def avatar_upload(request: Request):
+    """Vulnerable: no type validation, original name kept, served inline from the web root."""
+    form = await request.form()
+    f = form.get("avatar")
+    if f is None or not getattr(f, "filename", None):
+        return page("Avatar", "<p>No file</p>", 400)
+    name = re.sub(r"[^\w.-]", "_", f.filename)[:80]
+    UPLOADS[name] = (await f.read())[:100_000]
+    return page("Avatar", f'<p>Saved. <a href="/uploads/{html.escape(name)}">View your file</a></p>')
+
+
+@app.get("/uploads/{name}")
+def uploaded(name: str):
+    if name not in UPLOADS:
+        return PlainTextResponse("not found", 404)
+    body = UPLOADS[name]
+    if name.endswith(".php"):  # simulates a PHP handler executing the upload: tags are interpreted, nothing runs
+        return HTMLResponse(re.sub(rb"<\?php.*?\?>", b"", body, flags=re.S))
+    ctype = {"html": "text/html", "htm": "text/html", "svg": "image/svg+xml"}.get(name.rsplit(".", 1)[-1], "application/octet-stream")
+    return Response(body, media_type=ctype)
 
 
 @app.get("/uploads/")

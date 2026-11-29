@@ -84,6 +84,34 @@ def update_account(asset_id: str, body: AccountPatch, request: Request):
     return assets.update(p.org_id, asset_id, body.name, None)
 
 
+class ScheduleIn(BaseModel):
+    interval_minutes: Optional[int] = Field(None, ge=15, le=43200)   # null turns the schedule off
+    channel_ids: List[str] = Field(default_factory=list, max_length=20)
+    min_severity: str = Field("high", max_length=10)
+
+
+@router.put("/accounts/{asset_id}/schedule")
+def schedule(asset_id: str, body: ScheduleIn, request: Request):
+    p = security.require(request, "admin")
+    a = assets.get(p.org_id, asset_id)
+    if not a or a["division"] != "cloud" or a["archived"]:
+        raise HTTPException(404, "Cloud account not found")
+    if body.min_severity not in ("critical", "high", "medium", "low", "info"):
+        raise HTTPException(400, "min_severity must be critical, high, medium, low or info")
+    if body.interval_minutes:
+        entitlements.require(p.org_id, "cloud.scheduled_monitoring")
+        lim = entitlements.limit(p.org_id, "cloud", "monitor_min_interval_minutes")
+        if lim is not None and body.interval_minutes < lim:
+            raise HTTPException(402, f"Your plan's shortest cloud assessment interval is {int(lim)} minutes.")
+    for cid in body.channel_ids:
+        if not store.q("SELECT 1 AS x FROM alert_channels WHERE id=? AND org_id=?", (cid, p.org_id), one=True):
+            raise HTTPException(400, f"Unknown alert channel {cid}")
+    service.set_schedule(p.org_id, a, body.interval_minutes, body.channel_ids, body.min_severity)
+    store.audit(p.org_id, p.user_id, "cloud.schedule_set", a["origin"], {"interval_minutes": body.interval_minutes},
+                security.client_ip(request))
+    return assets.get(p.org_id, asset_id)
+
+
 @router.post("/accounts/{asset_id}/assess", status_code=202)
 async def assess(asset_id: str, request: Request):
     p = security.require(request, "member")

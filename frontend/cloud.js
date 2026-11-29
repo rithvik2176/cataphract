@@ -19,7 +19,16 @@
     const { api, esc, crumbs, toast, ago } = S();
     crumbs("<b>Cloud security</b>");
     const view = document.getElementById("view");
-    const [setup, accounts, bill] = await Promise.all([api("/api/cloud/setup"), api("/api/cloud/accounts"), api("/api/org/billing")]);
+    const [setup, accounts, bill, chans] = await Promise.all([api("/api/cloud/setup"), api("/api/cloud/accounts"), api("/api/org/billing"),
+      api("/api/monitoring/channels").catch(() => [])]);
+    const INTERVALS = [[0, "Off"], [1440, "Daily"], [720, "Every 12 h"], [360, "Every 6 h"], [60, "Hourly"]];
+    const schedOk = (bill.capabilities || []).includes("cloud.scheduled_monitoring");
+    const schedSel = (a) => {
+      const cur = ((a.meta || {}).schedule || {}).interval_minutes || 0;
+      if (!can("admin")) return `<span class="small dim">${esc((INTERVALS.find(([v]) => v === cur) || [0, cur + " min"])[1])}</span>`;
+      return `<select class="inp" data-sched="${esc(a.id)}" ${schedOk ? "" : "disabled title=\"Scheduled cloud monitoring is part of Cloud Professional\""}>
+        ${INTERVALS.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+    };
     const caps = new Set(bill.capabilities || []);
     const included = caps.has("cloud.posture_basic");
     const metered = !!(bill.credits || {}).metered;
@@ -30,13 +39,14 @@
         <div class="sub">Read-only AWS assessments: configuration weaknesses, IAM privilege analysis and the attack paths they combine into. Cataphract never changes your infrastructure: every fix is a proposal for you to review.</div></div>
       <div class="card"><div class="card-h"><h2>Connected AWS accounts</h2><div class="grow"></div>
         <span class="small muted">Depth on your plan: ${["posture", "iam", "attack_paths"].filter((c) => caps.has({ posture: "cloud.posture_basic", iam: "cloud.iam_analysis", attack_paths: "cloud.attack_paths" }[c])).map((c) => CAT[c]).join(" · ") || "not included"}</span></div>
-        ${accounts.length ? `<table class="tbl"><thead><tr><th>Account</th><th>Regions</th><th>Last assessment</th><th>Findings</th><th>Attack paths</th><th></th></tr></thead><tbody>
+        ${accounts.length ? `<table class="tbl"><thead><tr><th>Account</th><th>Regions</th><th>Last assessment</th><th>Findings</th><th>Attack paths</th><th>Schedule</th><th></th></tr></thead><tbody>
           ${accounts.map((a) => { const l = a.last_assessment; const s = (l && l.summary) || {};
             return `<tr><td><div class="ftitle">${esc(a.name)}</div><div class="furl mono">${esc(a.meta.account_id || "")}</div></td>
               <td class="small mono">${esc((a.meta.regions || []).join(", "))}</td>
               <td>${statusTag(l)} ${l && l.finished ? `<span class="dim small">${esc(ago(l.finished))}</span>` : ""}</td>
               <td class="small">${l && l.status === "completed" ? SEVS.slice(0, 4).map((k) => `<span class="sev ${k}" title="${k}">${(s.severity_counts || {})[k] || 0}</span>`).join(" ") : "—"}</td>
               <td class="small">${l && l.status === "completed" ? `${s.attack_paths || 0}${s.critical_paths ? ` <span class="sev critical">${s.critical_paths} critical</span>` : ""}` : "—"}</td>
+              <td>${schedSel(a)}</td>
               <td style="white-space:nowrap">${l ? `<a class="btn" href="#/cloud/assessment/${esc(l.id)}">Open</a>` : ""}
                 ${can("member") ? `<button class="btn accent" data-assess="${esc(a.id)}" title="${cost ? `Costs ${esc(cost)} credits` : "Run a read-only assessment"}">Assess now</button>` : ""}</td></tr>`; }).join("")}
           </tbody></table>` : '<div class="empty">No AWS account connected yet.</div>'}
@@ -57,6 +67,16 @@
           <label class="small row" style="gap:8px"><input type="checkbox" name="authorized" required> I own this AWS account or am authorized to assess it.</label>
           <div><button class="btn primary" ${included ? "" : "disabled"}>Verify and connect</button></div></div></form>
       </div>` : ""}`;
+    view.onchange = async (e) => {
+      const sel = e.target.closest("[data-sched]");
+      if (!sel) return;
+      const v = Number(sel.value) || null;
+      try {
+        await api(`/api/cloud/accounts/${sel.dataset.sched}/schedule`, { method: "PUT", body: JSON.stringify({
+          interval_minutes: v, channel_ids: (chans || []).filter((c) => c.enabled).map((c) => c.id), min_severity: "high" }) });
+        toast(v ? `Scheduled; new high and critical findings alert ${(chans || []).length} channel(s)` : "Schedule turned off");
+      } catch (err) { toast(err.message); viewCloud(); }
+    };
     view.onclick = async (e) => {
       const b = e.target.closest("[data-assess]");
       if (!b) return;

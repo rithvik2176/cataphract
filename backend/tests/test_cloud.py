@@ -232,3 +232,66 @@ def test_free_tier_gets_posture_but_not_iam_or_paths(billing_on, monkeypatch):
     a2 = pro.post("/api/cloud/accounts", json={"role_arn": ROLE, "authorized": True}).json()
     assert pro.post(f"/api/cloud/accounts/{a2['id']}/assess").json()["categories"] == ["posture", "iam", "attack_paths"]
     assert free.post(f"/api/cloud/accounts/{a2['id']}/assess").status_code == 404       # cross-tenant
+
+
+# ------------------------------------------------------------------ scheduled monitoring
+def _channel(org, events=("new", "failed")):
+    cid = store.new_id("ch")
+    store.x("""INSERT INTO alert_channels (id, org_id, kind, name, credential_id, min_severity, events, enabled, created)
+               VALUES (?,?,?,?,?,?,?,1,?)""", (cid, org, "webhook", "ops", "cred_x", "medium", json.dumps(list(events)), time.time()))
+    return cid
+
+
+def test_schedule_tick_gates_by_plan(billing_on, monkeypatch):
+    started, sent = [], []
+    monkeypatch.setattr(service, "start", lambda org, asset, cats, uid: started.append((org, cats)) or "cla_s")
+
+    async def deliver(org, cid, payload, mid, rid):
+        sent.append((org, payload["event"], payload["run"]["summary"]))
+        return {"ok": True}
+    from app.monitoring import alerts
+    monkeypatch.setattr(alerts, "deliver", deliver)
+    pro, free = new_org("cloud:professional"), new_org()
+    for org in (pro, free):
+        a = assets.register(org, "u", "cloud_account", "Prod", f"aws:{ACCT}", meta={"role_arn": ROLE, "regions": ["us-east-1"], "account_id": ACCT})
+        service.set_schedule(org, a, 360, [_channel(org)], "high")
+    asyncio.run(service.tick(now=time.time() + 120))
+    started = [x for x in started if x[0] in (pro, free)]          # the shared test DB may hold other schedules
+    sent[:] = [x for x in sent if x[0] in (pro, free)]
+    assert [o for o, _ in started] == [pro] and started[0][1] == ["posture", "iam", "attack_paths"]
+    assert entitlements.credits(pro)["used"] == 5
+    assert sent and sent[0][0] == free and sent[0][1] == "monitor.scan_failed" and "not included" in sent[0][2]["error"]
+    assert "cloud.schedule_skipped" in [x["action"] for x in store.audit_list(free)]
+    mine = []
+    monkeypatch.setattr(service, "start", lambda org, asset, cats, uid: mine.append(org) or "cla_s")
+    asyncio.run(service.tick(now=time.time() + 180))        # next_run moved forward: not due again
+    assert pro not in mine
+
+
+def test_run_alerts_only_on_new_findings(aws_account, billing_on, monkeypatch):
+    sent = []
+
+    async def deliver(org, cid, payload, mid, rid):
+        sent.append(payload)
+        return {"ok": True}
+    from app.monitoring import alerts
+    monkeypatch.setattr(alerts, "deliver", deliver)
+    org = new_org("cloud:professional")
+    a = assets.register(org, "u", "cloud_account", "Prod", f"aws:{ACCT}", meta={"role_arn": ROLE, "regions": ["us-east-1"], "account_id": ACCT})
+    service.set_schedule(org, a, 360, [_channel(org)], "high")
+
+    def one_run():
+        aid = store.new_id("cla")
+        store.x("INSERT INTO cloud_assessments (id, org_id, asset_id, status, categories, created) VALUES (?,?,?,?,?,?)",
+                (aid, org, a["id"], "queued", json.dumps(["posture"]), time.time()))
+        asyncio.run(service.run(org, aid))
+    one_run()                       # baseline: nothing is "new" without a previous run
+    assert sent == []
+    boto3.client("s3").create_bucket(Bucket="leaky-exports")
+    boto3.client("s3").put_bucket_acl(Bucket="leaky-exports", ACL="public-read")
+    one_run()
+    assert len(sent) == 1 and sent[0]["event"] == "cloud.findings_changed"
+    titles = [f["title"] for f in sent[0]["findings"]["new"]]
+    assert any("leaky-exports" in t and "publicly readable" in t for t in titles)
+    assert all(f["severity"] in ("critical", "high") for f in sent[0]["findings"]["new"])   # min_severity honoured
+    assert "/#/cloud/assessment/" in sent[0]["dashboard_url"]

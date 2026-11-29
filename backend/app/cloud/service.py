@@ -57,6 +57,10 @@ async def run(org_id: str, aid: str):
         await asyncio.to_thread(_run_sync, org_id, row)
     finally:
         _running.discard(row["asset_id"])
+    try:
+        await notify(org_id, aid)
+    except Exception:  # alerting never fails an assessment
+        log.exception("cloud alert delivery failed")
 
 
 def _run_sync(org_id: str, row: Dict):
@@ -126,3 +130,89 @@ def previous(org_id: str, asset_id: str, before_id: str) -> Optional[Dict]:
     r = store.q("""SELECT * FROM cloud_assessments WHERE org_id=? AND asset_id=? AND status='completed' AND id<>?
                    ORDER BY finished DESC LIMIT 1""", (org_id, asset_id, before_id), one=True)
     return _row(r, True) if r else None
+
+
+# ------------------------------------------------------------------ scheduled monitoring + alerts
+def schedule_of(asset: Dict) -> Dict:
+    return (asset.get("meta") or {}).get("schedule") or {}
+
+
+def set_schedule(org_id: str, asset: Dict, interval_minutes: Optional[int], channel_ids: List[str], min_severity: str):
+    meta = dict(asset["meta"])
+    meta["schedule"] = {"interval_minutes": interval_minutes, "channel_ids": channel_ids, "min_severity": min_severity,
+                        "next_run": time.time() + 60 if interval_minutes else None}
+    store.x("UPDATE assets SET meta=? WHERE id=? AND org_id=?", (json.dumps(meta), asset["id"], org_id))
+
+
+async def notify(org_id: str, aid: str):
+    """Alert the account's channels about new findings (or a failed run)."""
+    from .. import assets
+    from ..monitoring import alerts
+    from ..monitoring.diff import SEV_RANK, alertable
+    a = get(org_id, aid)
+    if not a:
+        return
+    asset = assets.get(org_id, a["asset_id"]) or {}
+    sch = schedule_of(asset)
+    if not sch.get("channel_ids"):
+        return
+    mon = {"id": asset.get("id"), "name": asset.get("name"), "target": asset.get("origin")}
+    run = {"id": aid, "scan_id": None, "status": a["status"], "summary": a["summary"] or {"error": a.get("error")}}
+    doc = a.get("doc") or {}
+    new_fps = set(doc.get("new_fingerprints") or [])
+    new_items = [{"severity": f["severity"], "title": f["title"], "url": f["resource"]}
+                 for f in doc.get("findings", []) if f["fingerprint"] in new_fps]
+    for cid in sch["channel_ids"]:
+        ch = store.q("SELECT id, min_severity, events, enabled FROM alert_channels WHERE id=? AND org_id=?", (cid, org_id), one=True)
+        if not ch or not ch["enabled"]:
+            continue
+        events = store.jload(ch["events"], [])
+        if a["status"] == "failed":
+            if "failed" in events:
+                await alerts.deliver(org_id, cid, alerts.build_payload("monitor.scan_failed", mon, run, {}), None, aid)
+            continue
+        floor = max(ch["min_severity"], sch.get("min_severity") or "high", key=lambda v: SEV_RANK.get(v, 0))
+        sel = alertable({"new": new_items}, floor, events)
+        if sel:
+            payload = alerts.build_payload("cloud.findings_changed", mon, run, sel)
+            payload["dashboard_url"] = payload["dashboard_url"].rsplit("/#/", 1)[0] + f"/#/cloud/assessment/{aid}"
+            await alerts.deliver(org_id, cid, payload, None, aid)
+
+
+async def tick(now: Optional[float] = None):
+    """Start due scheduled assessments. Each run is gated and metered like a manual one; when the plan no longer
+    allows it, the run is skipped, audited and reported to the account's channels."""
+    from fastapi import HTTPException
+    from .. import assets, entitlements
+    from ..monitoring import alerts
+    now = now or time.time()
+    for r in store.q("SELECT id, org_id FROM assets WHERE division='cloud' AND archived IS NULL"):
+        asset = assets.get(r["org_id"], r["id"])
+        sch = schedule_of(asset)
+        if not sch.get("interval_minutes") or (sch.get("next_run") or 0) > now or running(asset["id"]):
+            continue
+        meta = dict(asset["meta"])
+        meta["schedule"] = {**sch, "next_run": now + sch["interval_minutes"] * 60}
+        store.x("UPDATE assets SET meta=? WHERE id=?", (json.dumps(meta), asset["id"]))  # claim the slot first
+        org = r["org_id"]
+        try:
+            entitlements.require(org, "cloud.scheduled_monitoring")
+            entitlements.check_scan_quota(org, "cloud")
+            cats = ["posture"] + [c for cap, c in (("cloud.iam_analysis", "iam"), ("cloud.attack_paths", "attack_paths"))
+                                  if entitlements.has(org, cap)]
+            charged = entitlements.spend(org, "cloud_assessment", ref=f"schedule:{asset['id']}")
+        except HTTPException as e:
+            store.audit(org, None, "cloud.schedule_skipped", asset["origin"], {"reason": str(e.detail)[:200]})
+            mon = {"id": asset["id"], "name": asset["name"], "target": asset["origin"]}
+            for cid in sch.get("channel_ids") or []:
+                ch = store.q("SELECT events, enabled FROM alert_channels WHERE id=? AND org_id=?", (cid, org), one=True)
+                if ch and ch["enabled"] and "failed" in store.jload(ch["events"], []):
+                    await alerts.deliver(org, cid, alerts.build_payload("monitor.scan_failed", mon, {
+                        "id": "skipped", "status": "skipped", "summary": {"error": f"Run skipped: {e.detail}"}}, {}), None, None)
+            continue
+        aid = start(org, asset, cats, None)
+        if not aid:
+            entitlements.refund(org, "cloud_assessment", charged, ref=asset["id"])
+            continue
+        entitlements.count_scan(org, "cloud")
+        store.audit(org, None, "cloud.assessment_scheduled", asset["origin"], {"assessment": aid, "credits": charged})
