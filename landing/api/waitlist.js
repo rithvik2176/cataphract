@@ -55,7 +55,7 @@ async function handler(req, res) {
   }
   const placement = ["hero", "footer"].includes(body.placement) ? body.placement : null;
 
-  const r = await fetch(`${url.replace(/\/+$/, "")}/rest/v1/waitlist`, {
+  const r = await fetch(`${url.replace(/\/+$/, "")}/rest/v1/waitlist_signups`, {
     method: "POST",
     headers: {
       apikey: key,
