@@ -12,7 +12,7 @@ def page(slug, title, desc, body, scripts=False):
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title><meta name="description" content="{desc}"><meta name="theme-color" content="#0f3b33">
-<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=5">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=6">
 </head><body>
 <header class="top"><div class="wrap"><a class="brand" href="/home"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
 <nav class="nav" aria-label="Main">{nav}</nav><a class="btn" href="/?login=1">Log in</a><a class="btn primary" href="/?signup=1">Start free</a></div></header>
@@ -216,12 +216,12 @@ def render_doc(src):
 
 def doc_page(src, slug):
     title, desc, body, toc = render_doc(src)
-    side = "".join(f'<div class="doc-group"><h4>{g}</h4>' + "".join(
+    side = "".join(f'<div class="doc-group"><p class="doc-label">{g}</p>' + "".join(
         f'<a href="{doc_url(s_)}"{" aria-current=page" if s_ == slug else ""}>{t}</a>' for _, s_, t in items) + "</div>"
         for g, items in DOC_GROUPS)
     on_page = "".join(f'<a class="l{lvl}" href="#{hid}">{t}</a>' for lvl, hid, t in toc if lvl == "2")
     article = f"""<div class="wrap doc-layout"><nav class="doc-side" aria-label="Documentation">{side}</nav>
-<article class="doc">{body}</article>{f'<aside class="doc-toc" aria-label="On this page"><h4>On this page</h4>{on_page}</aside>' if len(toc) > 2 else ""}</div>"""
+<article class="doc">{body}</article>{f'<aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p>{on_page}</aside>' if len(toc) > 2 else ""}</div>"""
     return page("docs", f"{title} · Cataphract docs", desc, article)
 
 
