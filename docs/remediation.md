@@ -79,7 +79,10 @@ are sent, never the whole repository.
 
 ### Coverage today
 
-The deterministic tracer and playbooks cover Python (FastAPI, Flask, Django) for SQL injection, XSS and open redirects.
+The deterministic tracer and playbooks cover Python (FastAPI, Flask, Django) for SQL injection, XSS and open redirects,
+including SQL that passes through your own database helper (a `query(sql, params)` function wrapping the driver): the
+tracer follows the call into the helper, and the fix binds the value at the call site when the helper forwards its
+parameters to the driver.
 Other languages and vulnerability classes rely on Semgrep rules and the LLM engineer, with human review. Repository
 tests run only in a Docker sandbox, or on the host when the operator explicitly allows it, because they execute your
 code.

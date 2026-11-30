@@ -187,3 +187,21 @@ def test_github_app_jwt(tmp_path, monkeypatch):
     tok = providers._app_jwt()
     claims = jwt.decode(tok, key.public_key(), algorithms=["RS256"])
     assert claims["iss"] == "12345" and claims["exp"] - time.time() <= 540
+
+
+def test_local_repo_paths_resolve_inside_the_configured_root(tmp_path, monkeypatch):
+    import subprocess
+    from app import config
+    from app.repos import providers
+    root = tmp_path / "repos"
+    (root / "shop").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q"], cwd=root / "shop", check=True)
+    (tmp_path / "outside").mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path / "outside", check=True)
+    monkeypatch.setattr(config, "ALLOW_LOCAL_REPOS", True)
+    monkeypatch.setattr(config, "LOCAL_REPO_ROOT", str(root))
+    assert providers.validate_local_path("shop") == (root / "shop").resolve()          # relative: inside the root
+    assert providers.validate_local_path(str(root / "shop")) == (root / "shop").resolve()
+    for escape in ("../outside", str(tmp_path / "outside"), "shop/../../outside"):
+        with pytest.raises(providers.ProviderError, match="must be inside"):
+            providers.validate_local_path(escape)

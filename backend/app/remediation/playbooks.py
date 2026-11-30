@@ -248,6 +248,59 @@ def fix_sqli(text: str, hit: Dict) -> Optional[Tuple[str, str]]:
     return new, f"Replaced string-built SQL with a parameterised query ({style} placeholders) bound to {', '.join(params)}."
 
 
+def fix_sqli_via_wrapper(texts: Dict[str, str], hit: Dict) -> Optional[Tuple[str, str, str]]:
+    """String-built SQL passed to a project helper that forwards it to the driver, e.g.
+
+        def query(sql, params=()): return conn.execute(sql, params).fetchall()     # db.py
+        rows = query(f"SELECT ... WHERE c = '{category}'")                          # caller
+
+    becomes  query("SELECT ... WHERE c = ?", (category,)). Applied only when the helper passes its first parameter as
+    the SQL and its second as the bound parameters straight into the sink call, and the caller passes exactly one
+    argument. Placeholders follow the driver imported by the helper's module. Returns (file, new_text, note)."""
+    sink_text = texts.get(hit["file"])
+    if sink_text is None:
+        return None
+    stree = ast.parse(sink_text)
+    sink = _find_call(stree, hit["call_pos"])
+    helper = _enclosing_func(stree, hit["line"])
+    if sink is None or helper is None or len(sink.args) < 2:
+        return None
+    params = [a.arg for a in helper.args.args if a.arg not in ("self", "cls")]
+    if len(params) < 2 or not (isinstance(sink.args[0], ast.Name) and sink.args[0].id == params[0]
+                               and isinstance(sink.args[1], ast.Name) and sink.args[1].id == params[1]):
+        return None
+    style = _placeholder_style(sink_text)
+    if style is None:
+        return None
+    # the caller: the step where the tainted value was passed into the helper's SQL parameter
+    passed = [st for st in hit.get("steps") or [] if st.get("note") == f"Passed to {helper.name}() as '{params[0]}'"]
+    if not passed:
+        return None
+    cfile, cline = passed[-1]["file"], passed[-1]["line"]
+    ctext = texts.get(cfile)
+    if ctext is None:
+        return None
+    ctree = ast.parse(ctext)
+    calls = [n for n in ast.walk(ctree) if isinstance(n, ast.Call) and n.lineno == cline
+             and (getattr(n.func, "id", None) == helper.name or getattr(n.func, "attr", None) == helper.name)]
+    if len(calls) != 1 or len(calls[0].args) != 1 or calls[0].keywords:
+        return None
+    call = calls[0]
+    parts = _parts(call.args[0])
+    if parts is None or all(k == "expr" for k, _ in parts):
+        return None
+    res = _parameterize(ctext, parts, style)
+    if res is None:
+        return None
+    sql, bound = res
+    offs = _line_offsets(ctext)
+    s_, e_ = _node_span(ctext, offs, call.args[0])
+    new = _apply(ctext, [(s_, e_, repr(sql) + ", (" + ", ".join(bound) + ("," if len(bound) == 1 else "") + ")")])
+    ast.parse(new)
+    return cfile, new, (f"Replaced the string-built SQL passed to {helper.name}() with a parameterised query "
+                        f"({style} placeholders) bound to {', '.join(bound)}; {helper.name}() forwards it to the driver.")
+
+
 # ------------------------------------------------------------------------- XSS
 def _tainted_names(hit: Dict) -> set:
     names = set(hit.get("labels", []))
@@ -343,6 +396,12 @@ def apply_playbook(worktree: Path, analysis: Dict) -> Optional[Dict]:
         if res:
             write_src(f, res[0])
             return {"files": [prim["file"]], "notes": res[1], "playbook": "python-sqli-parameterize"}
+        files = {prim["file"]} | {st["file"] for st in prim.get("steps") or [] if st.get("file", "").endswith(".py")}
+        texts = {fn: read_src(worktree / fn) for fn in files if (worktree / fn).is_file()}
+        res = fix_sqli_via_wrapper(texts, prim)
+        if res:
+            write_src(worktree / res[0], res[1])
+            return {"files": [res[0]], "notes": res[2], "playbook": "python-sqli-parameterize-helper"}
     elif vcls == "redirect":
         res = fix_redirect(text, prim)
         if res:

@@ -26,6 +26,15 @@ DOM_SINKS = re.compile(
     rf"(?:\.innerHTML\s*=|\.outerHTML\s*=|document\.write(?:ln)?\s*\(|eval\s*\(|setTimeout\s*\(\s*['\"]?|insertAdjacentHTML\s*\(|\$\([^)]*\)\.html\s*\()[^;\n]{{0,120}}{DOM_SOURCES}")
 
 
+def _unreflect(text: str, payload: str, original: str) -> str:
+    """Replace echoes of `payload` (raw, HTML-escaped, any letter case) with the original value."""
+    variants = {payload, htmlmod.escape(payload), htmlmod.escape(payload).replace("&#x27;", "&#39;"),
+                htmlmod.escape(payload, quote=False)}
+    for v in sorted(variants, key=len, reverse=True):
+        text = re.sub(re.escape(v), lambda _m: original, text, flags=re.I)
+    return text
+
+
 class A05(Check):
     id = OW
     name = "Injection"
@@ -139,18 +148,34 @@ class A05(Check):
             if not rt or not rf:
                 continue
             st, sf = similarity(base.text, rt.text), similarity(base.text, rf.text)
-            if st > 0.97 and sf < 0.85 and similarity(rt.text, rf.text) < 0.85:
+            # Relative, not fixed cut-offs: template-heavy pages differ only in their data, and the input may be echoed.
+            # Signal = the false condition flips the status while the true one keeps it, or the true response is
+            # clearly closer to the baseline than the false one. Pure reflection can't do this: the two payloads
+            # differ by a single character.
+            status_flip = rt.status == base.status and rf.status != base.status
+            # Put the original value back wherever the payload is echoed, so reflection can't count as a difference;
+            # what remains is the effect of the condition on the data. Safe pages then match the baseline exactly.
+            # (compared case-insensitively: pages often re-case the echo, e.g. a title-cased heading)
+            st_u = similarity(base.text.lower(), _unreflect(rt.text, t, base_val).lower())
+            sf_u = similarity(base.text.lower(), _unreflect(rf.text, f, base_val).lower())
+            # true must reproduce the baseline (only noise-free pages qualify); false must measurably depart from it
+            content_split = rt.status == rf.status == base.status and st_u >= 0.998 and st_u - sf_u >= 0.003
+            if status_flip or content_split:
                 rt2 = await ctx.send(pt, t)
                 rf2 = await ctx.send(pt, f)
-                if rt2 and rf2 and similarity(rt.text, rt2.text) > 0.97 and similarity(rf.text, rf2.text) > 0.97:
+                if (rt2 and rf2 and rt2.status == rt.status and rf2.status == rf.status
+                        and similarity(rt.text, rt2.text) > 0.98 and similarity(rf.text, rf2.text) > 0.98):
                     ctx.add(check_id="A05-SQLI-BOOLEAN", owasp=OW, url=pt.url, parameter=pt.param, status=POTENTIAL,
                             confidence="firm", vector=V["sqli_potential"], severity="high",
                             title="SQL injection (boolean-based, inferred)",
-                            description=f"For parameter '{pt.param}', a true condition ({t!r}) reproduced the baseline page (similarity {st:.2f}) while a false condition ({f!r}) changed it (similarity {sf:.2f}), consistently across repeated requests.",
+                            description=(f"For parameter '{pt.param}', a true condition ({t!r}) kept the baseline response (status {rt.status}) while a false condition ({f!r}) returned status {rf.status}, consistently across repeated requests."
+                                         if status_flip else
+                                         f"For parameter '{pt.param}', a true condition ({t!r}) reproduced the baseline page (similarity {st:.2f}) while a false condition ({f!r}) changed it (similarity {sf:.2f}), consistently across repeated requests."),
                             impact="Indicates the input influences SQL query logic; attackers can extract data bit-by-bit.",
                             remediation="Use parameterised queries / prepared statements; validate input types.",
                             cwe="CWE-89", references=REF, evidence={**rf.evidence(), "true_payload": t, "false_payload": f,
-                                                                       "true_similarity": round(st, 3), "false_similarity": round(sf, 3)})
+                                                                       "true_similarity": round(st, 3), "false_similarity": round(sf, 3),
+                                                                       "true_status": rt.status, "false_status": rf.status})
                     return
 
     async def _send_params(self, ctx, pt, params):

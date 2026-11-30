@@ -162,7 +162,10 @@ Claude through a tool loop that is confined to the worktree, limited to files im
 config and lockfiles are protected), with no network or shell tools and a token budget per job. Only retrieved snippets
 are sent, never the whole repository.</p>
 <h3 id="coverage-today">Coverage today</h3>
-<p>The deterministic tracer and playbooks cover Python (FastAPI, Flask, Django) for SQL injection, XSS and open redirects.
+<p>The deterministic tracer and playbooks cover Python (FastAPI, Flask, Django) for SQL injection, XSS and open redirects,
+including SQL that passes through your own database helper (a <code>query(sql, params)</code> function wrapping the driver): the
+tracer follows the call into the helper, and the fix binds the value at the call site when the helper forwards its
+parameters to the driver.
 Other languages and vulnerability classes rely on Semgrep rules and the LLM engineer, with human review. Repository
 tests run only in a Docker sandbox, or on the host when the operator explicitly allows it, because they execute your
 code.</p>

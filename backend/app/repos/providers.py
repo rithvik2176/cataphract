@@ -224,7 +224,10 @@ def open_change_request(repo: Dict, branch: str, base: str, title: str, body: st
 def validate_local_path(path: str) -> Path:
     if not config.ALLOW_LOCAL_REPOS:
         raise ProviderError("Local repositories are disabled (set CATAPHRACT_ALLOW_LOCAL_REPOS=1 for self-hosted use).")
-    p = Path(path).expanduser().resolve()
+    p = Path(path).expanduser()
+    if config.LOCAL_REPO_ROOT and not p.is_absolute():
+        p = Path(config.LOCAL_REPO_ROOT) / p  # "acme-shop" means a folder inside the configured repository root
+    p = p.resolve()
     if config.LOCAL_REPO_ROOT:
         root = Path(config.LOCAL_REPO_ROOT).resolve()
         if root != p and root not in p.parents:

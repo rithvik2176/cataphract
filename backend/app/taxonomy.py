@@ -99,7 +99,16 @@ _MODULE = {"A01": "access", "A02": "exposure", "A03": "components", "A04": "cryp
 _CWE_RX = re.compile(r"CWE-(\d+)")
 
 
+# Checks whose class is fixed regardless of the CWE they carry: a vulnerable dependency is a component problem even
+# when its advisory's CWE is, say, XSS inside that library.
+_FIXED = (("SCA-", "components"),)
+
+
 def classify(f: Dict) -> str:
+    cid0 = str(f.get("check_id") or "").upper()
+    for p, cls in _FIXED:
+        if cid0.startswith(p):
+            return cls
     m = _CWE_RX.search(str(f.get("cwe") or ""))
     if m and int(m.group(1)) in _CWE:
         return _CWE[int(m.group(1))]

@@ -259,7 +259,10 @@ class PyIndex:
             hits += _Tracer(self, f, env, "function_param", 0, None).run()
         out = []
         for h in hits:
-            k = (h.vclass, h.file, h.line, h.origin == "request")
+            # One request hit per (sink, route): routes sharing a helper (one query() used by many handlers) are separate
+            # findings with separate fix sites, so they must not collapse into whichever route was traced first.
+            entry = (h.route or {}).get("path") or h.function if h.origin == "request" else None
+            k = (h.vclass, h.file, h.line, h.origin == "request", entry)
             if k in seen:
                 continue
             seen.add(k)
@@ -383,10 +386,16 @@ class _Tracer:
                 labels, steps = self._union(c.args)
                 return ({k: v | {vcls} for k, v in labels.items()},
                         steps + ([self.idx._step(self.path, c.lineno, f"Sanitised for {vcls} by {name}()")] if labels else []))
-        if short in CLEAN_RESULT_CALLS:
-            # the call itself may be a sink; its *result* (cursor/rows) is not request-controlled
-            return {}, []
         callee = self.idx.resolve_call(self.path, c)
+        if short in CLEAN_RESULT_CALLS:
+            # The call itself may be a sink; its *result* (cursor/rows) is not request-controlled. A project function
+            # with one of these names (a `query()` / `execute()` helper wrapping the driver) is still followed, so a
+            # tainted SQL string passed to it reaches the real sink inside.
+            if callee and self.depth < 2:
+                labels, _ = self._union(list(c.args) + [k.value for k in c.keywords])
+                if labels:
+                    self._descend(callee, c)
+            return {}, []
         args = list(c.args) + [k.value for k in c.keywords]
         if isinstance(c.func, ast.Attribute):
             args.append(c.func.value)  # method on tainted object, e.g. "...".format(x), x.strip()

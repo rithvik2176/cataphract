@@ -82,6 +82,7 @@ def test_classification_and_summary():
     assert c({"check_id": "AWS-IAM-PRIVESC"}) == "identity" and c({"check_id": "AWS-EC2-SG-OPEN-DB"}) == "network"
     assert c({"check_id": "DOM-SPF-MISSING", "owasp": "A02"}) == "domain"
     assert c({"check_id": "SCA-VULN-DEP", "owasp": "A03"}) == "components"
+    assert c({"check_id": "SCA-VULN-DEP", "owasp": "A03", "cwe": "CWE-79"}) == "components"   # advisory CWE doesn't move it
     assert c({"owasp": "A10"}) == "errors"                                          # last-resort module mapping
     findings = [{"severity": "high", "status": "confirmed", "owasp": "A05", "cwe": "CWE-943"},
                 {"severity": "medium", "status": "potential", "owasp": "A02", "check_id": "DOM-DMARC-MISSING"},
@@ -185,3 +186,59 @@ def test_nosql_operator_check_ignores_pages_that_change_on_every_load():
     def cat(request: Request):  # a CSRF token and a timestamp make every response different
         return HTMLResponse(f"<input name=csrf value={secrets.token_hex(16)}><p>{secrets.token_hex(40)}</p><ul><li>Hammer</li></ul>")
     assert run_nosqli(noisy, "/catalog", "category", "tools") == []
+
+
+# ---------------------------------------------------------------- boolean SQL injection on template-heavy pages
+def shop_app(safe: bool):
+    """A small shop page: big shared template, the input echoed in the title, data from SQLite."""
+    import html as _h
+    import sqlite3
+    db = sqlite3.connect(":memory:", check_same_thread=False)
+    db.executescript("CREATE TABLE p(id INTEGER, name TEXT, cat TEXT); INSERT INTO p VALUES (1,'Backpack','outdoor'),"
+                     "(2,'Stove','outdoor'),(3,'Lamp','home');")
+    shell = "<nav>" + " ".join(f"<a href=/c{i}>Category {i}</a>" for i in range(30)) + "</nav><footer>" + "x" * 900 + "</footer>"
+    app = FastAPI()
+
+    @app.get("/products")
+    def products(category: str = "outdoor"):
+        try:
+            rows = (db.execute("SELECT name FROM p WHERE cat = ?", (category,)) if safe
+                    else db.execute(f"SELECT name FROM p WHERE cat = '{category}'")).fetchall()
+        except sqlite3.Error:
+            return HTMLResponse("Internal Server Error", 500)       # no database message leaks
+        items = "".join(f"<li>{r[0]}</li>" for r in rows) or "<li>No products</li>"
+        return HTMLResponse(f"<h1>{_h.escape(category)}</h1>{shell}<ul>{items}</ul>")
+
+    @app.get("/product")
+    def product(id: str = "1"):
+        try:
+            rows = (db.execute("SELECT name FROM p WHERE id = ?", (id,)) if safe
+                    else db.execute(f"SELECT name FROM p WHERE id = {id}")).fetchall()
+        except sqlite3.Error:
+            return HTMLResponse("Internal Server Error", 500)
+        return HTMLResponse(f"{shell}<p>{rows[0][0]}</p>" if rows else f"{shell}<p>No such product</p>", 200 if rows else 404)
+    return app
+
+
+def run_sqli(app, path, param, value):
+    ctx = Ctx(app)
+    pt = InjectionPoint("GET", T + path, {param: value}, param, "query")
+    base = asyncio.run(ctx.send(pt, value))
+    asyncio.run(A05().sqli(ctx, pt, base, value))
+    return ctx.found
+
+
+def test_boolean_sqli_found_on_template_heavy_pages_with_echoed_input():
+    found = run_sqli(shop_app(safe=False), "/products", "category", "outdoor")
+    assert [f["check_id"] for f in found] == ["A05-SQLI-BOOLEAN"] and found[0]["status"] == "potential"
+
+
+def test_boolean_sqli_found_by_status_flip():
+    found = run_sqli(shop_app(safe=False), "/product", "id", "1")
+    assert [f["check_id"] for f in found] == ["A05-SQLI-BOOLEAN"]
+    assert found[0]["evidence"]["true_status"] == 200 and found[0]["evidence"]["false_status"] == 404
+
+
+def test_boolean_sqli_silent_on_bound_queries_that_echo_input():
+    assert run_sqli(shop_app(safe=True), "/products", "category", "outdoor") == []
+    assert run_sqli(shop_app(safe=True), "/product", "id", "1") == []

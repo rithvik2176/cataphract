@@ -502,3 +502,16 @@ Run on Docker 29.9 (Docker Desktop, linux/amd64):
   - A test fails if the published pages are stale.
 - **Fixed:** a race where Settings cards that finished loading after you navigated away crashed on missing forms.
 - **Tests:** 208, passing. All 108 console and site captures (both themes, desktop and phone) and all 15 docs pages are clean.
+
+## 21. Test repository for the repository features (2026-11-30)
+
+`testrepos/acme-shop` is its own git repository; `testrepos/` is git-ignored, so it isn't in Cataphract's repo. It's a small FastAPI shop with planted flaws: two SQL injections through a `query()` helper, reflected XSS, an open redirect, a hardcoded secret and vulnerable pinned dependencies. Safe code paths act as negative controls, and its own test suite passes. Running it end to end through the API found four real gaps, now fixed and tested:
+
+- **Boolean SQL injection missed on template-heavy pages.** Fixed cut-offs couldn't separate "rows" from "no rows" when the template dominates or the input is echoed, and a 200→404 status flip was ignored. Now: the echoed payload is replaced with the original value (any case, HTML-escaped forms too), the true condition must reproduce the baseline and the false one must depart from it, or the false condition flips the status. Both must be stable on repeat. Tested on a vulnerable template-heavy app and a safe one that echoes input.
+- **The tracer didn't follow database helpers.** Calls named like driver methods (`query`, `execute`, `fetchall`...) were treated as clean before checking whether they were the project's own functions. Project helpers are now followed into, and their results are still treated as clean.
+- **No fix for SQL built at the call site of a helper.** New playbook `python-sqli-parameterize-helper` binds the value at the call site. It applies only when the helper forwards its first and second parameters as SQL and bound parameters straight into the driver, and the call passes exactly one argument. It refuses otherwise; tested.
+- **Routes sharing a helper collapsed into one trace.** Hits were de-duplicated by sink line, so only the first route reaching `query()` got a trace and the others ended with "no fix". They're now de-duplicated per (sink, route).
+- **Also fixed:**
+  - a relative local-repository path now resolves inside the configured repository root (escape attempts are still refused; tested);
+  - vulnerable-dependency findings are always classed as components, whatever CWE their advisory carries.
+- **Result:** all four planted web flaws end in a *ready* fix job with a regression test that fails before the patch and passes after. Tests: 217, passing.
