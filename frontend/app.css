@@ -542,3 +542,35 @@ details.adv[open] summary svg { transform: rotate(90deg); }
 .posture.good { color: var(--ok); }
 .posture.fair { color: var(--medium); }
 .posture.poor { color: var(--critical); }
+
+/* ---------------------------------------------------------------- Night impression (dark theme)
+   Same Intaglio world printed on dark stock: green-black paper, jade ink for headings and accents, filled surfaces in a
+   deeper engraved green, reserved inks (seal, serial, steel, severities) lifted to keep their meaning and contrast. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1715; --bg-2: #0b1210; --panel: #151f1c; --panel-2: #1a2622; --hover: #1f2c28;
+  --line: #2a3833; --line-2: #3b4b45;
+  --fg: #e4ebe6; --fg-2: #c3cfc8; --muted: #94a59c; --dim: #75867d;
+  --intaglio: #86c9b0; --intaglio-2: #a3d8c4; --intaglio-tint: #1b3a33;
+  --seal: #dc8ea9; --serial: #ff7480; --steel: #8fb8de;
+  --ok: #7fc49b; --ok-bg: #17301f; --warn: #e3b55a; --err: #ff7d83; --critical: #ff7d83; --high: #f3a362; --medium: #e3c552; --info: #9eaca5;
+  --fill: #1f6e5c; --fill-2: #258068;
+}
+:root[data-theme="dark"] ::selection { background: #2b5a4d; }
+:root[data-theme="dark"] .side { background: #0a1f1a; }
+:root[data-theme="dark"] .btn.primary, :root[data-theme="dark"] .btn.accent { background: var(--fill); border-color: var(--fill-2); color: #f4f8f5; }
+:root[data-theme="dark"] .btn.primary:hover, :root[data-theme="dark"] .btn.accent:hover { background: var(--fill-2); }
+:root[data-theme="dark"] .btn:hover { border-color: #5a6d66; }
+:root[data-theme="dark"] .step.done .n, :root[data-theme="dark"] .agent.completed .num, :root[data-theme="dark"] .ap-step.ok .ap-dot,
+:root[data-theme="dark"] .toast { background: var(--fill); border-color: var(--fill-2); color: #f4f8f5; }
+:root[data-theme="dark"] .auth-box { background: #2a2414; }
+:root[data-theme="dark"] .kev-box { background: #2c171b; }
+:root[data-theme="dark"] .diff .dadd { color: #9fe0b5; background: #14301f; }
+:root[data-theme="dark"] .diff .ddel { color: #ffb0b5; background: #3a1a1e; }
+:root[data-theme="dark"] .code mark { color: #ffd0d3; }
+:root[data-theme="dark"] .grade.B { color: #9ccc7c; } :root[data-theme="dark"] .grade.C { color: #e3c552; }
+:root[data-theme="dark"] .scrim { background: rgba(0, 0, 0, .5); }
+:root[data-theme="dark"] .drawer.open { box-shadow: -24px 0 48px -28px rgba(0, 0, 0, .7); }
+:root[data-theme="dark"] .auth-screen { background-image: none; }
+.theme-toggle { margin-top: 8px; width: 100%; justify-content: center; }
+svg text { font-family: var(--sans); }

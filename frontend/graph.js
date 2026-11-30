@@ -21,7 +21,7 @@
       const p = pos[n.id];
       const col = SEVC[n.severity] || (n.risk >= 75 ? "var(--critical)" : n.risk >= 50 ? "var(--high)" : "var(--intaglio)");
       return `<g><rect x="${p.x}" y="${p.y}" width="${colW - 42}" height="20" rx="3" fill="var(--panel)" stroke="${col}"/>
-        <text x="${p.x + 8}" y="${p.y + 14}" font-size="11" fill="var(--fg)">${esc((n.label || "").slice(0, 34))}${n.risk != null ? ` · ${n.risk}` : ""}</text>
+        <text x="${p.x + 8}" y="${p.y + 14}" font-size="11" fill="var(--fg)">${esc((n.label || "").slice(0, 27) + ((n.label || "").length > 27 ? "…" : ""))}${n.risk != null ? ` · ${n.risk}` : ""}</text>
         <title>${esc(n.kind)}: ${esc(n.label)}</title></g>`;
     }).join("")).join("");
     const heads = COLS.map(([t], i) => `<text x="${i * colW + 12}" y="22" font-size="11" font-weight="700" letter-spacing=".08em" fill="var(--muted)">${t.toUpperCase()}</text>`).join("");

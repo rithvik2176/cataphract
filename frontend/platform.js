@@ -40,7 +40,10 @@
         <div class="grow"><div class="ellipsis who-name">${esc(me.user.email)}</div>
         ${orgs.length > 1 ? `<select class="inp org-switch" id="org-switch">${orgs.map((o) => `<option value="${esc(o.id)}" ${o.id === me.org.id ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select>`
           : `<div class="dim ellipsis">${esc(me.org.name)} · ${esc(me.org.role)}</div>`}</div>
-        <button class="btn ghost" id="logout" title="Sign out" aria-label="Sign out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg></button></div>`;
+        <button class="btn ghost" id="logout" title="Sign out" aria-label="Sign out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg></button></div>
+      <button class="btn ghost theme-toggle" id="theme-toggle">${window.CataphractTheme?.get() === "light" ? "Dark theme" : "Light theme"}</button>`;
+    const tt = document.getElementById("theme-toggle");
+    tt.onclick = () => { const v = window.CataphractTheme.get() === "light" ? "dark" : "light"; window.CataphractTheme.set(v); tt.textContent = v === "light" ? "Dark theme" : "Light theme"; };
     document.getElementById("logout").onclick = async () => { await S().api("/api/auth/logout", { method: "POST" }).catch(() => {}); location.hash = ""; location.reload(); };
     const sw = document.getElementById("org-switch");
     if (sw) sw.onchange = async () => { await S().api("/api/auth/switch-org", { method: "POST", body: JSON.stringify({ org_id: sw.value }) }); location.hash = ""; location.reload(); };

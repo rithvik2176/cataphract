@@ -150,7 +150,7 @@ Cataphract is a security console printed like a banknote. The ground is pale ban
 
 Density is that of a working ledger: 14px body, tight 10-12px row padding, uppercase letterspaced column heads over a heavy ink rule, tables set as certificate stubs. Colour is mostly ink on paper. Red, maroon and the severity inks are reserved signals, never decoration. The world refuses the category default of a near-black console with a neon accent and grey card grids.
 
-The system is light-only. No dark theme exists yet; it is a recorded gap, not a choice to invent around.
+The console defaults to the **Night impression** (dark) theme, with a remembered toggle back to the light Paper impression; the public site stays on paper. Night is the same world on dark stock: green-black paper (#0f1715), sheets #151f1c, jade ink (#86c9b0) for headings and accents, filled surfaces in a deeper engraved green (#1f6e5c), and every reserved ink lifted (seal #dc8ea9, serial #ff7480, steel #8fb8de, severities) so each keeps exactly its meaning. It is defined as explicit overrides under `:root[data-theme="dark"]` in app.css, never by inverting tokens.
 
 **Key Characteristics:**
 - Banknote paper ground, sheet panels, intaglio-green rail.
@@ -308,5 +308,5 @@ Right-edge sheet up to 760px, strong hairline left border, slides in over 350ms 
 - **Don't** put shadows on cards or tables; shadows belong only to floating layers and stay green-tinted.
 - **Don't** round containers beyond 3px.
 - **Don't** set prose or titles in mono.
-- **Don't** add a dark theme by inverting tokens; none exists yet, and one needs its own design pass.
+- **Don't** invert tokens for dark: filled surfaces (rail, primary buttons, completed steps, toasts) have their own Night values.
 - **Don't** fall back to a near-black console with a neon accent and grey card grids.

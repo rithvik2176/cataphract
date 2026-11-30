@@ -37,6 +37,7 @@ def overview(request: Request):
     subs = {r["status"]: r["n"] for r in store.q("SELECT status, COUNT(*) AS n FROM subscriptions GROUP BY status")}
     orgs = store.q("SELECT COUNT(*) AS n FROM orgs", one=True)["n"]
     month = entitlements.month()
+    from .browser import available as browser_available
     from .remediation.llm import credentials_present
     return {
         "orgs": orgs, "users": store.q("SELECT COUNT(*) AS n FROM users", one=True)["n"],
@@ -50,6 +51,10 @@ def overview(request: Request):
             "stripe": bool(config.STRIPE_SECRET_KEY), "stripe_webhook": bool(config.STRIPE_WEBHOOK_SECRET),
             "stripe_plans": sorted(config.STRIPE_PRICES), "smtp": bool(config.SMTP_HOST),
             "github_app": bool(config.GITHUB_APP_ID), "llm": credentials_present(), "threat_intel": config.INTEL_ENABLED,
+            "razorpay": bool(config.RAZORPAY_KEY_ID and config.RAZORPAY_KEY_SECRET), "razorpay_webhook": bool(config.RAZORPAY_WEBHOOK_SECRET),
+            "razorpay_plans": sorted(config.RAZORPAY_PLANS), "aws_principal": bool(config.AWS_PRINCIPAL_ARN),
+            "nuclei": bool(config.NUCLEI_BIN), "browser_testing": browser_available(),
+            "nvd": config.NVD_ENABLED, "platform_admins": len(config.PLATFORM_ADMINS),
         },
         "catalog_version": catalog.version(),
     }

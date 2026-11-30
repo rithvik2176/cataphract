@@ -18,8 +18,8 @@ Work proceeds milestone by milestone. A milestone is complete only when it has:
 | 4 | Remediation | **Done** (2026-11-29) |
 | 5 | Monitoring and intelligence | **Done** (2026-11-30) |
 | 6 | Commercialization (payments) | **Done in code** (2026-11-30); sandbox verification pending |
-| 7 | Marketing and customer experience | **Next** |
-| 8 | Integrations and final hardening | Planned |
+| 7 | Marketing and customer experience | **Done** except agency/white-label (2026-11-30) |
+| 8 | Integrations and final hardening | **Next** |
 
 ## Milestone 2: core security divisions (next)
 
@@ -121,16 +121,15 @@ Work proceeds milestone by milestone. A milestone is complete only when it has:
 
 ## Exact next step
 
-Milestone 7: marketing and customer experience.
-
-1. **Marketing site,** served as static pages under the same origin and CSP:
-   - Home, Web, Cloud and AI pages;
-   - Features, Docs, About and Contact pages;
-   - links to Login and Signup.
-2. **Pricing page:**
-   - rendered from `GET /api/catalog`, with a monthly/annual toggle (15% off annual) and a Free card;
-   - per-division tiers, bundles and a comparison table built from `capabilities[*].implemented`, so unimplemented features show as "coming soon" and are never listed as included;
-   - credit costs, add-ons, an FAQ, and Start free / Start trial CTAs.
-3. **Admin dashboard UI** over `/api/admin`: overview, orgs, subscription override, credit grants, catalog editor, failed jobs, billing events.
-4. **Agency mode:** a parent org manages client orgs, white-label report branding, and executive reports.
-5. **Dark-first theme** within the Intaglio identity.
+1. **Milestone 8, integrations:**
+   - Ticketing: GitHub Issues, Jira and Linear tickets from findings, with status sync.
+   - CI/CD: hashed, scoped org API keys; a GitHub Action and a GitLab CI template; severity gates; SARIF upload.
+   - Compliance evidence: mappings to SOC 2, ISO 27001, PCI DSS, GDPR, ASVS and the OWASP Top 10. Evidence only, never certification.
+2. **Milestone 8, hardening:**
+   - shared rate limiting (W2);
+   - test isolation through a temporary data directory (W5);
+   - a load test;
+   - a backup and restore runbook;
+   - a security review of every Phase 3 endpoint.
+3. **Milestone 7 remainder:** agency mode with parent and client organizations, white-label branding on reports, and executive reports.
+4. **Sandbox verification:** run Razorpay and Stripe in test mode, run a real AWS account through Cloud, and run Nuclei against a lab.

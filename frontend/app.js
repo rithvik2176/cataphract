@@ -83,6 +83,7 @@
     if (parts[0] === "remediation") { nav("remediation"); return parts[1] ? V.viewJob(parts[1]) : V.viewJobs(); }
     if (parts[0] === "settings") { nav("settings"); return V.viewSettings(); }
     if (parts[0] === "asm") { nav("asm"); return parts[1] ? window.CataphractAsm.viewDomain(parts[1]) : window.CataphractAsm.viewAsm(); }
+    if (parts[0] === "admin") { nav("admin"); return window.CataphractAdmin.viewAdmin(parts[1]); }
     if (parts[0] === "posture") { nav("posture"); return window.CataphractPosture.viewPosture(); }
     if (parts[0] === "graph") { nav("graph"); return window.CataphractGraph.viewGraph(); }
     if (parts[0] === "agents") { nav("agents"); return parts[1] ? window.CataphractAgents.viewRun(parts[1]) : window.CataphractAgents.viewAgents(); }
@@ -722,6 +723,7 @@
     if (!ok) return;
     try { const c = await api("/api/checks"); state.catalog = c.categories; state.apiCatalog = c.api_categories || []; state.llmCatalog = c.llm_categories || []; } catch { state.catalog = []; }
     await refreshSidebar();
+    window.CataphractAdmin?.addNav();
     if (!location.hash) location.hash = state.scans.length ? "#/" : "#/new";
     else route();
   })();
