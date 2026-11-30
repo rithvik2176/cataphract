@@ -112,6 +112,8 @@ def init():
     from . import billing_razorpay
     billing_razorpay.init()
     d.script(CONTACT_SCHEMA)
+    from .security import RATE_SCHEMA
+    d.script(RATE_SCHEMA)
 
 
 def new_id(prefix: str) -> str:

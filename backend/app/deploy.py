@@ -82,9 +82,9 @@ def readiness() -> tuple:
 
 
 # ------------------------------------------------------------------ rate limiting
-_api = Throttle(limit=config.RATE_LIMIT_PER_MIN, window=60)
-_anon = Throttle(limit=120, window=60)
-_starts = Throttle(limit=config.SCAN_STARTS_PER_HOUR, window=3600)
+_api = Throttle(limit=config.RATE_LIMIT_PER_MIN, window=60, name="api")
+_anon = Throttle(limit=120, window=60, name="anon")
+_starts = Throttle(limit=config.SCAN_STARTS_PER_HOUR, window=3600, name="starts")
 EXPENSIVE = ("/api/scans", "/api/remediation/jobs", "/api/asm/domains/", "/api/monitoring/monitors", "/api/repos/", "/api/intel/refresh",
              "/api/agent-runs", "/api/cloud/accounts/")
 

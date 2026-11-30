@@ -53,12 +53,42 @@ _DUMMY = hash_password(secrets.token_hex(8))
 
 
 # --- throttling --------------------------------------------------------------
+RATE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS rate_counters (
+  key TEXT NOT NULL, win INTEGER NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (key, win))
+"""
+
+
 class Throttle:
-    def __init__(self, limit: int, window: float):
+    """Rate limiter. Single node: in-memory sliding window. Several nodes (CATAPHRACT_ROLE=api/worker): a fixed-window
+    counter in the shared database, incremented atomically, so a limit is enforced across all web nodes rather than
+    multiplied by their number (fixed windows can admit up to 2x the limit across a window boundary)."""
+    _calls = 0
+
+    def __init__(self, limit: int, window: float, name: str = ""):
         self.limit, self.window = limit, window
+        self.name = name or f"t{id(self)}"
         self.hits: Dict[str, Deque[float]] = defaultdict(deque)
 
     def check(self, key: str) -> bool:
+        if config.ROLE in ("api", "worker"):
+            return self._check_shared(key)
+        return self._check_local(key)
+
+    def _check_shared(self, key: str) -> bool:
+        from . import db
+        win = int(time.time() // self.window)
+        k = f"{self.name}:{key}"[:200]
+        d = db.database()
+        d.execute("""INSERT INTO rate_counters (key, win, count) VALUES (?,?,1)
+                     ON CONFLICT (key, win) DO UPDATE SET count = rate_counters.count + 1""", (k, win))
+        n = d.query("SELECT count FROM rate_counters WHERE key=? AND win=?", (k, win))[0]["count"]
+        Throttle._calls += 1
+        if Throttle._calls % 500 == 0:  # housekeeping: forget closed windows
+            d.execute("DELETE FROM rate_counters WHERE key LIKE ? AND win < ?", (f"{self.name}:%", win - 2))
+        return n <= self.limit
+
+    def _check_local(self, key: str) -> bool:
         now = time.time()
         dq = self.hits[key]
         while dq and dq[0] < now - self.window:
@@ -69,8 +99,8 @@ class Throttle:
         return True
 
 
-login_throttle = Throttle(limit=8, window=900)
-ip_throttle = Throttle(limit=40, window=900)
+login_throttle = Throttle(limit=8, window=900, name="login")
+ip_throttle = Throttle(limit=40, window=900, name="ip")
 
 
 # --- sessions ----------------------------------------------------------------
