@@ -16,8 +16,8 @@ Work proceeds milestone by milestone. A milestone is complete only when it has:
 | 2 | Core security divisions | **Done** (2026-11-29) |
 | 3 | Autonomous intelligence | **Done** (2026-11-29) |
 | 4 | Remediation | **Done** (2026-11-29) |
-| 5 | Monitoring and intelligence | **Next** (partly exists) |
-| 6 | Commercialization (payments) | Planned |
+| 5 | Monitoring and intelligence | **Done** (2026-11-30) |
+| 6 | Commercialization (payments) | **Next** |
 | 7 | Marketing and customer experience | Planned |
 | 8 | Integrations and final hardening | Planned |
 
@@ -121,17 +121,14 @@ Work proceeds milestone by milestone. A milestone is complete only when it has:
 
 ## Exact next step
 
-Milestone 5: monitoring and intelligence.
+Milestone 6: commercialization.
 
-1. **Discord and Microsoft Teams channels:**
-   - allow-listed webhook hosts (`discord.com/api/webhooks`, `*.webhook.office.com`);
-   - a message format per platform;
-   - the same signing, retry and delivery log as the existing channels.
-2. **Per-channel event subscriptions** extended to: new subdomain, DNS change, certificate expiring (ASM), cloud finding, new attack path, exploited CVE.
-3. **NVD:** CVE details and CPE match, producing *suspected* exposures from fingerprints, never findings.
-4. **Security posture score:**
-   - overall, plus per division (web, API, cloud, AI, identity);
-   - computed from the latest assessment per asset, so more scans cannot raise it;
-   - a documented, configurable formula: severity × exploitability (KEV/EPSS) × exposure × business importance × confidence × remediation status;
-   - stored daily for trends;
-   - a dashboard card.
+1. **Razorpay** (`billing_razorpay.py`):
+   - server-side subscription creation per catalog plan key (`CATAPHRACT_RAZORPAY_PLANS` JSON);
+   - Checkout for the payment step;
+   - a webhook with HMAC-SHA256 `X-Razorpay-Signature` verification, idempotent on the event ID;
+   - lifecycle events mapped onto `billing.apply_change`: `subscription.activated`, `charged`, `pending`, `halted`, `cancelled`, `completed`;
+   - the delayed-event guard reused from Stripe.
+2. **Add-ons and credit packs:** one-time Razorpay orders (and Stripe Checkout in payment mode). Credits are granted only from a verified `payment.captured` or `order.paid` webhook.
+3. **Payment history and invoices:** a table of provider events per org, shown on Settings → Plan & usage.
+4. **Verification:** sandbox runs with Razorpay test mode and Stripe test mode, recorded in this file. Neither provider is marked as working until that is done.

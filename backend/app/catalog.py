@@ -346,6 +346,15 @@ def validate(doc: Dict[str, Any]) -> Dict[str, Any]:
         _num(a.get("price_inr_min"), f"addon {key}.price_inr_min")
         _num(a.get("price_inr_max"), f"addon {key}.price_inr_max")
         _num(a.get("credits"), f"addon {key}.credits")
+    post = d.get("posture")
+    if post is not None:
+        if not isinstance(post, dict):
+            raise CatalogError("posture must be an object")
+        for k, v in post.items():
+            for kk, vv in (v.items() if isinstance(v, dict) else [(k, v)]):
+                _num(vv, f"posture.{kk}", allow_none=False)
+        if "k" in post and post["k"] <= 0:
+            raise CatalogError("posture.k must be positive")
     if len(json.dumps(d)) > 200_000:
         raise CatalogError("catalog too large")
     return d

@@ -85,6 +85,15 @@ class Scheduler:
                 except Exception:
                     log.exception("intel refresh failed")
                 try:
+                    from datetime import datetime, timezone
+                    from .. import posture
+                    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+                    if getattr(self, "_posture_day", None) != today:
+                        self._posture_day = today
+                        await asyncio.to_thread(posture.snapshot_all)
+                except Exception:
+                    log.exception("posture snapshot failed")
+                try:
                     from ..cloud import service as cloud_service
                     await cloud_service.tick()
                 except Exception:

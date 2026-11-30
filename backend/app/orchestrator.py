@@ -179,6 +179,12 @@ class Scan:
                     await asyncio.wait_for(intel.enrich_scan(self), timeout=90)
                 except Exception as e:  # threat intel is best-effort; never fail a finished scan
                     self.log(f"Threat-intelligence enrichment skipped: {type(e).__name__}", "warn")
+                try:
+                    from .intel import nvd
+                    if nvd.enabled() and self.kind == "web":
+                        self.extra["suspected"] = await asyncio.wait_for(nvd.suspected_for(self.target_info), timeout=60)
+                except Exception as e:  # suspected exposures are informational; never fail a finished scan
+                    self.log(f"NVD lookup skipped: {type(e).__name__}", "warn")
             self.persist(force=True)
 
     async def _run(self):

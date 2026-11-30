@@ -1,6 +1,6 @@
 # Cataphract: development status
 
-Last updated: 2026-11-29. Branch: `phase-3-expansion`. Phase 3 milestone reached: **Milestones 1–4 complete.** Next: Milestone 5 (monitoring and intelligence).
+Last updated: 2026-11-29. Branch: `phase-3-expansion`. Phase 3 milestone reached: **Milestones 1–5 complete.** Next: Milestone 6 (commercialization: Razorpay, add-ons).
 
 This file records what exists and how complete it is. Status labels:
 
@@ -49,10 +49,10 @@ This file records what exists and how complete it is. Status labels:
 | Fix verification by rescanning the live target | Implemented (M4) | `verify.py`: retest re-runs the finding's check family on the live target. |
 | Continuous monitoring (scheduled scans, new, fixed and regressed findings, alerts) | Implemented | `monitoring/`. |
 | Notifications: Email, Slack, webhook | Implemented | |
-| Notifications: Discord, Microsoft Teams | Planned | |
+| Notifications: Discord, Microsoft Teams | Implemented (M5) | Allow-listed webhook hosts; Discord mentions are disabled. |
 | Vulnerability intelligence (OSV, KEV, EPSS, prioritization, SBOM) | Implemented | |
-| NVD integration | Planned | |
-| Unified security posture score per division | Planned | Per-scan risk score and grade exist (`risk.py`). |
+| NVD integration | Implemented (M5), opt-in | `intel/nvd.py`: CVEs suspected from version banners. They are never findings or scored. |
+| Unified security posture score per division | Implemented (M5) | `posture.py`: overall plus web, API, cloud, AI and identity scores, a documented formula, daily trend. |
 | Cross-domain attack-path graph | Implemented (M3) | `graph.py`: links only on IP or host equality; inferred edges are labelled. |
 | Multi-organization management (create, switch, invite, roles, audit) | Implemented | |
 | Agency mode and white-label reports | Planned | |
@@ -270,3 +270,25 @@ This file records what exists and how complete it is. Status labels:
   - A *Download proposed changes* button sits on the assessment page.
 - **Not separated:** the Root Cause Analyst remains part of the existing Analyst agent (root-cause classification: confirmed source, likely, unknown). The remediation pipeline already traces it as its own step.
 - **Tests:** 153, passing on SQLite and PostgreSQL.
+
+## 9. Milestone 5: monitoring and intelligence (complete)
+
+- **Discord and Microsoft Teams channels** (`monitoring/alerts.py`):
+  - Host allow-lists: `discord.com/api/webhooks/…`; `*.webhook.office.com`, `*.logic.azure.com` and Power Platform Workflows.
+  - Portable Markdown messages. Teams gets a legacy text card or an Adaptive Card, depending on the URL.
+  - Discord messages set `allowed_mentions: none`, so a finding title from a scanned site can never ping `@everyone`.
+  - Delivery, retries, SSRF re-validation and the delivery log are shared with the other channels.
+- **Event coverage:** alerts already existed for monitoring (new, regressed, fixed, failed, exploited), attack-surface discovery (new hosts, risks such as expiring certificates) and cloud (new findings, failed or skipped scheduled runs, since M2).
+- **Security posture score** (`posture.py`, `GET /api/posture`, the *Posture* page):
+  - Overall score, plus web, API, cloud, AI and identity.
+  - Only the latest assessment per asset counts, findings deduplicate by fingerprint, and the per-asset exponential saturates. Re-scanning cannot move the score (tested).
+  - Weights cover severity, threat-intel tier, proven attack path, confidence, public exposure and business importance. They can be configured in the catalog's optional `posture` section.
+  - Findings verified fixed or risk-accepted are excluded.
+  - History is recorded daily by the scheduler, with a 90-day trend on the page.
+  - An org with no assessed assets shows no score, not a perfect one.
+  - Live: overall 43 for the lab org.
+- **NVD suspected exposures** (`intel/nvd.py`), opt-in with `CATAPHRACT_NVD=1`:
+  - `Server` and `X-Powered-By` banners map to CPEs, which are looked up with the NVD 2.0 `virtualMatchString` and cached for 24 hours.
+  - Results are shown on the scan overview as **unverified**. They are never findings and never scored.
+  - Unit-tested with recorded NVD responses. **Not run against the live NVD API here.**
+- **Tests:** 168, passing.

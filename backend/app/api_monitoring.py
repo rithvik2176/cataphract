@@ -268,7 +268,7 @@ def channels(request: Request):
 async def create_channel(body: ChannelIn, request: Request):
     p = security.require(request, "admin")
     if body.kind not in alerts.KINDS:
-        raise HTTPException(400, "kind must be webhook, slack or email")
+        raise HTTPException(400, "kind must be webhook, slack, email, discord or teams")
     if body.kind == "email":
         from .monitoring import mailer
         if not mailer.configured():

@@ -56,6 +56,10 @@ SMTP_TLS = _env("CATAPHRACT_SMTP_TLS", default="starttls").lower()   # starttls 
 # --- Vulnerability intelligence --------------------------------------------------
 # Threat feeds are fetched from these operator-configured URLs only (never from user input).
 INTEL_ENABLED = _env("CATAPHRACT_INTEL", default="1") == "1"
+# NVD suspected exposures from version banners (opt-in; only the CPE string is sent to NVD).
+NVD_ENABLED = _env("CATAPHRACT_NVD", default="0") == "1"
+NVD_API = _env("CATAPHRACT_NVD_API", default="https://services.nvd.nist.gov/rest/json").rstrip("/")
+NVD_API_KEY = _env("CATAPHRACT_NVD_API_KEY")
 KEV_URL = _env("CATAPHRACT_KEV_URL", default="https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json")
 EPSS_API = _env("CATAPHRACT_EPSS_API", default="https://api.first.org/data/v1/epss").rstrip("/")
 INTEL_REFRESH_HOURS = float(_env("CATAPHRACT_INTEL_REFRESH_HOURS", default="12"))

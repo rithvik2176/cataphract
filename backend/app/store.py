@@ -98,6 +98,10 @@ def init():
     pentest.init()
     from . import verify
     verify.init()
+    from . import posture
+    posture.init()
+    from .intel import nvd
+    nvd.init()
 
 
 def new_id(prefix: str) -> str:

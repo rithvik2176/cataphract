@@ -23,7 +23,9 @@ from .. import config, security, store
 from ..models import ScanConfig
 from ..net import BudgetExceeded, SafeClient, TargetError, validate_url
 
-KINDS = ("webhook", "slack", "email")
+KINDS = ("webhook", "slack", "email", "discord", "teams")
+DISCORD_HOSTS = ("discord.com", "discordapp.com", "canary.discord.com", "ptb.discord.com")
+TEAMS_SUFFIXES = (".webhook.office.com", ".logic.azure.com", ".environment.api.powerplatform.com")
 SEV_EMOJI = {"critical": ":red_circle:", "high": ":large_orange_circle:", "medium": ":large_yellow_circle:", "low": ":large_blue_circle:"}
 
 
@@ -38,8 +40,14 @@ async def validate_channel_url(kind: str, url: str) -> str:
         raise ChannelError("Alert URLs must use https")
     if sp.username or sp.password:
         raise ChannelError("Credentials in URLs are not allowed")
-    if kind == "slack" and (sp.hostname or "").lower() != "hooks.slack.com":
+    host = (sp.hostname or "").lower()
+    if kind == "slack" and host != "hooks.slack.com":
         raise ChannelError("Slack channels must use an https://hooks.slack.com/... incoming-webhook URL")
+    if kind == "discord" and not (host in DISCORD_HOSTS and sp.path.startswith("/api/webhooks/")):
+        raise ChannelError("Discord channels must use an https://discord.com/api/webhooks/... URL")
+    if kind == "teams" and not host.endswith(TEAMS_SUFFIXES):
+        raise ChannelError("Teams channels must use a Teams incoming-webhook or Workflows URL "
+                           "(*.webhook.office.com, *.logic.azure.com or *.environment.api.powerplatform.com)")
     try:
         await validate_url(url)
     except TargetError as e:
@@ -55,7 +63,7 @@ def create(org_id: str, kind: str, name: str, url: str, min_severity: str, event
         from .mailer import hint as mail_hint
         hint = mail_hint(url.split(","))
     else:
-        hint = f"{sp.scheme}://{sp.hostname}/…" if kind == "webhook" else "hooks.slack.com/…"
+        hint = f"{sp.scheme}://{sp.hostname}/…" if kind == "webhook" else f"{sp.hostname}/…"
     cid = store.new_id("chn")
     store.x("""INSERT INTO alert_channels (id, org_id, kind, name, credential_id, url_hint, min_severity, events, enabled, created)
                VALUES (?,?,?,?,?,?,?,?,1,?)""", (cid, org_id, kind, name, cred, hint, min_severity, json.dumps(events), time.time()))
@@ -133,13 +141,37 @@ def slack_message(p: Dict) -> Dict:
     return {"text": text[:2900], "blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": text[:2900]}}]}
 
 
+def plain_text(p: Dict) -> str:
+    """The Slack message rendered as portable Markdown (links as [label](url), no Slack emoji codes)."""
+    import re
+    t = slack_message(p)["text"]
+    t = re.sub(r"<(https?://[^|>]+)\|([^>]+)>", r"[\2](\1)", t)
+    for code, sym in SEV_EMOJI.items():
+        t = t.replace(sym, {"critical": "🔴", "high": "🟠", "medium": "🟡", "low": "🔵"}[code])
+    return t.replace(":rotating_light:", "🚨").replace(":warning:", "⚠️")
+
+
+def discord_message(p: Dict) -> Dict:
+    # allowed_mentions: finding titles come from scanned sites; never let them ping @everyone or roles
+    return {"content": plain_text(p)[:1900], "allowed_mentions": {"parse": []}, "username": "Cataphract"}
+
+
+def teams_message(p: Dict, url: str) -> Dict:
+    text = plain_text(p)[:20000]
+    if (urlsplit(url).hostname or "").endswith(".webhook.office.com"):
+        return {"text": text}
+    return {"type": "message", "attachments": [{"contentType": "application/vnd.microsoft.card.adaptive", "content": {
+        "$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "type": "AdaptiveCard", "version": "1.4",
+        "body": [{"type": "TextBlock", "text": text, "wrap": True}]}}]}
+
+
 async def deliver(org_id: str, cid: str, payload: Dict, monitor_id: Optional[str] = None, run_id: Optional[str] = None) -> Dict:
     ch = _channel(org_id, cid)
     if not ch:
         return {"ok": False, "error": "channel not found"}
     if ch["kind"] == "email":
         return await _deliver_email(org_id, ch, cid, payload, monitor_id, run_id)
-    body_obj = slack_message(payload) if ch["kind"] == "slack" else payload
+    body_obj = {"slack": slack_message, "discord": discord_message, "teams": lambda p: teams_message(p, ch["url"])}.get(ch["kind"], lambda p: p)(payload)
     body = json.dumps(body_obj, separators=(",", ":"), default=str).encode()
     headers = {"Content-Type": "application/json", "User-Agent": "Cataphract-Alerts/1.0"}
     if ch["kind"] == "webhook":

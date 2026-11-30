@@ -77,6 +77,14 @@ def attack_graph(request: Request):
     return graph.build(p.org_id, cross_domain=entitlements.has(p.org_id, "platform.cross_domain_paths"))
 
 
+@router.get("/posture")
+def posture_score(request: Request):
+    """Organization security posture (see posture.py for the documented formula)."""
+    from . import posture
+    p = security.require(request)
+    return posture.compute(p.org_id)
+
+
 @router.get("/scan-profiles")
 def scan_profiles(request: Request):
     """What each web scan profile tests and whether the org's plan includes it (for the New scan form)."""

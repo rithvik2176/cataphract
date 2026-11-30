@@ -137,7 +137,7 @@
     const { api, esc } = S();
     const el = document.getElementById("ch-form");
     el.innerHTML = `<form class="card-b" id="cf" style="border-bottom:1px solid var(--line)"><div class="adv-grid">
-      <div><label class="lbl">Type</label><select class="inp" name="kind"><option value="webhook">Signed webhook</option><option value="slack">Slack incoming webhook</option><option value="email">E-mail</option></select></div>
+      <div><label class="lbl">Type</label><select class="inp" name="kind"><option value="webhook">Signed webhook</option><option value="slack">Slack incoming webhook</option><option value="discord">Discord webhook</option><option value="teams">Microsoft Teams (webhook or Workflow)</option><option value="email">E-mail</option></select></div>
       <div><label class="lbl">Name</label><input class="inp" name="name" placeholder="SOC webhook" maxlength="80" required></div>
       <div><label class="lbl">Minimum severity</label><select class="inp" name="sev">${SEV.map((s) => `<option ${s === "high" ? "selected" : ""}>${s}</option>`).join("")}</select></div>
     </div>

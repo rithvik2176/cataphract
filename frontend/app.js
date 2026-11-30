@@ -83,6 +83,7 @@
     if (parts[0] === "remediation") { nav("remediation"); return parts[1] ? V.viewJob(parts[1]) : V.viewJobs(); }
     if (parts[0] === "settings") { nav("settings"); return V.viewSettings(); }
     if (parts[0] === "asm") { nav("asm"); return parts[1] ? window.CataphractAsm.viewDomain(parts[1]) : window.CataphractAsm.viewAsm(); }
+    if (parts[0] === "posture") { nav("posture"); return window.CataphractPosture.viewPosture(); }
     if (parts[0] === "graph") { nav("graph"); return window.CataphractGraph.viewGraph(); }
     if (parts[0] === "agents") { nav("agents"); return parts[1] ? window.CataphractAgents.viewRun(parts[1]) : window.CataphractAgents.viewAgents(); }
     if (parts[0] === "cloud") {
@@ -476,7 +477,12 @@
             <dt>Components</dt><dd>${libs.length ? libs.map((l) => esc(l.name + "@" + l.version)).join(", ") : "none fingerprinted"}</dd>
           </dl></div></div>
         </div>
-      </div>`;
+      </div>
+      ${(d.extra?.suspected || []).length ? `<div class="card" style="margin-top:16px"><div class="card-h"><h2>Suspected exposures</h2><span class="tag">unverified</span>
+        <div class="grow"></div><span class="small muted">from version banners via NVD · not findings, not scored</span></div><div class="card-b" style="display:grid;gap:10px">
+        ${d.extra.suspected.map((x) => `<div class="small"><b>${esc(x.product)} ${esc(x.version)}</b> <span class="dim mono">${esc(x.banner)}</span>
+          <div>${x.cves.slice(0, 8).map((c) => `<a class="mono" href="#/intel/cve/${esc(c.cve)}">${esc(c.cve)}</a>${c.cvss != null ? ` <span class="dim">${esc(c.cvss)}</span>` : ""}${c.kev ? ' <span class="tchip kev">KEV</span>' : ""}`).join(" · ")}${x.cves.length > 8 ? ` · +${x.cves.length - 8} more` : ""}</div>
+          <div class="dim">${esc(x.note)}</div></div>`).join("")}</div></div>` : ""}`;
   }
 
   // findings
