@@ -49,7 +49,9 @@ FROM base AS worker
 # headless with Chromium's own sandbox off (its default), so the container is the isolation boundary:
 # non-root, read-only root filesystem, all capabilities dropped, no-new-privileges (see docker-compose.yml).
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
-RUN /opt/venv/bin/python -m playwright install --with-deps chromium \
+# libatomic1: Playwright's bundled Node.js driver needs it before it can install anything (absent from -slim).
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+ && /opt/venv/bin/python -m playwright install --with-deps chromium \
  && rm -rf /var/lib/apt/lists/* \
  && chmod -R a+rX /opt/ms-playwright
 

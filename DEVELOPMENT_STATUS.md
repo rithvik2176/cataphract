@@ -463,3 +463,23 @@ Every limit in the catalog was traced to the code that enforces it, including th
   - seats on manual member adds;
   - the history window (section 17).
 - **Fixed:** single sign-on created members without checking seats, so an organization could exceed its plan's seat count through SSO. Provisioning a new member is now refused with a clear message when the organization is full, and the refusal is audited. Nothing is created in that case, and existing members still sign in. Tested.
+
+## 19. Docker images and the full stack, verified (2026-11-30)
+
+Run on Docker 29.9 (Docker Desktop, linux/amd64):
+
+- **`api` image (1.49 GB):** builds.
+  - Production mode refuses to start without a master key or with an http URL.
+  - With a valid configuration under the compose lockdown (read-only root filesystem, all capabilities dropped, no-new-privileges), it runs as uid 10001.
+  - `/readyz` is ready, pages and assets serve, HSTS and CSP are set, and Docker's health check reports healthy.
+- **`worker` image (3.01 GB):** the first build **failed**, because Playwright's bundled Node.js needs `libatomic1`, which `python:3.12-slim` lacks.
+  - **Fixed in the Dockerfile.** With the fix it builds, and headless Chromium 159 launches and runs JavaScript as the non-root user under the same lockdown.
+- **Full compose stack** (Caddy, API, worker, PostgreSQL 16) with `CATAPHRACT_DOMAIN=localhost` (Caddy's internal CA):
+  - all services healthy;
+  - HTTPS, http→https redirect (308), HSTS, the server header removed, and `/healthz` and `/readyz` blocked from outside (404);
+  - sign-up and sign-in through Caddy, with Secure and HttpOnly cookies;
+  - local targets refused by the SSRF guard;
+  - the app sees the real client address (the Docker gateway), not Caddy's;
+  - the worker is connected to PostgreSQL and holds the scheduler lease.
+- **Backup and restore:** the `OPERATIONS.md` commands (`pg_dump -Fc` in the db container, `pg_restore` into a new database) produced an identical copy (51 tables; same users, orgs and audit rows).
+- **Not verified here:** a scan executed by the containerised worker. Production mode correctly refuses local targets, and scanning third-party sites needs authorization. Do this on staging against your own site.

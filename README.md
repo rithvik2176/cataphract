@@ -399,6 +399,6 @@ Use a **project access token** with role Developer, scopes `api` and `write_repo
 - In `CATAPHRACT_ROLE=all` mode, jobs run in-process: an interrupted job is marked failed on restart. Use `api` + `worker` roles for crash recovery.
 - Pentest chains start from GET and form findings, path segments and JSON POST bodies. PUT/PATCH findings are never replayed, by design.
 - The time-based SQL oracle supports MySQL and PostgreSQL (SQLite has no sleep function). It reports the engine, the table count and which well-known sensitive tables exist.
-- The Docker images (`api` and `worker` targets) haven't been built in the development environment yet (no running
-  Docker engine); CI builds and smoke-tests them.
+- The Docker images (`api` and `worker` targets) are built and verified, including the full compose stack behind Caddy
+  (see DEVELOPMENT_STATUS.md section 19). CI builds both and checks Chromium launches in the worker.
 - **SSRF:** link-local and cloud-metadata addresses are always blocked, even when `CATAPHRACT_ALLOW_PRIVATE=1`.

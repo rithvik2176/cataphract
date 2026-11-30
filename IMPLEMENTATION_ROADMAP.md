@@ -129,5 +129,4 @@ Phase 3 code milestones are complete. What remains, in priority order:
    - the real Nuclei binary in a worker image;
    - the GitHub Action in a real repository.
 2. **Production rollout:** the worker image target with Chromium and the restore drill are done. What's left:
-   - `docker compose build` on a Docker host;
-   - a load test on production hardware.
+   - a load test on production hardware. (The images and the full compose stack are verified; see DEVELOPMENT_STATUS.md section 19.)
