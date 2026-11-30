@@ -1,0 +1,33 @@
+# Cataphract security gate for GitLab CI.
+# include:
+#   - remote: https://<your-cataphract>/static/integrations/cataphract.gitlab-ci.yml   (or copy this file)
+# Set CI/CD variables: CATAPHRACT_URL, CATAPHRACT_API_KEY (masked), CATAPHRACT_TARGET; optional CATAPHRACT_FAIL_ON.
+cataphract_gate:
+  stage: test
+  image: alpine:3.20
+  variables:
+    CATAPHRACT_PROFILE: "advanced"
+    CATAPHRACT_FAIL_ON: "high"
+    CATAPHRACT_TIMEOUT_MIN: "30"
+  before_script:
+    - apk add --no-cache curl jq >/dev/null
+  script:
+    - |
+      set -eu
+      AUTH="Authorization: Bearer ${CATAPHRACT_API_KEY}"
+      BODY=$(jq -n --arg t "$CATAPHRACT_TARGET" --arg p "$CATAPHRACT_PROFILE" '{target:$t, authorized:true, profile:$p}')
+      SCAN=$(curl -fsS -H "$AUTH" -H "Content-Type: application/json" -X POST "${CATAPHRACT_URL%/}/api/scans" -d "$BODY" | jq -r .id)
+      echo "Cataphract scan $SCAN started for $CATAPHRACT_TARGET"
+      END=$(( $(date +%s) + CATAPHRACT_TIMEOUT_MIN * 60 ))
+      while :; do
+        GATE=$(curl -fsS -H "$AUTH" "${CATAPHRACT_URL%/}/api/ci/scans/${SCAN}/gate?fail_on=${CATAPHRACT_FAIL_ON}")
+        [ "$(echo "$GATE" | jq -r .done)" = "true" ] && break
+        [ "$(date +%s)" -ge "$END" ] && { echo "Scan did not finish in time"; exit 1; }
+        sleep 15
+      done
+      curl -fsS -H "$AUTH" "${CATAPHRACT_URL%/}/api/scans/${SCAN}/report.sarif" -o cataphract.sarif || true
+      echo "$GATE" | jq -r '.blocking[] | "\(.severity): \(.title) \(.url // "")"'
+      [ "$(echo "$GATE" | jq -r .passed)" = "true" ]
+  artifacts:
+    when: always
+    paths: [cataphract.sarif]

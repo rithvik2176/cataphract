@@ -124,7 +124,8 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
     "platform.white_label": {"division": "platform", "label": "White-label reports", "detail": "Agency branding on reports.",
                              "implemented": False},
     "platform.cicd": {"division": "platform", "label": "CI/CD security gates",
-                      "detail": "GitHub Actions / GitLab CI triggers with severity thresholds.", "implemented": False},
+                      "detail": "Organization API keys, a GitHub Action and a GitLab CI template that scan on deploy, fail the "
+                                "pipeline at a severity threshold and upload SARIF.", "implemented": True},
 }
 
 # ------------------------------------------------------------------ limits (code defines the keys; values are config)

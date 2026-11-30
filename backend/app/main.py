@@ -65,7 +65,18 @@ async def guard(request: Request, call_next):
     path = request.url.path
     if path.startswith("/api/"):
         request.state.principal = security.principal_from_request(request)
-        if path not in SIGNED_WEBHOOKS and not security.csrf_ok(request):
+        via_key = False
+        auth = request.headers.get("authorization", "")
+        if request.state.principal is None and auth.startswith("Bearer ctph_"):
+            from .api_keys import allowed, principal_for
+            pk = principal_for(auth)
+            if pk is None:
+                return JSONResponse({"detail": "Invalid or revoked API key"}, status_code=401)
+            if not allowed(request.method, path):
+                return JSONResponse({"detail": "API keys may only start scans, read scans and reports, and evaluate CI gates"},
+                                    status_code=403)
+            request.state.principal, via_key = pk, True
+        if path not in SIGNED_WEBHOOKS and not via_key and not security.csrf_ok(request):
             return JSONResponse({"detail": "CSRF check failed"}, status_code=403)
         if path not in PUBLIC_API and request.state.principal is None:
             return JSONResponse({"detail": "Authentication required"}, status_code=401)
@@ -133,12 +144,14 @@ from .api_assets import router as assets_router  # noqa: E402
 from .api_admin import router as admin_router  # noqa: E402
 from .api_cloud import router as cloud_router  # noqa: E402
 from .api_agents import router as agents_router  # noqa: E402
+from .api_keys import router as keys_router  # noqa: E402
 
 app.include_router(billing_router)
 app.include_router(assets_router)
 app.include_router(admin_router)
 app.include_router(cloud_router)
 app.include_router(agents_router)
+app.include_router(keys_router)
 from .api_intel import router as intel_router  # noqa: E402
 
 app.include_router(intel_router)
@@ -317,6 +330,9 @@ def api_report(scan_id: str, fmt: str, request: Request, download: int = 0):
     if fmt == "csv":
         return PlainTextResponse(report.to_csv(d), media_type="text/csv",
                                  headers={"Content-Disposition": f'attachment; filename="{_fname(d, "csv")}"'})
+    if fmt == "sarif":
+        return Response(report.to_sarif(d), media_type="application/sarif+json",
+                        headers={"Content-Disposition": f'attachment; filename="{_fname(d, "sarif")}"'})
     raise HTTPException(404, "Unknown format")
 
 

@@ -1,10 +1,12 @@
-"""Report generation: standalone HTML (print-to-PDF ready), JSON and CSV."""
+"""Report generation: standalone HTML (print-to-PDF ready), JSON, CSV and SARIF 2.1.0."""
 import csv
 import datetime as dt
 import html
 import io
 import json
+from typing import Dict
 
+from . import config
 from .checks import catalog
 
 SEV_COLORS = {"critical": "#c1121f", "high": "#e85d04", "medium": "#d4a106", "low": "#2a7fff", "info": "#6b7280"}
@@ -168,3 +170,31 @@ pre{{background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:8px;white-
 <p class="disclaimer">This report was produced by an automated, non-destructive external scanner. Payloads are inert markers, syntax probes and arithmetic canaries; no data-modifying, time-based or denial-of-service tests were executed. <b>Confirmed</b> findings were verified automatically with evidence. <b>Needs verification</b> findings are indicators that require manual confirmation. Automated scanning cannot prove the absence of vulnerabilities; business-logic, authorization between roles and internal controls require manual testing. CVSS v3.1 base scores are estimates for the observed issue class and should be adjusted to the environment. Only scan systems you own or are explicitly authorised to test.</p>
 <p class="small">Generated {e(dt.datetime.now().strftime('%Y-%m-%d %H:%M'))}</p>
 </div></body></html>"""
+
+
+def to_sarif(d: Dict) -> str:
+    """SARIF 2.1.0 for code-scanning tools (GitHub, GitLab). Only actionable findings (confirmed / potential).
+    Locations are the tested URLs; security-severity carries the CVSS base score so platforms rank them."""
+    level = {"critical": "error", "high": "error", "medium": "warning", "low": "note", "info": "note"}
+    actionable = [f for f in d.get("findings") or [] if f.get("status") in ("confirmed", "potential")]
+    rules, seen = [], {}
+    for f in actionable:
+        if f["check_id"] in seen:
+            continue
+        seen[f["check_id"]] = len(rules)
+        rules.append({"id": f["check_id"], "name": f["check_id"].replace("-", ""), "shortDescription": {"text": f.get("title", "")[:200]},
+                      "fullDescription": {"text": (f.get("description") or "")[:1000]},
+                      "help": {"text": (f.get("remediation") or "")[:2000]},
+                      **({"helpUri": f["references"][0]} if f.get("references") else {}),
+                      "properties": {"tags": ["security", f.get("owasp", "")] + ([f["cwe"]] if f.get("cwe") else []),
+                                     "security-severity": str(f.get("cvss_score") or {"critical": 9.5, "high": 7.5, "medium": 5.0,
+                                                                                     "low": 2.5}.get(f.get("severity"), 0.0))}})
+    results = [{"ruleId": f["check_id"], "ruleIndex": seen[f["check_id"]], "level": level.get(f.get("severity"), "note"),
+                "message": {"text": f"{f.get('title', '')}" + (f" (parameter {f['parameter']})" if f.get("parameter") else "")
+                            + (" [verified]" if f["status"] == "confirmed" else " [needs verification]")},
+                "locations": [{"physicalLocation": {"artifactLocation": {"uri": f.get("url") or d.get("target", "")}}}],
+                "partialFingerprints": {"cataphract/v1": f.get("fingerprint") or f.get("id", "")},
+                "properties": {"status": f["status"], "confidence": f.get("confidence"), "cataphract_id": f.get("id")}} for f in actionable]
+    return json.dumps({"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0", "runs": [{
+        "tool": {"driver": {"name": "Cataphract", "informationUri": config.PUBLIC_URL.rstrip("/") + "/docs", "rules": rules}},
+        "automationDetails": {"id": f"cataphract/{d.get('id', '')}"}, "results": results}]}, indent=1)

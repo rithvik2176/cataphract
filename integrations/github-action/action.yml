@@ -1,0 +1,47 @@
+name: Cataphract security gate
+description: Scan a deployed environment with Cataphract, fail the job at a severity threshold and write SARIF for code scanning.
+branding: { icon: shield, color: green }
+inputs:
+  api-url:      { description: "Your Cataphract URL, e.g. https://cataphract.example.com", required: true }
+  api-key:      { description: "Organization API key (store it as a secret: secrets.CATAPHRACT_API_KEY)", required: true }
+  target:       { description: "URL of the deployed environment to scan (must be one you are authorized to test)", required: true }
+  profile:      { description: "basic | advanced | authenticated", required: false, default: "advanced" }
+  fail-on:      { description: "critical | high | medium | low | info", required: false, default: "high" }
+  timeout-minutes: { description: "Maximum time to wait for the scan", required: false, default: "30" }
+  sarif-file:   { description: "Where to write SARIF", required: false, default: "cataphract.sarif" }
+outputs:
+  scan-id: { description: "Cataphract scan id", value: "${{ steps.scan.outputs.scan_id }}" }
+  passed:  { description: "true when no finding at or above fail-on", value: "${{ steps.scan.outputs.passed }}" }
+runs:
+  using: composite
+  steps:
+    - id: scan
+      shell: bash
+      env:
+        CTPH_URL: ${{ inputs.api-url }}
+        CTPH_KEY: ${{ inputs.api-key }}
+        CTPH_TARGET: ${{ inputs.target }}
+        CTPH_PROFILE: ${{ inputs.profile }}
+        CTPH_FAIL_ON: ${{ inputs.fail-on }}
+        CTPH_TIMEOUT: ${{ inputs.timeout-minutes }}
+        CTPH_SARIF: ${{ inputs.sarif-file }}
+      run: |
+        set -euo pipefail
+        auth=(-H "Authorization: Bearer ${CTPH_KEY}" -H "Content-Type: application/json")
+        body=$(jq -n --arg t "$CTPH_TARGET" --arg p "$CTPH_PROFILE" '{target:$t, authorized:true, profile:$p}')
+        scan_id=$(curl -fsS "${auth[@]}" -X POST "${CTPH_URL%/}/api/scans" -d "$body" | jq -r .id)
+        echo "scan_id=$scan_id" >> "$GITHUB_OUTPUT"
+        echo "Cataphract scan $scan_id started for $CTPH_TARGET"
+        deadline=$(( $(date +%s) + CTPH_TIMEOUT * 60 ))
+        while :; do
+          gate=$(curl -fsS "${auth[@]}" "${CTPH_URL%/}/api/ci/scans/${scan_id}/gate?fail_on=${CTPH_FAIL_ON}")
+          [ "$(echo "$gate" | jq -r .done)" = "true" ] && break
+          [ "$(date +%s)" -ge "$deadline" ] && { echo "::error::Scan did not finish within ${CTPH_TIMEOUT} minutes"; exit 1; }
+          sleep 15
+        done
+        curl -fsS "${auth[@]}" "${CTPH_URL%/}/api/scans/${scan_id}/report.sarif" -o "$CTPH_SARIF" || echo "::warning::SARIF download failed"
+        echo "$gate" | jq -r '"Findings: \(.counts) · fail on \(.fail_on) and above"'
+        echo "$gate" | jq -r '.blocking[] | "::error title=\(.severity | ascii_upcase)::\(.title) \(.url // "")"'
+        passed=$(echo "$gate" | jq -r .passed)
+        echo "passed=$passed" >> "$GITHUB_OUTPUT"
+        [ "$passed" = "true" ] || { echo "::error::Cataphract gate failed ($(echo "$gate" | jq -r .status))"; exit 1; }

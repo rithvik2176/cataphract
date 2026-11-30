@@ -528,6 +528,7 @@
         </div></div>
       </div>
       <div class="card" style="margin-top:16px" id="billing-card"><div class="card-h"><h2>Plan &amp; usage</h2></div><div class="card-b small muted">Loading…</div></div>
+      ${admin ? '<div class="card" style="margin-top:16px" id="keys-card"><div class="card-h"><h2>API keys &amp; CI/CD</h2></div><div class="card-b small muted">Loading…</div></div>' : ""}
       ${admin ? `<div class="card" style="margin-top:16px" id="sso-card"><div class="card-h"><h2>Single sign-on (OIDC)</h2></div><div class="card-b small muted">Loading…</div></div>` : ""}
       <div class="card" style="margin-top:16px"><div class="card-h"><h2>Remediation agents</h2><span class="small muted">responsibilities, permissions and limits</span></div><div class="card-b agents-cat">
         ${cat.agents.map((a) => `<div class="ag"><div class="row"><b>${esc(a.name)}</b><span class="tag">${a.llm_mode === "none" ? "deterministic" : "deterministic + optional LLM"}</span></div>
@@ -538,7 +539,7 @@
       </div></div>
       ${admin ? `<div class="card" style="margin-top:16px"><div class="card-h"><h2>Audit log</h2></div><div style="max-height:360px;overflow:auto"><table class="tbl"><thead><tr><th>Time</th><th>User</th><th>Action</th><th>Target</th><th>IP</th></tr></thead><tbody>
         ${auditLog.map((a) => `<tr><td class="small muted">${fmtTime(a.ts)}</td><td class="small">${esc(a.email || "—")}</td><td class="mono small">${esc(a.action)}</td><td class="small">${esc(a.target || "")}</td><td class="mono small dim">${esc(a.ip || "")}</td></tr>`).join("")}</tbody></table></div></div>` : ""}`;
-    if (admin) ssoCard();
+    if (admin) { ssoCard(); keysCard(); }
     billingCard();
     document.getElementById("llm-toggle")?.addEventListener("change", async (e) => {
       try { me.settings = await api("/api/org/settings", { method: "PUT", body: JSON.stringify({ llm_enabled: e.target.checked }) }); toast(e.target.checked ? "LLM agents enabled" : "LLM agents disabled"); }
@@ -649,6 +650,36 @@
       if (!btn) return;
       try { const r = await api("/api/org/billing/checkout", { method: "POST", body: JSON.stringify({ plan: btn.dataset.plan }) }); location.href = r.url; }
       catch (err) { toast(err.message); }
+    };
+  }
+
+  async function keysCard() {
+    const { api, esc, toast, fmtTime } = S();
+    const box = document.getElementById("keys-card");
+    if (!box) return;
+    let keys = [];
+    try { keys = await api("/api/org/api-keys"); } catch (e) { box.querySelector(".card-b").textContent = e.message; return; }
+    const active = keys.filter((k) => !k.revoked);
+    box.innerHTML = `<div class="card-h"><h2>API keys &amp; CI/CD</h2></div><div class="card-b">
+      <p class="small muted" style="margin:0 0 10px">Keys let CI pipelines start scans and evaluate a severity gate (GitHub Action in <span class="mono">integrations/github-action</span>, GitLab template in <span class="mono">integrations/gitlab</span>). A key can only start scans, read scans and reports, and call the gate. Enterprise plans.</p>
+      ${active.length ? `<table class="tbl"><tbody>${active.map((k) => `<tr><td><b>${esc(k.name)}</b><div class="mono small dim">ctph_${esc(k.id)}_…</div></td>
+        <td class="small dim">created ${esc(fmtTime(k.created))}</td><td class="small dim">${k.last_used ? "used " + esc(fmtTime(k.last_used)) : "never used"}</td>
+        <td><button class="btn ghost" data-revoke="${esc(k.id)}">Revoke</button></td></tr>`).join("")}</tbody></table>` : ""}
+      <form class="row" id="key-form" style="margin-top:10px"><input class="inp" name="name" placeholder="Key name, e.g. github-production" required maxlength="60" style="flex:1"><button class="btn">Create key</button></form>
+      <div id="key-new"></div></div>`;
+    box.onclick = async (e) => {
+      const r = e.target.closest("[data-revoke]");
+      if (!r || !confirm("Revoke this key? Pipelines using it stop working immediately.")) return;
+      try { await api(`/api/org/api-keys/${r.dataset.revoke}`, { method: "DELETE" }); toast("Key revoked"); keysCard(); } catch (err) { toast(err.message); }
+    };
+    document.getElementById("key-form").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const k = await api("/api/org/api-keys", { method: "POST", body: JSON.stringify({ name: new FormData(e.target).get("name") }) });
+        await keysCard();
+        document.getElementById("key-new").innerHTML = `<div class="hint" style="margin-top:10px">Copy this key now; it is not shown again. Store it as a CI secret.</div>
+          <div class="mono small" style="user-select:all;word-break:break-all;padding:8px;border:1px solid var(--line-2);background:var(--panel-2)">${esc(k.key)}</div>`;
+      } catch (err) { toast(err.message); }
     };
   }
 

@@ -114,6 +114,8 @@ def init():
     d.script(CONTACT_SCHEMA)
     from .security import RATE_SCHEMA
     d.script(RATE_SCHEMA)
+    from . import api_keys
+    api_keys.init()
 
 
 def new_id(prefix: str) -> str:
