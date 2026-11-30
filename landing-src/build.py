@@ -1,8 +1,10 @@
-"""Builds landing/index.html from index.template.html: inlines the seal (so its stroke can animate) and the two
-waitlist forms. Run: python landing/build.py"""
+"""Builds the deployable landing/ folder from landing-src/index.template.html: inlines the seal (so its stroke can
+animate) and the two waitlist forms. The template stays out of landing/ so only finished pages get deployed.
+Run: python landing-src/build.py"""
 from pathlib import Path
 
-HERE = Path(__file__).parent
+SRC = Path(__file__).parent
+HERE = SRC.parent / "landing"
 
 
 def form(where: str) -> str:
@@ -19,7 +21,7 @@ def form(where: str) -> str:
 
 seal = (HERE / "assets" / "seal.svg").read_text(encoding="utf-8")
 seal = seal.replace("<svg ", '<svg class="seal" aria-label="Proven seal" ', 1)
-html = (HERE / "index.template.html").read_text(encoding="utf-8")
+html = (SRC / "index.template.html").read_text(encoding="utf-8")
 html = html.replace("{{SEAL}}", seal).replace("{{FORM:hero}}", form("hero")).replace("{{FORM:footer}}", form("footer"))
 (HERE / "index.html").write_text(html, encoding="utf-8")
 
