@@ -1,6 +1,6 @@
 # Cataphract: development status
 
-Last updated: 2026-11-29. Branch: `phase-3-expansion`. Phase 3 milestone reached: **Milestones 1–7 complete** (agency/white-label still planned). Next: Milestone 8 (integrations and hardening).
+Last updated: 2026-11-29. Branch: `phase-3-expansion`. Phase 3 milestone reached: **Milestones 1–8 complete in code.** Still open: agency/white-label, and sandbox or real-account verification of the external integrations (see section 13).
 
 This file records what exists and how complete it is. Status labels:
 
@@ -56,10 +56,10 @@ This file records what exists and how complete it is. Status labels:
 | Cross-domain attack-path graph | Implemented (M3) | `graph.py`: links only on IP or host equality; inferred edges are labelled. |
 | Multi-organization management (create, switch, invite, roles, audit) | Implemented | |
 | Agency mode and white-label reports | Planned | |
-| Ticketing (GitHub Issues, Jira, Linear) | Planned | |
+| Ticketing (GitHub Issues, Jira, Linear) | Implemented (M8), External | `ticketing.py`: create tickets and sync status inbound. Tested with mocked APIs. |
 | Executive reports | Planned | HTML, JSON and SARIF technical reports exist. |
-| Compliance evidence center | Planned | |
-| CI/CD gates and organization API keys | Planned | |
+| Compliance evidence center | Implemented (M8) | `compliance.py`: SOC 2, ISO 27001, PCI DSS, GDPR, ASVS and the OWASP Top 10. Evidence, not certification. |
+| CI/CD gates and organization API keys | Implemented (M8) | `api_keys.py`, the CI gate, SARIF, a GitHub Action and a GitLab template. The HTTP flow was verified live; the shell/jq glue was not run here. |
 | Marketing website and pricing page | Implemented (M7) | `frontend/site/`: nine pages. Pricing and plan tables render from `/api/catalog`. |
 | Admin dashboard | Implemented (M7) | The *Platform admin* view covers overview, integrations, orgs, subscription overrides, credit grants, catalog editor, failed work, payment events and contact requests. |
 | Capability-based entitlements | Implemented (M1) | See below. |
@@ -83,10 +83,11 @@ This file records what exists and how complete it is. Status labels:
 | ID | Weakness | Status |
 |---|---|---|
 | W1 | Plan gates were scattered across endpoints. Feature flags were coarse (`api_scans`, `llm_scans`), and Free allowed 20 full active scans a month on any target. | **Fixed in M1.** There is now one entitlement service, one scan gate, assets and profiles. |
-| W2 | Rate limiters (`security.Throttle`, `deploy._api`) are in-process. With several web nodes, every limit is multiplied by the node count. | Open (M8). The fix is a database- or Redis-backed sliding window. |
+| W2 | Rate limiters were in-process, so with several web nodes every limit was multiplied by the node count. | **Fixed in M8.** A shared, atomic database counter is used in multi-node mode. |
 | W3 | Scheduled monitor runs did not re-check the organization's plan, so a downgraded org kept being scanned. | **Fixed in M1.** Each run is gated, metered and skipped with an alert when not allowed. |
 | W4 | No platform-operator role existed. Plan changes needed database edits. | **Fixed in M1.** Admins come from `CATAPHRACT_PLATFORM_ADMINS` in the environment and cannot be granted from inside the app. |
-| W5 | The test suite writes to the default data directory (`data/scans.db`) unless `CATAPHRACT_DATA_DIR` is set. | Open (M8). Add a `conftest.py` that points the tests at a temporary directory. |
+| W5 | The test suite wrote to the developer's `data/scans.db`. | **Fixed in M8.** `tests/conftest.py` uses a temporary data directory, and `data/` is verified untouched. |
+| W8 | `security.client_ip` ignored the reverse proxy, so behind Caddy every per-IP limit (login, registration, trial, contact) was global and one client could lock out everyone. The proxy-aware variant trusted the spoofable left-most `X-Forwarded-For` entry. | **Fixed in M8.** One implementation uses the right-most trusted hop, and compose trusts exactly one hop. |
 | W6 | Webhook events applied state changes in arrival order, so a delayed event could roll a subscription back. | **Fixed in M1** with an event-timestamp guard. |
 | W7 | Scans were not tied to registered assets, so the plan's asset limits could not be enforced. | **Fixed in M1** with the asset inventory and churn guard. |
 
@@ -339,3 +340,43 @@ This file records what exists and how complete it is. Status labels:
   - Defined as explicit overrides, not an inversion (see `DESIGN.md`).
 - **Fix found while reviewing:** SVG text no longer falls back to a serif font.
 - **Not built:** agency mode (parent organizations managing client organizations) and white-label or executive reports. `platform.white_label` stays `implemented: false`, so it isn't sold.
+
+## 12. Milestone 8: integrations and hardening
+
+- **API keys and the CI/CD gate:**
+  - Hashed `ctph_` bearer keys (Enterprise) that work only on an allow-list: start scans, read scans and reports, call the gate.
+  - CSRF is exempt only for bearer requests. Keys stop working when the plan loses CI/CD, and can be revoked.
+  - The gate fails on unfinished or failed scans and on findings at or above the threshold.
+  - **SARIF 2.1.0 export.** It was promised on the docs page but missing; it's implemented now.
+  - `integrations/github-action/action.yml` and `integrations/gitlab/cataphract.gitlab-ci.yml`.
+  - Verified live: a scan started with a key, the gate failed with 9 blocking findings, the allow-list returned 403 and a bad key returned 401.
+- **Ticketing:**
+  - GitHub Issues, Jira Cloud and Linear.
+  - Tokens are encrypted, and the Jira site URL is checked against the SSRF policy on every call.
+  - One open ticket per finding per tracker. Status syncs inbound every 15 minutes.
+  - A ticket marked done does not make a finding fixed; only a retest does.
+- **Compliance evidence:**
+  - Controls are marked issues found, tested with no open issues, or not assessed. A control is never shown as passing without a test that ran.
+  - Check-level refinements (secrets, SRI) keep findings out of controls they don't belong to. Found by reviewing real output: leaked AWS keys appeared under PCI 4.2.1, and serialized cookies under 6.4.3.
+  - HTML evidence export, with the disclaimer on every view.
+- **Hardening:**
+  - W2, W5 and W8, listed above.
+  - The production start check now requires HTTPS for the Razorpay and NVD APIs, and a Razorpay webhook secret.
+  - Security review: every route either calls an auth check or is intentionally public, and every unscoped SQL statement in Phase 3 modules works on a server-generated ID after a tenant-checked load.
+- **Operations:** `docs/OPERATIONS.md` covers deploy, backup and restore (the master key is critical), scaling, egress, monitoring and incidents. It includes a development load-test baseline.
+- **Tests:** 191, passing.
+
+## 13. External integrations: what has been verified
+
+| Integration | Verified against | Not yet verified |
+|---|---|---|
+| AWS Cloud division | moto (unit tests and a UI run against a moto server) | A real AWS account |
+| Stripe | Signed synthetic events, mocked API | Stripe test mode with real webhook delivery |
+| Razorpay | Signed synthetic events, mocked API | Razorpay test mode with real webhook delivery |
+| Nuclei | A stand-in binary | The real Nuclei binary |
+| NVD | Recorded responses | The live NVD API |
+| GitHub Issues, Jira, Linear | Mocked APIs | Real workspaces |
+| GitHub Action, GitLab CI | The HTTP flow (Python), against the live dev server | The shell/jq steps in a real runner |
+| Discord, Teams | Format and allow-list unit tests | Real webhooks |
+| Playwright browser testing | Real headless Chromium against local apps | n/a |
+| LLM remediation | Mocked | Real Anthropic API (no key set locally) |

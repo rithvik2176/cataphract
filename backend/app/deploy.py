@@ -31,6 +31,11 @@ def production_problems() -> List[str]:
         out.append("CATAPHRACT_SMTP_TLS must be starttls or ssl (alert e-mails would otherwise travel in clear text)")
     if not config.STRIPE_API.startswith("https://"):
         out.append("CATAPHRACT_STRIPE_API must be an https:// URL")
+    for name, url in (("CATAPHRACT_RAZORPAY_API", config.RAZORPAY_API), ("CATAPHRACT_NVD_API", config.NVD_API)):
+        if not url.startswith("https://"):
+            out.append(f"{name} must be an https:// URL")
+    if config.BILLING and config.RAZORPAY_KEY_ID and not config.RAZORPAY_WEBHOOK_SECRET:
+        out.append("CATAPHRACT_RAZORPAY_WEBHOOK_SECRET is required when Razorpay is configured (plans change only on verified webhooks)")
     for name, url in (("CATAPHRACT_KEV_URL", config.KEV_URL), ("CATAPHRACT_EPSS_API", config.EPSS_API), ("CATAPHRACT_OSV_API", config.OSV_API)):
         if not url.startswith("https://"):
             out.append(f"{name} must be an https:// URL (threat feeds drive prioritization and alerts)")

@@ -19,7 +19,7 @@ Work proceeds milestone by milestone. A milestone is complete only when it has:
 | 5 | Monitoring and intelligence | **Done** (2026-11-30) |
 | 6 | Commercialization (payments) | **Done in code** (2026-11-30); sandbox verification pending |
 | 7 | Marketing and customer experience | **Done** except agency/white-label (2026-11-30) |
-| 8 | Integrations and final hardening | **Next** |
+| 8 | Integrations and final hardening | **Done in code** (2026-11-30) |
 
 ## Milestone 2: core security divisions (next)
 
@@ -121,15 +121,15 @@ Work proceeds milestone by milestone. A milestone is complete only when it has:
 
 ## Exact next step
 
-1. **Milestone 8, integrations:**
-   - Ticketing: GitHub Issues, Jira and Linear tickets from findings, with status sync.
-   - CI/CD: hashed, scoped org API keys; a GitHub Action and a GitLab CI template; severity gates; SARIF upload.
-   - Compliance evidence: mappings to SOC 2, ISO 27001, PCI DSS, GDPR, ASVS and the OWASP Top 10. Evidence only, never certification.
-2. **Milestone 8, hardening:**
-   - shared rate limiting (W2);
-   - test isolation through a temporary data directory (W5);
-   - a load test;
-   - a backup and restore runbook;
-   - a security review of every Phase 3 endpoint.
-3. **Milestone 7 remainder:** agency mode with parent and client organizations, white-label branding on reports, and executive reports.
-4. **Sandbox verification:** run Razorpay and Stripe in test mode, run a real AWS account through Cloud, and run Nuclei against a lab.
+Phase 3 code milestones are complete. What remains, in priority order:
+
+1. **Verification with real accounts.** These need credentials only the owner can provide:
+   - Razorpay and Stripe test mode, with real webhook deliveries to a public URL;
+   - a real AWS account with the CloudFormation role;
+   - the real Nuclei binary in a worker image;
+   - the GitHub Action in a real repository.
+2. **Agency mode:**
+   - parent organizations managing client organizations;
+   - white-label branding on reports (`platform.white_label` stays `implemented: false` until this is done);
+   - executive (management) reports.
+3. **Production rollout:** a Docker image build with Chromium for workers, a PostgreSQL restore drill, and a load test on production hardware.
