@@ -90,11 +90,15 @@ EXPENSIVE = ("/api/scans", "/api/remediation/jobs", "/api/asm/domains/", "/api/m
 
 
 def client_ip(request: Request) -> str:
+    """The client's address. Behind CATAPHRACT_PROXY_HOPS trusted reverse proxies (CATAPHRACT_TRUST_PROXY=1) it is the
+    entry that many places from the RIGHT of X-Forwarded-For: each trusted proxy appends the address it saw, so the
+    left-hand entries are whatever the client sent and must never be trusted (they are trivially spoofed)."""
+    peer = request.client.host if request.client else ""
     if config.TRUST_PROXY:
-        fwd = request.headers.get("x-forwarded-for", "")
-        if fwd:
-            return fwd.split(",")[0].strip()
-    return request.client.host if request.client else ""
+        hops = [h.strip() for h in request.headers.get("x-forwarded-for", "").split(",") if h.strip()]
+        if len(hops) >= config.PROXY_HOPS:
+            return hops[-config.PROXY_HOPS]
+    return peer
 
 
 def rate_limited(request: Request, principal) -> Optional[str]:

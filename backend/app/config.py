@@ -68,6 +68,7 @@ INTEL_REFRESH_HOURS = float(_env("CATAPHRACT_INTEL_REFRESH_HOURS", default="12")
 ENV = _env("CATAPHRACT_ENV", default="development").lower()   # development | production
 PRODUCTION = ENV == "production"
 TRUST_PROXY = _flag("CATAPHRACT_TRUST_PROXY")                  # honour X-Forwarded-Proto/For from the reverse proxy
+PROXY_HOPS = max(1, int(_env("CATAPHRACT_PROXY_HOPS", default="1")))  # trusted proxies in front (Caddy alone = 1)
 RATE_LIMIT_PER_MIN = int(_env("CATAPHRACT_RATE_LIMIT_PER_MIN", default="600"))       # API requests per org per minute
 SCAN_STARTS_PER_HOUR = int(_env("CATAPHRACT_SCAN_STARTS_PER_HOUR", default="60"))   # scans/jobs/discoveries per org per hour
 

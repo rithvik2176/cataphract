@@ -12,6 +12,9 @@ x-cataphract: &cataphract
   environment: &cataphract-env
     CATAPHRACT_PUBLIC_URL: https://${CATAPHRACT_DOMAIN:?set CATAPHRACT_DOMAIN in .env}
     CATAPHRACT_DATABASE_URL: postgresql://cataphract:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/cataphract
+    # Caddy is the only way in: trust exactly one proxy hop so per-IP limits see real client addresses.
+    CATAPHRACT_TRUST_PROXY: "1"
+    CATAPHRACT_PROXY_HOPS: "1"
   volumes:
     - cataphract-data:/data
   read_only: true

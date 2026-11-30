@@ -137,7 +137,9 @@ class Principal:
 
 
 def client_ip(request: Request) -> str:
-    return request.client.host if request.client else ""
+    """Proxy-aware client address (one implementation for throttles, trials, audit and rate limits)."""
+    from .deploy import client_ip as _ip
+    return _ip(request)
 
 
 def principal_from_request(request: Request) -> Optional[Principal]:
