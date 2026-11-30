@@ -187,8 +187,8 @@ footer .grow { flex: 1; }
     <div class="status"><i></i>Early access opening soon</div>
     <h1>Find what's exploitable. <em>Prove it.</em> Fix it.</h1>
     <p class="lede">Cataphract tests your web apps, APIs, AI features and cloud the way an attacker would, proves which vulnerabilities are real, and hands your developers a fix that's tested before it ships.</p>
-    <div class="join" id="join"><form name="waitlist" method="POST" data-netlify="true" netlify-honeypot="company" action="/thanks.html">
-        <input type="hidden" name="form-name" value="waitlist"><input type="hidden" name="placement" value="hero">
+    <div class="join" id="join"><form name="waitlist" method="POST" action="/api/waitlist">
+        <input type="hidden" name="placement" value="hero">
         <label class="hp">Leave this empty <input name="company" tabindex="-1" autocomplete="off"></label>
         <input type="email" name="email" required maxlength="254" placeholder="you@company.com" aria-label="Work email" autocomplete="email">
         <button class="btn" type="submit">Join the waitlist</button>
@@ -257,8 +257,8 @@ footer .grow { flex: 1; }
 <section class="close"><div class="wrap">
   <h2 class="sec">Be first in line.</h2>
   <p class="sec-lede">Early access opens in small batches. Leave your email and we'll write once, when your spot is ready.</p>
-  <div class="join"><form name="waitlist" method="POST" data-netlify="true" netlify-honeypot="company" action="/thanks.html">
-        <input type="hidden" name="form-name" value="waitlist"><input type="hidden" name="placement" value="footer">
+  <div class="join"><form name="waitlist" method="POST" action="/api/waitlist">
+        <input type="hidden" name="placement" value="footer">
         <label class="hp">Leave this empty <input name="company" tabindex="-1" autocomplete="off"></label>
         <input type="email" name="email" required maxlength="254" placeholder="you@company.com" aria-label="Work email" autocomplete="email">
         <button class="btn" type="submit">Join the waitlist</button>
@@ -277,19 +277,31 @@ footer .grow { flex: 1; }
 </div></footer>
 
 <script>
-/* Waitlist: Netlify Forms stores each submission. With JavaScript the form submits in place and shows a thank-you;
-   without it, the browser posts normally and Netlify shows its own confirmation. */
+/* Waitlist: /api/waitlist (a Vercel function) saves the address to Supabase. Once it confirms the save, the page
+   goes to /thanks.html. Without JavaScript the browser posts the form and the function redirects itself. */
+var GENERIC = "That didn't go through. Please try again in a moment.";
 document.querySelectorAll("form[name=waitlist]").forEach(function (form) {
   form.addEventListener("submit", function (e) {
     e.preventDefault();
     var box = form.closest(".join"), err = box.querySelector(".err"), btn = form.querySelector("button");
     err.style.display = "none"; btn.disabled = true; btn.textContent = "Joining…";
-    fetch("/", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-                 body: new URLSearchParams(new FormData(form)).toString() })
-      .then(function (r) { if (!r.ok) throw new Error(r.status); box.classList.add("sent"); })
-      .catch(function () { err.style.display = "block"; btn.disabled = false; btn.textContent = "Join the waitlist"; });
+    fetch("/api/waitlist", { method: "POST",
+                             headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json" },
+                             body: new URLSearchParams(new FormData(form)).toString() })
+      .then(function (r) { return r.json().catch(function () { return { ok: false }; }); })
+      .then(function (d) {
+        if (d && d.ok) { window.location.assign(d.redirect || "/thanks.html"); return; }
+        throw new Error((d && d.error) || GENERIC);
+      })
+      .catch(function (x) {
+        err.textContent = x && x.message && x.message.indexOf("fetch") < 0 ? x.message : GENERIC;
+        err.style.display = "block"; btn.disabled = false; btn.textContent = "Join the waitlist";
+      });
   });
 });
+if (/[?&]error=1/.test(location.search)) {
+  var first = document.querySelector("#join .err"); if (first) { first.textContent = GENERIC; first.style.display = "block"; }
+}
 </script>
 </body>
 </html>

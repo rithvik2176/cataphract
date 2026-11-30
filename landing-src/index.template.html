@@ -260,19 +260,31 @@ footer .grow { flex: 1; }
 </div></footer>
 
 <script>
-/* Waitlist: Netlify Forms stores each submission. With JavaScript the form submits in place and shows a thank-you;
-   without it, the browser posts normally and Netlify shows its own confirmation. */
+/* Waitlist: /api/waitlist (a Vercel function) saves the address to Supabase. Once it confirms the save, the page
+   goes to /thanks.html. Without JavaScript the browser posts the form and the function redirects itself. */
+var GENERIC = "That didn't go through. Please try again in a moment.";
 document.querySelectorAll("form[name=waitlist]").forEach(function (form) {
   form.addEventListener("submit", function (e) {
     e.preventDefault();
     var box = form.closest(".join"), err = box.querySelector(".err"), btn = form.querySelector("button");
     err.style.display = "none"; btn.disabled = true; btn.textContent = "Joining…";
-    fetch("/", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-                 body: new URLSearchParams(new FormData(form)).toString() })
-      .then(function (r) { if (!r.ok) throw new Error(r.status); box.classList.add("sent"); })
-      .catch(function () { err.style.display = "block"; btn.disabled = false; btn.textContent = "Join the waitlist"; });
+    fetch("/api/waitlist", { method: "POST",
+                             headers: { "Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json" },
+                             body: new URLSearchParams(new FormData(form)).toString() })
+      .then(function (r) { return r.json().catch(function () { return { ok: false }; }); })
+      .then(function (d) {
+        if (d && d.ok) { window.location.assign(d.redirect || "/thanks.html"); return; }
+        throw new Error((d && d.error) || GENERIC);
+      })
+      .catch(function (x) {
+        err.textContent = x && x.message && x.message.indexOf("fetch") < 0 ? x.message : GENERIC;
+        err.style.display = "block"; btn.disabled = false; btn.textContent = "Join the waitlist";
+      });
   });
 });
+if (/[?&]error=1/.test(location.search)) {
+  var first = document.querySelector("#join .err"); if (first) { first.textContent = GENERIC; first.style.display = "block"; }
+}
 </script>
 </body>
 </html>

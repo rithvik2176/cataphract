@@ -8,8 +8,8 @@ HERE = SRC.parent / "landing"
 
 
 def form(where: str) -> str:
-    return f'''<form name="waitlist" method="POST" data-netlify="true" netlify-honeypot="company" action="/thanks.html">
-        <input type="hidden" name="form-name" value="waitlist"><input type="hidden" name="placement" value="{where}">
+    return f'''<form name="waitlist" method="POST" action="/api/waitlist">
+        <input type="hidden" name="placement" value="{where}">
         <label class="hp">Leave this empty <input name="company" tabindex="-1" autocomplete="off"></label>
         <input type="email" name="email" required maxlength="254" placeholder="you@company.com" aria-label="Work email" autocomplete="email">
         <button class="btn" type="submit">Join the waitlist</button>
