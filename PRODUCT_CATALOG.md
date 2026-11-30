@@ -51,7 +51,10 @@ Capabilities are defined in code. A capability with `implemented: false` is neve
 | `cloud.scheduled_monitoring` | Cloud | ✅ | | | ✅ | ✅ |
 | `platform.sso` | Platform | ✅ | | | | ✅ |
 | `platform.cross_domain_paths`: unified Web/API/Cloud/AI attack graph | Platform | ✅ | | | ✅ | ✅ |
-| `platform.white_label`, `platform.cicd` | Platform | ❌ | | | | ✅ |
+| `platform.executive_reports`: management summary (posture, top risks, attack paths, next actions) | Platform | ✅ | | | ✅ | ✅ |
+| `platform.white_label`: your brand on scan and executive reports | Platform | ✅ | | | | ✅ |
+| `platform.agency`: client organizations managed from one agency dashboard | Platform | ✅ | | | | ✅ |
+| `platform.cicd`: API keys, CI gate, SARIF, GitHub Action, GitLab template | Platform | ✅ | | | | ✅ |
 
 Platform capabilities follow the highest tier the organization holds in any division.
 

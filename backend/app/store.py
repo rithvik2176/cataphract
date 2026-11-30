@@ -118,6 +118,8 @@ def init():
     api_keys.init()
     from . import ticketing
     ticketing.init()
+    from . import agency
+    agency.init()
 
 
 def new_id(prefix: str) -> str:

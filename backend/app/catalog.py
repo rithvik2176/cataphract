@@ -128,8 +128,15 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
                             "detail": "Findings and test coverage mapped to SOC 2, ISO 27001, PCI DSS, GDPR, OWASP ASVS and the OWASP "
                                       "Top 10, with downloadable evidence reports. Supports audits; does not certify compliance.",
                             "implemented": True},
-    "platform.white_label": {"division": "platform", "label": "White-label reports", "detail": "Agency branding on reports.",
-                             "implemented": False},
+    "platform.white_label": {"division": "platform", "label": "White-label reports",
+                             "detail": "Your brand name, colour and footer on scan and executive reports; client organizations "
+                                       "of an agency inherit it.", "implemented": True},
+    "platform.agency": {"division": "platform", "label": "Agency mode",
+                        "detail": "Create and manage client organizations, each with separate assets, history and billing, from "
+                                  "one agency dashboard.", "implemented": True},
+    "platform.executive_reports": {"division": "platform", "label": "Executive reports",
+                                   "detail": "A management summary: posture, top business risks, attack paths, remediation progress "
+                                             "and recommended next actions.", "implemented": True},
     "platform.cicd": {"division": "platform", "label": "CI/CD security gates",
                       "detail": "Organization API keys, a GitHub Action and a GitLab CI template that scan on deploy, fail the "
                                 "pipeline at a severity threshold and upload SARIF.", "implemented": True},
@@ -214,9 +221,9 @@ DEFAULT_CATALOG: Dict[str, Any] = {
         },
     },
     # Platform capabilities are granted by the highest tier held in any division.
-    "platform": {"free": [], "essential": [], "professional": ["platform.cross_domain_paths", "platform.ticketing", "platform.compliance"],
+    "platform": {"free": [], "essential": [], "professional": ["platform.cross_domain_paths", "platform.ticketing", "platform.compliance", "platform.executive_reports"],
                  "enterprise": ["platform.sso", "platform.white_label", "platform.cicd", "platform.cross_domain_paths",
-                                "platform.ticketing", "platform.compliance"]},
+                                "platform.ticketing", "platform.compliance", "platform.executive_reports", "platform.agency"]},
     "seats": {"free": 1, "essential": 3, "professional": 10, "enterprise": 50},
     # A plan is either a single division tier ("web:professional") or a bundle of division tiers.
     "bundles": {

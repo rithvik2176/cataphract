@@ -1,6 +1,6 @@
 # Cataphract: development status
 
-Last updated: 2026-11-29. Branch: `phase-3-expansion`. Phase 3 milestone reached: **Milestones 1–8 complete in code.** Still open: agency/white-label, and sandbox or real-account verification of the external integrations (see section 13).
+Last updated: 2026-11-29. Branch: `phase-3-expansion`. Phase 3 milestone reached: **Milestones 1–8 complete in code.** Agency mode, white-label and executive reports are now built too. Still open: sandbox or real-account verification of the external integrations (see section 13).
 
 This file records what exists and how complete it is. Status labels:
 
@@ -55,9 +55,9 @@ This file records what exists and how complete it is. Status labels:
 | Unified security posture score per division | Implemented (M5) | `posture.py`: overall plus web, API, cloud, AI and identity scores, a documented formula, daily trend. |
 | Cross-domain attack-path graph | Implemented (M3) | `graph.py`: links only on IP or host equality; inferred edges are labelled. |
 | Multi-organization management (create, switch, invite, roles, audit) | Implemented | |
-| Agency mode and white-label reports | Planned | |
+| Agency mode and white-label reports | Implemented | `agency.py`, `api_agency.py`, `frontend/agency.js`. Each client is a fully separate org; branding is validated and HTML-escaped. |
 | Ticketing (GitHub Issues, Jira, Linear) | Implemented (M8), External | `ticketing.py`: create tickets and sync status inbound. Tested with mocked APIs. |
-| Executive reports | Planned | HTML, JSON and SARIF technical reports exist. |
+| Executive reports | Implemented | `/api/reports/executive` (JSON or HTML download), built only from the org's own results, with a no-certification footer. |
 | Compliance evidence center | Implemented (M8) | `compliance.py`: SOC 2, ISO 27001, PCI DSS, GDPR, ASVS and the OWASP Top 10. Evidence, not certification. |
 | CI/CD gates and organization API keys | Implemented (M8) | `api_keys.py`, the CI gate, SARIF, a GitHub Action and a GitLab template. The HTTP flow was verified live; the shell/jq glue was not run here. |
 | Marketing website and pricing page | Implemented (M7) | `frontend/site/`: nine pages. Pricing and plan tables render from `/api/catalog`. |
@@ -339,7 +339,7 @@ This file records what exists and how complete it is. Status labels:
   - Applied by `theme.js` before first paint, without an inline script.
   - Defined as explicit overrides, not an inversion (see `DESIGN.md`).
 - **Fix found while reviewing:** SVG text no longer falls back to a serif font.
-- **Not built:** agency mode (parent organizations managing client organizations) and white-label or executive reports. `platform.white_label` stays `implemented: false`, so it isn't sold.
+- **Agency mode, white-label and executive reports** were built after M8; see section 14.
 
 ## 12. Milestone 8: integrations and hardening
 
@@ -380,3 +380,19 @@ This file records what exists and how complete it is. Status labels:
 | Discord, Teams | Format and allow-list unit tests | Real webhooks |
 | Playwright browser testing | Real headless Chromium against local apps | n/a |
 | LLM remediation | Mocked | Real Anthropic API (no key set locally) |
+
+## 14. Agency mode, white-label and executive reports
+
+- **Agency mode** (`platform.agency`, Enterprise):
+  - An agency creates client organizations. Each is a normal organization with its own assets, scans, members and its own subscription, so tenant isolation is unchanged.
+  - The creating user becomes the client's owner, so the existing org switcher moves between clients.
+  - The Clients page summarizes each client's posture, open criticals, assets, plan and last scan, and shows only clients the user can open.
+  - A client organization can't create clients of its own, and each agency has a cap of 200 clients.
+- **White-label** (`platform.white_label`, Enterprise):
+  - Brand name, accent colour (validated as `#rrggbb`) and footer go on scan HTML reports and executive summaries. All three are HTML-escaped.
+  - Client organizations inherit their agency's branding only while the agency still holds the capability.
+- **Executive reports** (`platform.executive_reports`, Professional and Enterprise):
+  - They cover posture and lenses, trend, confirmed critical and high risks from the latest assessment of each asset, attack paths, remediation progress, and recommended next actions derived from the org's real state.
+  - They download as HTML from the Posture page, and every report carries a footer saying it is not a certification.
+- **Verified live:** on the dev server, the Clients page and branding form render with no console errors. The HTML download returns 200 as an attachment; the JSON report showed 25 risks and 3 recommendations.
+- **Tests:** 193, passing.

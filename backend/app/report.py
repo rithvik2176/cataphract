@@ -51,7 +51,7 @@ def to_csv(doc):
     return buf.getvalue()
 
 
-def to_html(doc):
+def to_html(doc, brand=None):
     e = lambda s: html.escape(str(s if s is not None else ""))
     s = doc.get("summary", {})
     sc = s.get("severity_counts", {})
@@ -126,7 +126,7 @@ def to_html(doc):
 :root{{--fg:#111827;--muted:#6b7280;--line:#e5e7eb;--bg:#fff;--soft:#f9fafb}}
 *{{box-sizing:border-box}} body{{font:14px/1.55 -apple-system,Segoe UI,Inter,Roboto,sans-serif;color:var(--fg);background:var(--bg);margin:0}}
 .wrap{{max-width:980px;margin:0 auto;padding:40px 28px}}
-h1{{font-size:26px;margin:0 0 4px}} h2{{font-size:18px;margin:34px 0 12px;padding-bottom:6px;border-bottom:2px solid var(--fg)}}
+h1{{font-size:26px;margin:0 0 4px}} h2{{font-size:18px;margin:34px 0 12px;padding-bottom:6px;border-bottom:2px solid {e((brand or {}).get("color") or "#111827")}}}
 h3{{font-size:15px;margin:0 0 10px}} .small{{color:var(--muted);font-size:12px}} .mono,pre{{font-family:ui-monospace,Consolas,monospace}}
 .cover{{border:1px solid var(--line);border-radius:12px;padding:24px;display:flex;gap:28px;align-items:center;background:var(--soft)}}
 .grade{{width:96px;height:96px;border-radius:16px;color:#fff;font-size:52px;font-weight:800;display:flex;align-items:center;justify-content:center;background:{grade_color};flex:none}}
@@ -142,7 +142,7 @@ pre{{background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:8px;white-
 .btn{{position:fixed;right:20px;top:20px;background:#111827;color:#fff;border:0;border-radius:8px;padding:9px 14px;cursor:pointer;font-weight:600}}
 @media print{{.btn{{display:none}} .wrap{{padding:0}} pre{{background:#f3f4f6;color:#111}} h2{{page-break-after:avoid}}}}
 </style></head><body><button class="btn" onclick="window.print()">Save as PDF</button><div class="wrap">
-<div class="small">{e(_std(doc))} Automated Security Assessment</div>
+<div class="small">{(e(brand["name"]) + " · ") if brand else ""}{e(_std(doc))} Automated Security Assessment</div>
 <h1>{e(ti.get('host') or doc['target'])}</h1>
 <div class="small mono">{e(doc['target'])} · Scan {e(doc['id'])} · {e(_ts(doc.get('started')))} · duration {dur:.0f}s · {e(doc.get('requests', 0))} requests</div>
 <h2>1. Executive summary</h2>
@@ -168,7 +168,7 @@ pre{{background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:8px;white-
 <table>{na_rows}</table>
 <h2>6. Methodology & limitations</h2>
 <p class="disclaimer">This report was produced by an automated, non-destructive external scanner. Payloads are inert markers, syntax probes and arithmetic canaries; no data-modifying, time-based or denial-of-service tests were executed. <b>Confirmed</b> findings were verified automatically with evidence. <b>Needs verification</b> findings are indicators that require manual confirmation. Automated scanning cannot prove the absence of vulnerabilities; business-logic, authorization between roles and internal controls require manual testing. CVSS v3.1 base scores are estimates for the observed issue class and should be adjusted to the environment. Only scan systems you own or are explicitly authorised to test.</p>
-<p class="small">Generated {e(dt.datetime.now().strftime('%Y-%m-%d %H:%M'))}</p>
+<p class="small">{(e(brand.get("footer") or ("Prepared by " + brand["name"])) + " · ") if brand else ""}Generated {e(dt.datetime.now().strftime('%Y-%m-%d %H:%M'))}</p>
 </div></body></html>"""
 
 

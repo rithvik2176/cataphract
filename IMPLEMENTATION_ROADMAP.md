@@ -18,7 +18,7 @@ Work proceeds milestone by milestone. A milestone is complete only when it has:
 | 4 | Remediation | **Done** (2026-11-29) |
 | 5 | Monitoring and intelligence | **Done** (2026-11-30) |
 | 6 | Commercialization (payments) | **Done in code** (2026-11-30); sandbox verification pending |
-| 7 | Marketing and customer experience | **Done** except agency/white-label (2026-11-30) |
+| 7 | Marketing and customer experience | **Done**, including agency/white-label (2026-11-30) |
 | 8 | Integrations and final hardening | **Done in code** (2026-11-30) |
 
 ## Milestone 2: core security divisions (next)
@@ -128,8 +128,4 @@ Phase 3 code milestones are complete. What remains, in priority order:
    - a real AWS account with the CloudFormation role;
    - the real Nuclei binary in a worker image;
    - the GitHub Action in a real repository.
-2. **Agency mode:**
-   - parent organizations managing client organizations;
-   - white-label branding on reports (`platform.white_label` stays `implemented: false` until this is done);
-   - executive (management) reports.
-3. **Production rollout:** a Docker image build with Chromium for workers, a PostgreSQL restore drill, and a load test on production hardware.
+2. **Production rollout:** a Docker image build with Chromium for workers, a PostgreSQL restore drill, and a load test on production hardware.

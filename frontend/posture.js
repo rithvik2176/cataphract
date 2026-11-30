@@ -22,6 +22,7 @@
     const p = await api("/api/posture");
     const num = (v) => v == null ? "—" : Math.round(v);
     view.innerHTML = `
+      <div class="row" style="margin-bottom:4px"><div class="grow"></div><a class="btn" href="/api/reports/executive?fmt=html" title="Professional and Enterprise">Download executive summary</a></div>
       <div style="margin-bottom:18px"><h1 class="page">Security posture</h1>
         <div class="sub">Computed from the latest assessment of every asset. Re-running scans does not change it; fixing (and verifying) issues does.</div></div>
       <div class="kpis" style="grid-template-columns:1.4fr repeat(5,1fr)">

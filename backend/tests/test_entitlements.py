@@ -57,7 +57,7 @@ def test_default_catalog_is_valid_and_depth_is_monotonic():
 
 def test_public_catalog_marks_unimplemented_capabilities():
     pub = catalog.public(catalog.DEFAULT_CATALOG)
-    assert pub["capabilities"]["platform.white_label"]["implemented"] is False
+    assert pub["capabilities"]["web.nuclei"]["implemented"] is False
     assert pub["capabilities"]["web.autonomous_pentest"]["implemented"] is True
 
 
