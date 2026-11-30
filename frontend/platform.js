@@ -583,7 +583,7 @@
     const plans = (b.checkout_plans || []).filter((k) => k !== b.plan).map((k) => {
       const bundle = cat.bundles[k];
       const [d, t] = k.split(":");
-      const name = bundle ? bundle.name : `${DIV[d] || d} ${t || ""}`;
+      const name = bundle ? bundle.name : `${DIV[d] || d} ${t ? t[0].toUpperCase() + t.slice(1) : ""}`;
       const price = bundle ? bundle.price_inr_monthly : (cat.divisions[d] || {})[t]?.price_inr_monthly;
       return `<button class="btn accent" data-plan="${esc(k)}">Upgrade to ${esc(name)} · ${esc(fmtInr(price))}/mo</button>`;
     }).join("");
@@ -598,10 +598,43 @@
         ${b.billing_enabled && owner && b.trial_available ? '<div class="row" style="margin-top:14px"><button class="btn accent" data-trial="1">Start 14-day Professional trial · no card required</button></div>' : ""}
         ${b.billing_enabled && b.checkout_available && owner && plans ? `<div class="row" style="margin-top:14px;flex-wrap:wrap">${plans}</div>` : ""}
         ${b.billing_enabled && b.portal_available && owner ? '<div class="row" style="margin-top:10px"><button class="btn" data-portal="1">Manage subscription, invoices &amp; payment method</button></div>' : ""}
+        ${b.billing_enabled && b.razorpay_available && owner ? `<div class="row" style="margin-top:14px;flex-wrap:wrap">${(b.razorpay_plans || []).filter((k) => k !== b.plan).map((k) => {
+          const bundle = cat.bundles[k]; const [d, t] = k.split(":");
+          const name = bundle ? bundle.name : `${DIV[d] || d} ${t ? t[0].toUpperCase() + t.slice(1) : ""}`;
+          const price = bundle ? bundle.price_inr_monthly : (cat.divisions[d] || {})[t]?.price_inr_monthly;
+          return `<button class="btn accent" data-rzp="${esc(k)}">${esc(name)} · ${esc(fmtInr(price))}/mo (Razorpay)</button>`; }).join("")}</div>` : ""}
+        ${b.billing_enabled && b.addons_available && owner && cr.metered ? `<div class="row small" style="margin-top:10px;flex-wrap:wrap">${Object.entries(cat.addons || {})
+          .filter(([, a]) => a.credits && a.billing === "one_time" && a.price_inr_min && a.price_inr_min === a.price_inr_max)
+          .map(([k, a]) => `<button class="btn" data-addon="${esc(k)}">Buy ${esc(a.name)} · ${esc(fmtInr(a.price_inr_min))}</button>`).join("")}</div>` : ""}
+        ${b.billing_enabled && owner && ["active", "past_due"].includes(b.status) && ["razorpay", "stripe"].includes(b.provider) ? '<div class="row" style="margin-top:10px"><button class="btn ghost" data-cancel="1">Cancel subscription</button><span class="small dim">Ends at the close of the paid period; your data is kept.</span></div>' : ""}
+        ${b.billing_enabled && window.CataphractViews.role() !== "member" && window.CataphractViews.role() !== "viewer" ? '<div id="pay-history" style="margin-top:14px"></div>' : ""}
       </div>`;
+    const ph = document.getElementById("pay-history");
+    if (ph) api("/api/org/billing/payments").then((rows) => {
+      if (!rows.length) return;
+      const money = (r) => `${r.amount < 0 ? "−" : ""}${esc(r.currency === "INR" ? "₹" : r.currency + " ")}${(Math.abs(r.amount) / 100).toLocaleString("en-IN")}`;
+      ph.innerHTML = `<h3 style="margin:0 0 6px">Payment history</h3><table class="tbl"><tbody>${rows.map((r) => `<tr><td class="small">${esc(S().fmtTime(r.created))}</td>
+        <td class="small">${esc(r.description || r.kind)}</td><td class="small mono">${money(r)}</td><td><span class="tag ${r.status === "captured" ? "cls-ok" : ""}">${esc(r.status)}</span></td>
+        <td class="small">${r.invoice_url ? `<a href="${esc(r.invoice_url)}" target="_blank" rel="noopener noreferrer">Invoice ↗</a>` : esc(r.provider)}</td></tr>`).join("")}</tbody></table>`;
+    }).catch(() => {});
     box.onclick = async (e) => {
       if (e.target.closest("[data-trial]")) {
         try { await api("/api/org/billing/trial", { method: "POST" }); toast("Professional trial started"); billingCard(); } catch (err) { toast(err.message); }
+        return;
+      }
+      const rz = e.target.closest("[data-rzp]"), ad = e.target.closest("[data-addon]");
+      if (rz || ad) {
+        try {
+          const r = rz ? await api("/api/org/billing/razorpay/subscribe", { method: "POST", body: JSON.stringify({ plan: rz.dataset.rzp }) })
+            : await api(`/api/org/billing/addons/${ad.dataset.addon}/buy`, { method: "POST" });
+          location.href = r.url;  // Razorpay-hosted page; the plan or credits change only when Razorpay's signed webhook arrives
+        } catch (err) { toast(err.message); }
+        return;
+      }
+      if (e.target.closest("[data-cancel]")) {
+        if (!confirm("Cancel the subscription? It stays active until the end of the paid period and all data is kept.")) return;
+        try { const r = await api("/api/org/billing/cancel", { method: "POST" }); if (r.url) location.href = r.url; else { toast("Cancellation requested"); billingCard(); } }
+        catch (err) { toast(err.message); }
         return;
       }
       if (e.target.closest("[data-portal]")) {

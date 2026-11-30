@@ -158,3 +158,13 @@ def test_webhook_endpoint_rejects_bad_signature_and_applies_good(org, monkeypatc
     assert r.status_code == 200 and r.json()["outcome"] == "plan=developer"
     r = tc.post("/api/billing/stripe/webhook", content=body, headers={"stripe-signature": sign(body)})
     assert r.json()["outcome"] == "duplicate"
+
+
+def test_stripe_invoice_paid_is_in_payment_history(org):
+    from app import billing_razorpay
+    iid = "in_" + secrets.token_hex(5)
+    out = billing.handle_event(ev(org, "invoice.paid", {"id": iid, "amount_paid": 1299900, "currency": "inr", "subscription": "sub_s",
+                                                       "hosted_invoice_url": "https://invoice.stripe.com/i/x", "metadata": {"plan": "business"}}))
+    assert out == "invoice_recorded"
+    p = billing_razorpay.payments(org)[0]
+    assert p["provider"] == "stripe" and p["amount"] == 1299900 and p["invoice_url"].startswith("https://invoice.stripe.com/")

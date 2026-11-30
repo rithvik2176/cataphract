@@ -16,8 +16,8 @@ from .net import TargetError, normalize_target, validate_url
 from .orchestrator import get_manager
 
 PUBLIC_API = {"/api/auth/state", "/api/auth/login", "/api/auth/register", "/api/auth/sso/start", "/api/billing/stripe/webhook",
-              "/api/catalog"}
-SIGNED_WEBHOOKS = {"/api/billing/stripe/webhook"}  # authenticated by signature, not session/CSRF
+              "/api/catalog", "/api/billing/razorpay/webhook"}
+SIGNED_WEBHOOKS = {"/api/billing/stripe/webhook", "/api/billing/razorpay/webhook"}  # authenticated by signature, not session/CSRF
 
 
 @asynccontextmanager

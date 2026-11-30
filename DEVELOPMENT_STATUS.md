@@ -1,6 +1,6 @@
 # Cataphract: development status
 
-Last updated: 2026-11-29. Branch: `phase-3-expansion`. Phase 3 milestone reached: **Milestones 1–5 complete.** Next: Milestone 6 (commercialization: Razorpay, add-ons).
+Last updated: 2026-11-29. Branch: `phase-3-expansion`. Phase 3 milestone reached: **Milestones 1–6 complete.** Next: Milestone 7 (marketing site, pricing page, admin UI, dark theme).
 
 This file records what exists and how complete it is. Status labels:
 
@@ -66,8 +66,8 @@ This file records what exists and how complete it is. Status labels:
 | Usage credits | Implemented (M1) | |
 | 14-day Professional trial | Implemented (M1) | The backend is complete. The UI only shows the trial through the billing summary. |
 | Stripe | External | Signature verification, idempotency, delayed events and the lifecycle are unit-tested with signed synthetic events. It has never been run against a real Stripe account. |
-| Razorpay | Planned | Milestone 6. |
-| Invoices and payment history UI | Planned | Milestone 6. |
+| Razorpay | External (M6) | Subscriptions, add-on payment links, verified webhooks and payment history are implemented and unit-tested with signed synthetic events and a mocked API. **Not yet run against a Razorpay test-mode account.** |
+| Invoices and payment history UI | Implemented (M6) | `billing_payments`: Razorpay charges, failures and refunds, plus Stripe `invoice.paid` with hosted-invoice links, shown on Plan & usage. |
 | Redis | Not adopted | The database-backed queue covers job coordination. Redis would only be added for a shared rate-limit store; see weakness W2. |
 | Object storage for artifacts | Planned | Reports are rendered on demand from the database. |
 
@@ -292,3 +292,28 @@ This file records what exists and how complete it is. Status labels:
   - Results are shown on the scan overview as **unverified**. They are never findings and never scored.
   - Unit-tested with recorded NVD responses. **Not run against the live NVD API here.**
 - **Tests:** 168, passing.
+
+## 10. Milestone 6: commercialization (complete; payment providers not sandbox-verified)
+
+- **Razorpay** (`billing_razorpay.py`):
+  - Subscriptions are created server-side from catalog plan keys (`CATAPHRACT_RAZORPAY_PLANS`). The customer authorizes on Razorpay's hosted page (`short_url`), so the app never handles card data and its CSP stays closed.
+  - Webhook (`POST /api/billing/razorpay/webhook`):
+    - HMAC-SHA256 `X-Razorpay-Signature` over the raw body;
+    - applied exactly once per `X-Razorpay-Event-Id`;
+    - delayed events can't roll state back (the guard is shared with Stripe).
+  - Lifecycle:
+    - `subscription.activated`, `charged` and `resumed` make the plan active, including upgrades and downgrades by plan key;
+    - `pending` moves it to past_due, with a grace period;
+    - `halted`, `cancelled` and `completed` move it to Free, and data is kept.
+  - Cancellation goes through Razorpay's cycle-end cancel. Stripe uses its customer portal.
+- **Add-ons:**
+  - Fixed-price add-ons (credit packs) are sold through Razorpay Payment Links.
+  - Credits are granted only by a verified `payment_link.paid` for at least the catalog price. Underpayment is refused (tested).
+  - Range-priced, human-delivered assessments are quoted, not self-serve.
+- **Payment history:**
+  - Razorpay captures, failed attempts and refunds (as negative amounts), plus Stripe `invoice.paid` with its hosted invoice URL.
+  - Visible to admins and owners on Plan & usage.
+- **UI:** Razorpay plan buttons, credit-pack purchase, cancel, and payment history. Rendered with no console errors on a billing-on instance.
+- **Monthly usage reset:** credit periods are calendar months (UTC). There's no job to run; the new period starts at zero.
+- **Tests:** 175, passing. They cover successful payment, failed payment, duplicate webhook, delayed webhook, upgrade, downgrade, cancellation, trial expiry, the Free downgrade, entitlement updates and credit reset per period.
+- **Still required before claiming payments work:** a recorded run in Razorpay test mode and Stripe test mode, with real webhook deliveries to a public URL.

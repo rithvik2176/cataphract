@@ -102,6 +102,8 @@ def init():
     posture.init()
     from .intel import nvd
     nvd.init()
+    from . import billing_razorpay
+    billing_razorpay.init()
 
 
 def new_id(prefix: str) -> str:

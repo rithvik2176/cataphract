@@ -17,8 +17,8 @@ Work proceeds milestone by milestone. A milestone is complete only when it has:
 | 3 | Autonomous intelligence | **Done** (2026-11-29) |
 | 4 | Remediation | **Done** (2026-11-29) |
 | 5 | Monitoring and intelligence | **Done** (2026-11-30) |
-| 6 | Commercialization (payments) | **Next** |
-| 7 | Marketing and customer experience | Planned |
+| 6 | Commercialization (payments) | **Done in code** (2026-11-30); sandbox verification pending |
+| 7 | Marketing and customer experience | **Next** |
 | 8 | Integrations and final hardening | Planned |
 
 ## Milestone 2: core security divisions (next)
@@ -121,14 +121,16 @@ Work proceeds milestone by milestone. A milestone is complete only when it has:
 
 ## Exact next step
 
-Milestone 6: commercialization.
+Milestone 7: marketing and customer experience.
 
-1. **Razorpay** (`billing_razorpay.py`):
-   - server-side subscription creation per catalog plan key (`CATAPHRACT_RAZORPAY_PLANS` JSON);
-   - Checkout for the payment step;
-   - a webhook with HMAC-SHA256 `X-Razorpay-Signature` verification, idempotent on the event ID;
-   - lifecycle events mapped onto `billing.apply_change`: `subscription.activated`, `charged`, `pending`, `halted`, `cancelled`, `completed`;
-   - the delayed-event guard reused from Stripe.
-2. **Add-ons and credit packs:** one-time Razorpay orders (and Stripe Checkout in payment mode). Credits are granted only from a verified `payment.captured` or `order.paid` webhook.
-3. **Payment history and invoices:** a table of provider events per org, shown on Settings → Plan & usage.
-4. **Verification:** sandbox runs with Razorpay test mode and Stripe test mode, recorded in this file. Neither provider is marked as working until that is done.
+1. **Marketing site,** served as static pages under the same origin and CSP:
+   - Home, Web, Cloud and AI pages;
+   - Features, Docs, About and Contact pages;
+   - links to Login and Signup.
+2. **Pricing page:**
+   - rendered from `GET /api/catalog`, with a monthly/annual toggle (15% off annual) and a Free card;
+   - per-division tiers, bundles and a comparison table built from `capabilities[*].implemented`, so unimplemented features show as "coming soon" and are never listed as included;
+   - credit costs, add-ons, an FAQ, and Start free / Start trial CTAs.
+3. **Admin dashboard UI** over `/api/admin`: overview, orgs, subscription override, credit grants, catalog editor, failed jobs, billing events.
+4. **Agency mode:** a parent org manages client orgs, white-label report branding, and executive reports.
+5. **Dark-first theme** within the Intaglio identity.

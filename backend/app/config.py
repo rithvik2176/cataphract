@@ -91,6 +91,22 @@ def _stripe_prices():
 
 
 STRIPE_PRICES = _stripe_prices()
+# Razorpay (India). Test-mode keys (rzp_test_...) for sandbox. Plans: JSON catalog plan key -> Razorpay plan_id.
+RAZORPAY_KEY_ID = _env("CATAPHRACT_RAZORPAY_KEY_ID")
+RAZORPAY_KEY_SECRET = _env("CATAPHRACT_RAZORPAY_KEY_SECRET")
+RAZORPAY_WEBHOOK_SECRET = _env("CATAPHRACT_RAZORPAY_WEBHOOK_SECRET")
+RAZORPAY_API = _env("CATAPHRACT_RAZORPAY_API", default="https://api.razorpay.com/v1").rstrip("/")
+
+
+def _rzp_plans():
+    import json as _json
+    try:
+        return {str(k): str(v) for k, v in _json.loads(_env("CATAPHRACT_RAZORPAY_PLANS", default="{}")).items() if v}
+    except ValueError:
+        return {}
+
+
+RAZORPAY_PLANS = _rzp_plans()
 # Platform administrators (comma-separated e-mails). Only these accounts can open the admin dashboard; the list
 # lives in the environment so no in-app action can grant it.
 # Cloud division: the AWS principal (role or user ARN) Cataphract assumes customer roles from. Customers put it in

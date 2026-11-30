@@ -65,6 +65,10 @@ def summary(org_id: str) -> Dict:
     sub = entitlements.subscription(org_id) if not s["self_hosted"] else {}
     s.update(billing_enabled=config.BILLING, plan_name=catalog.plan_name(s["plan"]),
              checkout_available=bool(config.STRIPE_SECRET_KEY and config.STRIPE_PRICES),
+             razorpay_available=bool(config.RAZORPAY_KEY_ID and config.RAZORPAY_KEY_SECRET and config.RAZORPAY_PLANS),
+             razorpay_plans=sorted(config.RAZORPAY_PLANS),
+             addons_available=bool(config.RAZORPAY_KEY_ID and config.RAZORPAY_KEY_SECRET),
+             provider=sub.get("provider"),
              checkout_plans=sorted(config.STRIPE_PRICES),
              portal_available=bool(config.STRIPE_SECRET_KEY and (sub.get("customer_ref") or store.org_settings(org_id).get("stripe_customer"))))
     return s
@@ -196,6 +200,14 @@ def handle_event(event: Dict) -> str:
             elif st == "past_due":
                 outcome = apply_change(org_id, plan=plan, status="past_due", provider="stripe", created=created,
                                        period_end=obj.get("current_period_end") or time.time(), customer_ref=obj.get("customer"))
+        elif etype == "invoice.paid":
+            store.x("""INSERT INTO billing_payments (id, org_id, provider, kind, amount, currency, status, ref, invoice_url, description, created)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING""",
+                    (str(obj.get("id") or eid), org_id, "stripe", "subscription", int(obj.get("amount_paid") or 0),
+                     str(obj.get("currency") or "").upper(), "captured", str(obj.get("subscription") or ""),
+                     obj.get("hosted_invoice_url") if str(obj.get("hosted_invoice_url") or "").startswith("https://") else None,
+                     catalog.plan_name(plan or ""), time.time()))
+            outcome = "invoice_recorded"
         elif etype == "invoice.payment_failed":
             store.audit(org_id, None, "billing.payment_failed", str(obj.get("id", ""))[:80], {"attempt": obj.get("attempt_count")})
             cur = entitlements.subscription(org_id)
