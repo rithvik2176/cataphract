@@ -452,3 +452,14 @@ Everything that can be checked without Docker or real third-party accounts:
   - **The README was stale:** Razorpay was listed as "planned", and the image note predated the api/worker targets.
 - **CI:** builds the `worker` image too, and checks that Chromium launches inside it.
 - **Tests:** 196, passing.
+
+## 18. Plan-limit audit (2026-11-30)
+
+Every limit in the catalog was traced to the code that enforces it, including the side doors (scheduled runs, retests, SSO, agency):
+
+- **Enforced:**
+  - assets, scans per month, concurrent scans, the minimum monitor interval, AI probes per assessment, API identities and repositories;
+  - credits, including scheduled monitor runs, scheduled cloud assessments, retests, remediation jobs, attack-path validation and agent runs, all with refunds on failed starts;
+  - seats on manual member adds;
+  - the history window (section 17).
+- **Fixed:** single sign-on created members without checking seats, so an organization could exceed its plan's seat count through SSO. Provisioning a new member is now refused with a clear message when the organization is full, and the refusal is audited. Nothing is created in that case, and existing members still sign in. Tested.

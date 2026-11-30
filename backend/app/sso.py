@@ -184,6 +184,14 @@ def provision(org_id: str, claims: Dict, ip: str) -> str:
     u = store.q("SELECT id, disabled FROM users WHERE email=?", (email,), one=True)
     if u and u["disabled"]:
         raise SsoError("This account is disabled")
+    member = u and store.q("SELECT 1 AS x FROM memberships WHERE org_id=? AND user_id=?", (org_id, u["id"]), one=True)
+    if not member:  # a new seat: same plan limit as adding a member by hand
+        from . import entitlements
+        seats = entitlements.entitlements(org_id)["seats"]
+        used = store.q("SELECT COUNT(*) AS n FROM memberships WHERE org_id=?", (org_id,), one=True)["n"]
+        if seats is not None and used + 1 > seats:
+            store.audit(org_id, u["id"] if u else None, "sso.seat_limit", email, {"seats": seats}, ip)
+            raise SsoError(f"Your organization has no free seats ({used}/{seats}). Ask an admin to free a seat or upgrade the plan.")
     if not u:
         uid = store.new_id("usr")
         # Unusable password hash: SSO-provisioned users cannot log in with a password.

@@ -58,3 +58,26 @@ def test_valid_token_accepted_and_email_normalised():
 def test_malicious_tokens_rejected(tok, msg):
     with pytest.raises(sso.SsoError, match=msg):
         verify(tok())
+
+
+def test_jit_provisioning_respects_the_seat_limit(monkeypatch):
+    """SSO must not add members past the plan's seats (it used to bypass the limit that manual adds enforce)."""
+    import secrets
+    from app import config, entitlements, store
+    store.init()
+    monkeypatch.setattr(config, "BILLING", True)
+    org = store.new_id("org")
+    store.x("INSERT INTO orgs (id, name, created, settings) VALUES (?,?,?,?)", (org, "Seats", time.time(), "{}"))
+    seats = entitlements.entitlements(org)["seats"]                 # free plan
+    for i in range(seats):
+        uid = store.new_id("usr")
+        store.x("INSERT INTO users (id, email, name, pw_hash, created) VALUES (?,?,?,?,?)", (uid, f"{uid}@seats.test", "", "x", time.time()))
+        store.x("INSERT INTO memberships (org_id, user_id, role, created) VALUES (?,?,?,?)", (org, uid, "member", time.time()))
+    newcomer = f"new{secrets.token_hex(4)}@seats.test"
+    with pytest.raises(sso.SsoError, match="no free seats"):
+        sso.provision(org, {"email": newcomer}, "203.0.113.9")
+    assert store.q("SELECT 1 AS x FROM users WHERE email=?", (newcomer,), one=True) is None      # nothing left behind
+    existing = store.q("SELECT u.email FROM users u JOIN memberships m ON m.user_id=u.id WHERE m.org_id=?", (org,), one=True)["email"]
+    assert sso.provision(org, {"email": existing}, "203.0.113.9")                                  # current members still sign in
+    entitlements.set_subscription(org, "business", "active", provider="manual")                     # more seats
+    assert sso.provision(org, {"email": newcomer}, "203.0.113.9")
