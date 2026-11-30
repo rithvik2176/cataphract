@@ -83,6 +83,7 @@
     if (parts[0] === "remediation") { nav("remediation"); return parts[1] ? V.viewJob(parts[1]) : V.viewJobs(); }
     if (parts[0] === "settings") { nav("settings"); return V.viewSettings(); }
     if (parts[0] === "asm") { nav("asm"); return parts[1] ? window.CataphractAsm.viewDomain(parts[1]) : window.CataphractAsm.viewAsm(); }
+    if (parts[0] === "compliance") { nav("compliance"); return window.CataphractCompliance.viewCompliance(parts[1]); }
     if (parts[0] === "admin") { nav("admin"); return window.CataphractAdmin.viewAdmin(parts[1]); }
     if (parts[0] === "posture") { nav("posture"); return window.CataphractPosture.viewPosture(); }
     if (parts[0] === "graph") { nav("graph"); return window.CataphractGraph.viewGraph(); }

@@ -85,6 +85,22 @@ def posture_score(request: Request):
     return posture.compute(p.org_id)
 
 
+@router.get("/compliance/{framework}")
+def compliance_report(framework: str, request: Request, fmt: str = "json"):
+    """Technical evidence mapped to a framework's controls (Professional+). Evidence, not certification."""
+    from fastapi.responses import HTMLResponse
+    from . import compliance, entitlements
+    p = security.require(request)
+    entitlements.require(p.org_id, "platform.compliance")
+    try:
+        r = compliance.report(p.org_id, framework)
+    except KeyError:
+        raise HTTPException(404, "Unknown framework")
+    if fmt == "html":
+        return HTMLResponse(compliance.to_html(r, p.org_name), headers={"Content-Disposition": f'attachment; filename="evidence-{framework}.html"'})
+    return r
+
+
 @router.get("/scan-profiles")
 def scan_profiles(request: Request):
     """What each web scan profile tests and whether the org's plan includes it (for the New scan form)."""

@@ -124,6 +124,10 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
     "platform.ticketing": {"division": "platform", "label": "Ticketing integrations",
                            "detail": "Create GitHub Issues, Jira or Linear tickets from findings, with ticket status synced back.",
                            "implemented": True},
+    "platform.compliance": {"division": "platform", "label": "Compliance evidence center",
+                            "detail": "Findings and test coverage mapped to SOC 2, ISO 27001, PCI DSS, GDPR, OWASP ASVS and the OWASP "
+                                      "Top 10, with downloadable evidence reports. Supports audits; does not certify compliance.",
+                            "implemented": True},
     "platform.white_label": {"division": "platform", "label": "White-label reports", "detail": "Agency branding on reports.",
                              "implemented": False},
     "platform.cicd": {"division": "platform", "label": "CI/CD security gates",
@@ -210,9 +214,9 @@ DEFAULT_CATALOG: Dict[str, Any] = {
         },
     },
     # Platform capabilities are granted by the highest tier held in any division.
-    "platform": {"free": [], "essential": [], "professional": ["platform.cross_domain_paths", "platform.ticketing"],
+    "platform": {"free": [], "essential": [], "professional": ["platform.cross_domain_paths", "platform.ticketing", "platform.compliance"],
                  "enterprise": ["platform.sso", "platform.white_label", "platform.cicd", "platform.cross_domain_paths",
-                                "platform.ticketing"]},
+                                "platform.ticketing", "platform.compliance"]},
     "seats": {"free": 1, "essential": 3, "professional": 10, "enterprise": 50},
     # A plan is either a single division tier ("web:professional") or a bundle of division tiers.
     "bundles": {
