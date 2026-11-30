@@ -56,6 +56,13 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
     "web.asm_discovery": {"division": "web", "label": "Attack surface discovery",
                           "detail": "Verified-domain subdomain discovery (certificate transparency, DNS), DNS and TLS analysis, "
                                     "exposed services and forgotten staging/dev hosts.", "implemented": True},
+    "web.license_risk": {"division": "web", "label": "Licence risk",
+                         "detail": "Every dependency's licence, flagging network copyleft (AGPL, SSPL), GPL, non-commercial and "
+                                   "unlicensed packages, with licences in the CycloneDX SBOM.", "implemented": True},
+    "web.iac_scan": {"division": "web", "label": "Infrastructure-as-code scanning",
+                     "detail": "Terraform, CloudFormation, Kubernetes manifests, Dockerfiles and docker-compose checked for public "
+                               "storage, open ports, unencrypted data, wildcard IAM, privileged containers and hard-coded secrets.",
+                     "implemented": True},
     "web.dependency_scan": {"division": "web", "label": "Dependency vulnerability detection",
                             "detail": "Repository manifests and lockfiles checked against OSV, with CISA KEV and EPSS context and an SBOM.",
                             "implemented": True},
@@ -175,7 +182,7 @@ def _tier(price, caps, **limits):
 
 _WEB_FREE = ["web.passive_scan", "web.remediation_suggest"]
 _WEB_ESS = _WEB_FREE + ["web.active_scan", "web.api_basic", "web.dependency_scan", "web.scheduled_scans", "web.asm_discovery",
-                         "web.nuclei"]
+                         "web.nuclei", "web.license_risk", "web.iac_scan"]
 _WEB_PRO = _WEB_ESS + ["web.authenticated_scan", "web.api_advanced", "web.autonomous_pentest", "web.continuous_monitoring",
                        "web.browser_testing",
                        "web.source_correlation", "web.remediation_assisted", "web.remediation_ai"]

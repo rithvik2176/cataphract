@@ -515,3 +515,23 @@ Run on Docker 29.9 (Docker Desktop, linux/amd64):
   - a relative local-repository path now resolves inside the configured repository root (escape attempts are still refused; tested);
   - vulnerable-dependency findings are always classed as components, whatever CWE their advisory carries.
 - **Result:** all four planted web flaws end in a *ready* fix job with a regression test that fails before the patch and passes after. Tests: 217, passing.
+
+## 22. Licence risk and infrastructure-as-code scanning (2026-11-30)
+
+- **Licence risk** (`intel/licenses.py`, `web.license_risk`, Essential and above).
+  - Every dependency scan records each package's licence and a category: permissive, public domain, weak, strong or network copyleft, non-commercial, or unknown.
+  - It flags what needs a decision, explains why, and lists the most restrictive first.
+  - SPDX `OR` takes the most permissive choice and `AND` the strictest.
+  - **Sources:** licences in lockfiles first (npm, Composer), then deps.dev (npm, PyPI, Go, Cargo, Maven, NuGet), cached for 30 days. The feed URL is operator-set, with an https check in production, and `CATAPHRACT_LICENSES=0` disables lookups.
+  - The CycloneDX SBOM now lists every package with its licence, not only the vulnerable ones.
+  - **Verified against the live deps.dev API** for npm, scoped npm, PyPI, Go and Cargo, including dual licences and "non-standard".
+- **IaC scanning** (`codeintel/iac.py`, `web.iac_scan`, Essential and above).
+  - Covers Terraform, CloudFormation (YAML with short-form tags, or JSON), Kubernetes, Dockerfiles and docker-compose. No new dependencies: it uses a small Terraform block parser and PyYAML.
+  - **Terraform constructs handled:** heredoc and `jsonencode` policies, `dynamic` blocks, standalone rules and policy documents.
+  - Results appear on the repository page as a full-width **Infrastructure as code** card, with file, line, resource and fix.
+  - Each finding classifies into the vulnerability taxonomy (CWE-732 was added to access control).
+  - Cataphract's own Dockerfile and compose files scan clean.
+- **Both are enforced server-side:** results are withheld for plans without the capability.
+- **Found and fixed:** the dependency scanner silently skipped every package whose name starts with "http" (`httpx`, `httpcore`, `httplib2`). It treated those lines as URL requirements, so the packages were never checked for advisories.
+- **End to end on testrepos/acme-shop** (now with a Dockerfile, a Kubernetes manifest and Terraform): all 12 planted IaC issues found, a variable-supplied password correctly not flagged, and all 7 packages with licences and a complete SBOM.
+- **Tests:** 247, passing.

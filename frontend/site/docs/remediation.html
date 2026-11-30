@@ -73,6 +73,37 @@ proves it on the live system.</p>
 <p><code>POST /api/repos</code> adds a repository. Give it <code>targets</code>: the URLs it serves, so findings on those hosts suggest this
 repository. <code>POST /api/repos/{id}/analyze</code> clones the chosen branch and builds the code-intelligence inventory: routes,
 an AST index, the module dependency graph and Semgrep results.</p>
+<p><strong>Infrastructure as code</strong> (Essential and above, <code>web.iac_scan</code>): the same analysis checks the repository's Terraform,
+CloudFormation (YAML or JSON), Kubernetes manifests, Dockerfiles and docker-compose files. Nothing is applied or run.</p>
+<table>
+<thead>
+<tr>
+<th>Where</th>
+<th>Finds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Terraform, CloudFormation</td>
+<td>Public S3 buckets and disabled Block Public Access; security groups open to the internet on admin, database or all ports (and on ports set by variables); public or unencrypted databases; unencrypted EBS; IAM policies allowing <code>*</code> on <code>*</code> (inline JSON, heredocs, <code>jsonencode</code> and policy documents); IMDSv1; hard-coded credentials</td>
+</tr>
+<tr>
+<td>Kubernetes</td>
+<td>Privileged containers, dangerous capabilities, root users, privilege escalation, host network/PID/IPC, hostPath mounts, unpinned images, missing resource limits, secrets written into env</td>
+</tr>
+<tr>
+<td>Dockerfile</td>
+<td>Running as root, unpinned base images, <code>ADD</code> from a URL, <code>curl … | sh</code>, secrets in <code>ENV</code>/<code>ARG</code></td>
+</tr>
+<tr>
+<td>docker-compose</td>
+<td>Privileged services, host networking, literal secrets in <code>environment</code></td>
+</tr>
+</tbody>
+</table>
+<p>Each issue shows the file, line, resource and the fix, on the repository page under <strong>Infrastructure as code</strong>. The
+checks mirror the live AWS checks in <a href="/docs/cloud-security">Cloud security</a>, so a misconfiguration is caught before
+it's deployed as well as after.</p>
 <p><strong>Access review:</strong> <code>GET /api/repos/{id}/access</code> reads the permissions actually granted, live from GitHub or GitLab,
 next to what Cataphract needs per operation, and flags any excess.</p>
 <h2 id="repository-policy">Repository policy</h2>

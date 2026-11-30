@@ -82,8 +82,65 @@ manifests: <code>requirements*.txt</code>, <code>poetry.lock</code>, <code>Pipfi
 <li>Packages are labelled direct or transitive; unpinned requirements are listed because they can't be matched exactly.</li>
 <li>For direct Python and npm dependencies, Cataphract checks whether the package is imported anywhere (a labelled
   heuristic that lowers priority when it isn't).</li>
-<li>Export as CycloneDX 1.5 JSON: <code>GET /api/intel/dependency-scans/{id}/sbom.json</code>.</li>
+<li>Export as CycloneDX 1.5 JSON: <code>GET /api/intel/dependency-scans/{id}/sbom.json</code>. It lists every package found, with its
+  licence, and the advisories affecting each.</li>
 </ul>
+<h2 id="licence-risk">Licence risk</h2>
+<p>Every dependency scan (Essential and above, <code>web.license_risk</code>) also records each package's licence and flags the ones
+that need a decision:</p>
+<table>
+<thead>
+<tr>
+<th>Category</th>
+<th>Examples</th>
+<th>Flagged as</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Network copyleft</td>
+<td>AGPL, SSPL, OSL</td>
+<td>high</td>
+<td>Running it in a web service may require releasing your source</td>
+</tr>
+<tr>
+<td>Non-commercial / source-available</td>
+<td>CC-BY-NC, BUSL, Elastic, Commons Clause</td>
+<td>high</td>
+<td>Commercial or as-a-service use is restricted</td>
+</tr>
+<tr>
+<td>Strong copyleft</td>
+<td>GPL</td>
+<td>medium</td>
+<td>Distributing your software may require releasing it under the GPL</td>
+</tr>
+<tr>
+<td>Unknown or non-standard</td>
+<td>none declared, custom terms</td>
+<td>low</td>
+<td>No rights are granted without a licence; custom terms need reading</td>
+</tr>
+<tr>
+<td>Weak copyleft</td>
+<td>LGPL, MPL, EPL</td>
+<td>info</td>
+<td>Changes to the package itself must be shared</td>
+</tr>
+<tr>
+<td>Permissive, public domain</td>
+<td>MIT, Apache-2.0, BSD, ISC, Unlicense, CC0</td>
+<td>not flagged</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>SPDX expressions are read the way the law reads them: <code>MIT OR GPL-3.0</code> lets you choose MIT (permissive), while
+<code>MIT AND GPL-2.0</code> means both apply (GPL). Licences come from the lockfile where it records them (<code>package-lock.json</code>,
+<code>composer.lock</code>), otherwise from <a href="https://deps.dev">deps.dev</a> for npm, PyPI, Go, Cargo, Maven and NuGet, cached for 30
+days. Only package names and versions are sent. Operators can point <code>CATAPHRACT_DEPSDEV_API</code> elsewhere or set
+<code>CATAPHRACT_LICENSES=0</code> to use lockfile licences only. This is guidance for your legal review, not legal advice.</p>
 <h2 id="the-posture-score">The posture score</h2>
 <p><code>GET /api/posture</code> gives one number per organization, plus one per <strong>lens</strong>: Web, API, Cloud, AI and Identity &amp;
 access, each 0–100.</p>
@@ -171,7 +228,7 @@ controls:</p>
 <p>Each control is <strong>issues found</strong> (with the findings), <strong>tested, no open issues</strong> (with the tests that ran), or <strong>not
 assessed</strong>. A control is never shown as passing without a test that ran. <code>?fmt=html</code> exports the evidence pack.</p>
 <p>This is technical evidence for an auditor, not a certification or an attestation of compliance, and every view says
-so.</p></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#threat-intelligence-prioritization">Threat-intelligence prioritization</a><a class="l2" href="#dependency-scanning">Dependency scanning</a><a class="l2" href="#the-posture-score">The posture score</a><a class="l2" href="#the-attack-graph">The attack graph</a><a class="l2" href="#compliance-evidence">Compliance evidence</a></aside></div></main>
+so.</p></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#threat-intelligence-prioritization">Threat-intelligence prioritization</a><a class="l2" href="#dependency-scanning">Dependency scanning</a><a class="l2" href="#licence-risk">Licence risk</a><a class="l2" href="#the-posture-score">The posture score</a><a class="l2" href="#the-attack-graph">The attack graph</a><a class="l2" href="#compliance-evidence">Compliance evidence</a></aside></div></main>
 <footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
 <p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
 <div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>

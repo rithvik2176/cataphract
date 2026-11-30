@@ -374,6 +374,7 @@ credits and the 14-day Professional trial, and **ARCHITECTURE.md** for how the g
 | `ANTHROPIC_API_KEY` | – | credentials for LLM agents (also requires the org-level opt-in) |
 | `CATAPHRACT_INTEL`, `CATAPHRACT_INTEL_REFRESH_HOURS` | `1`, `12` | threat-intelligence feeds and their refresh interval |
 | `CATAPHRACT_KEV_URL`, `CATAPHRACT_EPSS_API`, `CATAPHRACT_OSV_API` | CISA, FIRST, OSV.dev | feed endpoints (https required in production) |
+| `CATAPHRACT_DEPSDEV_API`, `CATAPHRACT_LICENSES` | deps.dev, `1` | dependency licence lookups (https required in production); `0` uses lockfile licences only |
 | `CATAPHRACT_LLM_MODEL`, `CATAPHRACT_LLM_EFFORT`, `CATAPHRACT_LLM_MAX_TOKENS_PER_JOB` | `claude-opus-5-5`, `high`, `600000` | LLM agent tuning |
 
 ### GitHub App setup (minimum permissions)

@@ -53,7 +53,8 @@ def parse_requirements(text: str, rel: str) -> Tuple[List[Dep], List[Dict]]:
     deps, unpinned = [], []
     for no, raw in enumerate(text.splitlines(), 1):
         line = raw.split(" #")[0].strip()
-        if not line or line.startswith(("#", "-", "git+", "http")):
+        # URL and VCS requirements can't be matched to a version; packages *named* http... (httpx, httpcore) are fine
+        if not line or line.startswith(("#", "-", "git+", "http://", "https://", "file:")):
             continue
         m = re.match(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(\[[^\]]*\])?\s*==\s*([A-Za-z0-9._+!-]+)", line)
         if m:
@@ -93,7 +94,8 @@ def parse_package_lock(text: str, rel: str) -> List[Dep]:
             if not path or not isinstance(meta, dict) or not meta.get("version") or meta.get("link"):
                 continue
             name = meta.get("name") or path.split("node_modules/")[-1]
-            deps.append(Dep(ecosystem="npm", name=name, version=meta["version"], file=rel, line=_line_of(text, f'"{path}"'), direct=False))
+            deps.append(Dep(ecosystem="npm", name=name, version=meta["version"], file=rel, line=_line_of(text, f'"{path}"'), direct=False,
+                            license=meta.get("license") if isinstance(meta.get("license"), str) else None))
         return deps
 
     def walk(d: Dict):
@@ -149,8 +151,10 @@ def parse_composer_lock(text: str, rel: str) -> List[Dep]:
     for sect in ("packages", "packages-dev"):
         for p in data.get(sect) or []:
             if p.get("name") and p.get("version"):
+                lic = p.get("license")
                 deps.append(Dep(ecosystem="Packagist", name=p["name"], version=str(p["version"]).lstrip("v"), file=rel,
-                                line=_line_of(text, f'"name": "{p["name"]}"'), direct=False))
+                                line=_line_of(text, f'"name": "{p["name"]}"'), direct=False,
+                                license=" OR ".join(lic) if isinstance(lic, list) and lic else (lic if isinstance(lic, str) else None)))
     return deps
 
 
@@ -424,6 +428,10 @@ async def run(org_id: str, scan_id: str) -> None:
         ids = await feeds.osv_query(deps) if deps else []
         details = await feeds.osv_details([i for lst in ids for i in lst])
         findings = build_findings(deps, ids, details, code)
+        from . import licenses
+        from .. import entitlements
+        lic = (licenses.assess(deps, await licenses.resolve(deps)) if entitlements.has(org_id, "web.license_risk")
+               else {"packages": [], "issues": [], "counts": {}, "needs_review": 0, "not_in_plan": True})
         await enrich_findings(findings)
         findings.sort(key=lambda f: -(f["intel"].get("score") or 0))
         feeds.record_exposures(org_id, "repository", repo["id"],
@@ -431,9 +439,10 @@ async def run(org_id: str, scan_id: str) -> None:
         from ..risk import summarize
         summary = summarize(findings)
         summary.update(packages=len(deps), manifests=len(inv["files"]), vulnerable_packages=len(findings),
-                       unpinned=len(inv["unpinned"]), ecosystems=sorted({d["ecosystem"] for d in deps}))
+                       unpinned=len(inv["unpinned"]), ecosystems=sorted({d["ecosystem"] for d in deps}),
+                       license_review=lic["needs_review"], license_counts=lic["counts"])
         doc = {"findings": findings, "manifests": inv["files"], "unpinned": inv["unpinned"], "errors": inv["errors"],
-               "truncated": inv["truncated"]}
+               "truncated": inv["truncated"], "licenses": lic}
         store.x("UPDATE dep_scans SET status='completed', branch=?, commit_sha=?, finished=?, summary=?, doc=? WHERE id=?",
                 (branch, sha, time.time(), json.dumps(summary), json.dumps(doc), scan_id))
     except Exception as e:

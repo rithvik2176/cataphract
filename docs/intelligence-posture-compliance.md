@@ -38,7 +38,28 @@ manifests: `requirements*.txt`, `poetry.lock`, `Pipfile.lock`, `package-lock.jso
 - Packages are labelled direct or transitive; unpinned requirements are listed because they can't be matched exactly.
 - For direct Python and npm dependencies, Cataphract checks whether the package is imported anywhere (a labelled
   heuristic that lowers priority when it isn't).
-- Export as CycloneDX 1.5 JSON: `GET /api/intel/dependency-scans/{id}/sbom.json`.
+- Export as CycloneDX 1.5 JSON: `GET /api/intel/dependency-scans/{id}/sbom.json`. It lists every package found, with its
+  licence, and the advisories affecting each.
+
+## Licence risk
+
+Every dependency scan (Essential and above, `web.license_risk`) also records each package's licence and flags the ones
+that need a decision:
+
+| Category | Examples | Flagged as | Why |
+|---|---|---|---|
+| Network copyleft | AGPL, SSPL, OSL | high | Running it in a web service may require releasing your source |
+| Non-commercial / source-available | CC-BY-NC, BUSL, Elastic, Commons Clause | high | Commercial or as-a-service use is restricted |
+| Strong copyleft | GPL | medium | Distributing your software may require releasing it under the GPL |
+| Unknown or non-standard | none declared, custom terms | low | No rights are granted without a licence; custom terms need reading |
+| Weak copyleft | LGPL, MPL, EPL | info | Changes to the package itself must be shared |
+| Permissive, public domain | MIT, Apache-2.0, BSD, ISC, Unlicense, CC0 | not flagged | |
+
+SPDX expressions are read the way the law reads them: `MIT OR GPL-3.0` lets you choose MIT (permissive), while
+`MIT AND GPL-2.0` means both apply (GPL). Licences come from the lockfile where it records them (`package-lock.json`,
+`composer.lock`), otherwise from [deps.dev](https://deps.dev) for npm, PyPI, Go, Cargo, Maven and NuGet, cached for 30
+days. Only package names and versions are sent. Operators can point `CATAPHRACT_DEPSDEV_API` elsewhere or set
+`CATAPHRACT_LICENSES=0` to use lockfile licences only. This is guidance for your legal review, not legal advice.
 
 ## The posture score
 

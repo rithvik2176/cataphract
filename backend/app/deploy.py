@@ -36,7 +36,8 @@ def production_problems() -> List[str]:
             out.append(f"{name} must be an https:// URL")
     if config.BILLING and config.RAZORPAY_KEY_ID and not config.RAZORPAY_WEBHOOK_SECRET:
         out.append("CATAPHRACT_RAZORPAY_WEBHOOK_SECRET is required when Razorpay is configured (plans change only on verified webhooks)")
-    for name, url in (("CATAPHRACT_KEV_URL", config.KEV_URL), ("CATAPHRACT_EPSS_API", config.EPSS_API), ("CATAPHRACT_OSV_API", config.OSV_API)):
+    for name, url in (("CATAPHRACT_KEV_URL", config.KEV_URL), ("CATAPHRACT_EPSS_API", config.EPSS_API), ("CATAPHRACT_OSV_API", config.OSV_API),
+                      ("CATAPHRACT_DEPSDEV_API", config.DEPSDEV_API)):
         if not url.startswith("https://"):
             out.append(f"{name} must be an https:// URL (threat feeds drive prioritization and alerts)")
     return out

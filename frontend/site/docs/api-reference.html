@@ -1032,7 +1032,7 @@
 <h3 id="get-apiinteldependency-scanssid"><code>GET /api/intel/dependency-scans/{sid}</code></h3>
 <p>Access: <code>viewer</code> or above</p>
 <h3 id="get-apiinteldependency-scanssidsbomjson"><code>GET /api/intel/dependency-scans/{sid}/sbom.json</code></h3>
-<p>Vulnerable-package view as CycloneDX 1.5 JSON (components with vulnerabilities).</p>
+<p>CycloneDX 1.5 JSON: every package found (with its licence, for scans that recorded licences), plus the vulnerabilities affecting each. Older scans without licence data list the vulnerable packages only.</p>
 <p>Access: <code>viewer</code> or above</p>
 <h2 id="repositories">Repositories</h2>
 <p>GitHub/GitLab/local repositories, branches, access review and remediation policy.</p>

@@ -44,6 +44,9 @@ MAX_CONCURRENT_SCANS = int(_env("CATAPHRACT_MAX_SCANS", "OWASPSCAN_MAX_SCANS", d
 USER_AGENT = _env("CATAPHRACT_UA", "OWASPSCAN_UA", default="Cataphract/2.0 (authorized security assessment)")
 OSV_ENABLED = _env("CATAPHRACT_OSV", "OWASPSCAN_OSV", default="1") == "1"
 OSV_API = _env("CATAPHRACT_OSV_API", default="https://api.osv.dev/v1").rstrip("/")
+# Licence data for dependencies (deps.dev, Google's open-source package API). CATAPHRACT_LICENSES=0 turns lookups off.
+DEPSDEV_API = _env("CATAPHRACT_DEPSDEV_API", default="https://api.deps.dev/v3").rstrip("/")
+LICENSES_ENABLED = _env("CATAPHRACT_LICENSES", default="1") == "1"
 
 # --- E-mail alerts (SMTP) -------------------------------------------------------
 SMTP_HOST = _env("CATAPHRACT_SMTP_HOST")

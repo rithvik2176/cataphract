@@ -24,6 +24,20 @@ proves it on the live system.
 repository. `POST /api/repos/{id}/analyze` clones the chosen branch and builds the code-intelligence inventory: routes,
 an AST index, the module dependency graph and Semgrep results.
 
+**Infrastructure as code** (Essential and above, `web.iac_scan`): the same analysis checks the repository's Terraform,
+CloudFormation (YAML or JSON), Kubernetes manifests, Dockerfiles and docker-compose files. Nothing is applied or run.
+
+| Where | Finds |
+|---|---|
+| Terraform, CloudFormation | Public S3 buckets and disabled Block Public Access; security groups open to the internet on admin, database or all ports (and on ports set by variables); public or unencrypted databases; unencrypted EBS; IAM policies allowing `*` on `*` (inline JSON, heredocs, `jsonencode` and policy documents); IMDSv1; hard-coded credentials |
+| Kubernetes | Privileged containers, dangerous capabilities, root users, privilege escalation, host network/PID/IPC, hostPath mounts, unpinned images, missing resource limits, secrets written into env |
+| Dockerfile | Running as root, unpinned base images, `ADD` from a URL, `curl … | sh`, secrets in `ENV`/`ARG` |
+| docker-compose | Privileged services, host networking, literal secrets in `environment` |
+
+Each issue shows the file, line, resource and the fix, on the repository page under **Infrastructure as code**. The
+checks mirror the live AWS checks in [Cloud security](cloud-security.md), so a misconfiguration is caught before
+it's deployed as well as after.
+
 **Access review:** `GET /api/repos/{id}/access` reads the permissions actually granted, live from GitHub or GitLab,
 next to what Cataphract needs per operation, and flags any excess.
 

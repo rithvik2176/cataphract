@@ -68,6 +68,11 @@ class CodeIntel:
         self.hits = self.py.trace_all()
         self.graph = DepGraph(self.texts, self.py.trees)
         self.semgrep = run_semgrep(self.root) if with_semgrep else {"available": False, "results": [], "errors": ["skipped"]}
+        from . import iac
+        try:
+            self.iac = iac.scan(self.root)
+        except Exception as e:  # IaC parsing never breaks code analysis
+            self.iac = {"files": 0, "by_kind": {}, "findings": [], "counts": {}, "error": type(e).__name__}
         self._build_chunks()
 
     # ------------------------------------------------------------- retrieval
@@ -157,6 +162,7 @@ class CodeIntel:
                                     "function": h.function, "labels": h.labels} for h in self.hits[:200]]},
                 "semgrep": {"available": self.semgrep["available"], "count": len(self.semgrep["results"]),
                             "results": self.semgrep["results"][:200], "errors": self.semgrep["errors"]},
+                "iac": self.iac,
                 "treesitter": polyglot.treesitter_available(), "chunks": len(self.chunks),
                 "dependency_graph": self.graph.summary()}
 

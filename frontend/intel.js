@@ -146,10 +146,35 @@
       </div>
       <div class="card">${fs.length ? `<table class="tbl" id="dep-tbl"><thead><tr><th>Priority</th><th>Severity</th><th>Package</th><th>Declared at</th><th>Fixed in</th><th>Threat</th></tr></thead>
         <tbody>${depRows(fs)}</tbody></table>` : '<div class="empty">No known-vulnerable package versions found.</div>'}</div>
+      ${licenceCard(d.doc.licenses)}
       ${(d.doc.unpinned || []).length ? `<div class="card" style="margin-top:16px"><div class="card-h"><h2>Unpinned requirements</h2><span class="small muted">versions can't be matched exactly; pin them to scan precisely</span></div>
         <table class="tbl"><tbody>${d.doc.unpinned.map((u) => `<tr><td class="mono">${esc(u.name)}</td><td class="mono small">${esc(u.file)}:${esc(u.line)}</td><td class="mono small muted">${esc(u.spec)}</td></tr>`).join("")}</tbody></table></div>` : ""}
       <div class="small muted" style="margin-top:12px">Manifests: ${(d.doc.manifests || []).map((m) => `<span class="mono">${esc(m)}</span>`).join(", ") || "none found"}${d.doc.truncated ? " · results truncated" : ""}</div>`;
     view.onclick = (e) => { const tr = e.target.closest("tr[data-dep]"); if (tr) { const x = document.getElementById(`dep-x-${tr.dataset.dep}`); x.hidden = !x.hidden; } };
+  }
+
+  const LIC_LABEL = { network_copyleft: "Network copyleft", non_commercial: "Non-commercial", strong_copyleft: "Strong copyleft",
+    weak_copyleft: "Weak copyleft", unknown: "Unknown", permissive: "Permissive", public_domain: "Public domain" };
+  const LIC_SEV = { network_copyleft: "high", non_commercial: "high", strong_copyleft: "medium", unknown: "low", weak_copyleft: "info",
+    permissive: "info", public_domain: "info" };
+
+  /** Licence risk for every package in a dependency scan (scans made before licence checks have none). */
+  function licenceCard(lic) {
+    const { esc, sev } = S();
+    if (!lic) return "";
+    const counts = Object.entries(lic.counts || {}).filter(([, n]) => n);
+    const issues = lic.issues || [];
+    return `<div class="card" style="margin-top:16px"><div class="card-h"><h2>Licences</h2>
+        <span class="small muted">${lic.packages.length} package${lic.packages.length === 1 ? "" : "s"} · ${lic.needs_review} need${lic.needs_review === 1 ? "s" : ""} a decision</span></div>
+      <div class="card-b" style="display:flex;flex-wrap:wrap;gap:6px;padding-bottom:4px">${counts.map(([c, n]) =>
+        `<span class="tchip${["permissive", "public_domain"].includes(c) ? " dim" : ""}">${esc(LIC_LABEL[c] || c)} <b style="margin-left:5px">${n}</b></span>`).join("")}</div>
+      ${issues.length ? `<table class="tbl"><thead><tr><th>Risk</th><th>Package</th><th>Licence</th><th>What it means</th><th>Declared at</th></tr></thead><tbody>
+        ${issues.map((i) => `<tr><td>${sev(i.severity)}</td>
+          <td><b class="mono">${esc(i.name)}</b><span class="mono dim">@${esc(i.version)}</span><div class="small dim">${i.direct ? "direct" : "transitive"} · ${esc(i.ecosystem)}</div></td>
+          <td class="small">${esc(i.license || "none declared")}<div class="dim">${esc(i.risk)}</div></td>
+          <td class="small" style="max-width:420px">${esc(i.why)}</td>
+          <td class="mono small">${esc(i.file || "")}${i.line ? ":" + esc(i.line) : ""}</td></tr>`).join("")}</tbody></table>`
+        : '<div class="card-b small dim" style="padding-top:8px">Every package uses a permissive or public-domain licence.</div>'}</div>`;
   }
 
   /** Dependency card on the repository detail panel. */
@@ -162,7 +187,7 @@
       el.innerHTML = `<div class="card" style="margin-top:16px"><div class="card-h"><h2>Dependencies</h2><span class="small muted">lockfiles matched against OSV, ranked by KEV/EPSS</span><div class="grow"></div>
           ${can("member") ? `<button class="btn" id="dep-start" ${busy ? "disabled" : ""}>${busy ? "Scanning…" : "Scan dependencies"}</button>` : ""}</div>
         ${list.length ? `<table class="tbl"><tbody>${list.slice(0, 5).map((x) => `<tr class="click" data-href="#/intel/deps/${esc(x.id)}"><td>${pill(x.status)}</td>
-            <td class="small">${x.status === "completed" ? `${x.summary.vulnerable_packages} vulnerable of ${x.summary.packages} packages · P1 ${x.summary.priority?.tiers?.P1 ?? 0} · KEV ${x.summary.priority?.kev_findings ?? 0}` : esc(x.error || "")}</td>
+            <td class="small">${x.status === "completed" ? `${x.summary.vulnerable_packages} vulnerable of ${x.summary.packages} packages · P1 ${x.summary.priority?.tiers?.P1 ?? 0} · KEV ${x.summary.priority?.kev_findings ?? 0}${x.summary.license_review ? ` · ${x.summary.license_review} licence${x.summary.license_review === 1 ? "" : "s"} to review` : ""}` : esc(x.error || "")}</td>
             <td class="small muted">${esc(x.branch || "")} ${ago(x.created)}</td></tr>`).join("")}</tbody></table>` : '<div class="card-b dim small">No dependency scans yet.</div>'}</div>`;
       el.onclick = (e) => { const tr = e.target.closest("tr[data-href]"); if (tr) location.hash = tr.dataset.href; };
       document.getElementById("dep-start")?.addEventListener("click", async () => {

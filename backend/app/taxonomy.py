@@ -26,7 +26,7 @@ CLASSES: List[Dict] = [
     {"id": "access", "name": "Access control and authorization",
      "desc": "Users reaching data or functions they shouldn't: IDOR/BOLA, missing function-level checks, path traversal, "
              "forced browsing, open redirects, CSRF, mass assignment and privilege issues.",
-     "cwes": [22, 23, 35, 59, 213, 250, 269, 284, 285, 352, 425, 601, 639, 650, 862, 863, 915, 1220]},
+     "cwes": [22, 23, 35, 59, 213, 250, 269, 284, 285, 352, 425, 601, 639, 650, 732, 862, 863, 915, 1220]},
     {"id": "ssrf", "name": "Server-side request forgery",
      "desc": "The server fetching attacker-chosen URLs, including cloud metadata and internal services.",
      "cwes": [918]},

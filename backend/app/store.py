@@ -120,6 +120,8 @@ def init():
     ticketing.init()
     from . import agency
     agency.init()
+    from .intel import licenses
+    licenses.init()
 
 
 def new_id(prefix: str) -> str:

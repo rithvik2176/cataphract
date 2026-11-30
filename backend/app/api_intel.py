@@ -136,18 +136,29 @@ def get_dependency_scan(sid: str, request: Request):
 
 @router.get("/intel/dependency-scans/{sid}/sbom.json")
 def sbom(sid: str, request: Request):
-    """Vulnerable-package view as CycloneDX 1.5 JSON (components with vulnerabilities)."""
+    """CycloneDX 1.5 JSON: every package found (with its licence, for scans that recorded licences), plus the
+    vulnerabilities affecting each. Older scans without licence data list the vulnerable packages only."""
     p = security.require(request)
     r = service.load_dep_scan(p.org_id, sid)
     if not r or r["status"] != "completed":
         raise HTTPException(404, "Dependency scan not found")
     purl_type = {"PyPI": "pypi", "npm": "npm", "Go": "golang", "crates.io": "cargo", "RubyGems": "gem", "Packagist": "composer"}
-    comps, vulns = [], []
+    comps, vulns, refs = [], [], set()
+
+    def component(eco, name, ver, lic=None):
+        ref = f"pkg:{purl_type.get(eco, eco.lower())}/{name}@{ver}"
+        if ref not in refs:
+            refs.add(ref)
+            c = {"type": "library", "bom-ref": ref, "name": name, "version": ver, "purl": ref}
+            if lic:
+                c["licenses"] = [{"expression": lic}] if (" OR " in lic or " AND " in lic) else [{"license": {"id": lic}}]
+            comps.append(c)
+        return ref
+    for pk in (r["doc"].get("licenses") or {}).get("packages", []):
+        component(pk["ecosystem"], pk["name"], pk["version"], pk.get("license"))
     for f in r["doc"].get("findings", []):
         name, ver = f["parameter"].rsplit("@", 1)
-        eco = f["evidence"]["ecosystem"]
-        ref = f"pkg:{purl_type.get(eco, eco.lower())}/{name}@{ver}"
-        comps.append({"type": "library", "bom-ref": ref, "name": name, "version": ver, "purl": ref})
+        ref = component(f["evidence"]["ecosystem"], name, ver)
         for a in f["evidence"]["advisories"]:
             vulns.append({"id": a["id"], "source": {"name": "OSV", "url": a["url"]}, "description": a["summary"],
                           "ratings": [{"score": a["cvss"], "method": "CVSSv3"}], "affects": [{"ref": ref}],

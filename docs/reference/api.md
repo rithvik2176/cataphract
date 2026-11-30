@@ -572,7 +572,7 @@ Access: `viewer` or above
 
 ### `GET /api/intel/dependency-scans/{sid}/sbom.json`
 
-Vulnerable-package view as CycloneDX 1.5 JSON (components with vulnerabilities).
+CycloneDX 1.5 JSON: every package found (with its licence, for scans that recorded licences), plus the vulnerabilities affecting each. Older scans without licence data list the vulnerable packages only.
 
 Access: `viewer` or above
 

@@ -326,6 +326,9 @@ async def analyze_repo(repo_id: str, request: Request):
         intel = await asyncio.to_thread(analyze_branch, repo)
     except (ProviderError, gitops.GitError) as e:
         _err(e)
+    from . import entitlements
+    if not entitlements.has(p.org_id, "web.iac_scan"):   # plan gate: the scan ran with the analysis, the results are withheld
+        intel["iac"] = {"files": 0, "by_kind": {}, "findings": [], "counts": {}, "not_in_plan": True}
     store.x("UPDATE repositories SET intel=? WHERE id=?", (json.dumps(intel), repo_id))
     store.audit(p.org_id, p.user_id, "repo.analyze", repo["full_name"], ip=security.client_ip(request))
     return intel

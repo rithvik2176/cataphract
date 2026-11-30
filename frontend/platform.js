@@ -291,7 +291,7 @@
           <div class="row"><input class="inp" id="rd-targets" value="${esc((r.targets || []).join(", "))}" ${admin ? "" : "disabled"}>${admin ? `<button class="btn" id="rd-save">Save</button>` : ""}</div>
           <div class="hint">Findings on these hosts pre-select this repository for remediation.</div></div>
         <div id="rd-intel">${r.intel ? intelHtml(r.intel) : '<div class="dim small">Run “Analyze codebase” to build the code-intelligence map.</div>'}</div>
-      </div></div><div id="rd-access"></div><div id="rd-deps"></div>`;
+      </div></div><div id="rd-iac">${r.intel ? iacHtml(r.intel.iac) : ""}</div><div id="rd-access"></div><div id="rd-deps"></div>`;
     accessCard(document.getElementById("rd-access"), r);
     window.CataphractIntel?.repoCard(document.getElementById("rd-deps"), r);
     el.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -312,7 +312,7 @@
     });
     document.getElementById("rd-analyze")?.addEventListener("click", async (e) => {
       e.target.disabled = true; e.target.textContent = "Analyzing…";
-      try { const intel = await api(`/api/repos/${r.id}/analyze`, { method: "POST" }); document.getElementById("rd-intel").innerHTML = intelHtml(intel); toast(`Analyzed in ${intel.duration_s}s`); }
+      try { const intel = await api(`/api/repos/${r.id}/analyze`, { method: "POST" }); document.getElementById("rd-intel").innerHTML = intelHtml(intel); document.getElementById("rd-iac").innerHTML = iacHtml(intel.iac); toast(`Analyzed in ${intel.duration_s}s`); }
       catch (err) { toast(err.message); }
       e.target.disabled = false; e.target.textContent = "Analyze codebase";
     });
@@ -331,9 +331,25 @@
       ${catLine("authentication", "Auth")}${catLine("database", "Database")}${catLine("input_validation", "Validation")}${catLine("security_middleware", "Middleware")}
       <dt>Taint paths</dt><dd>${i.taint.request_bound} request-bound / ${i.taint.total} total ${Object.entries(i.taint.by_class || {}).map(([k, v]) => `<span class="tag">${esc(k)} ${v}</span>`).join(" ")}</dd>
       <dt>Semgrep</dt><dd>${i.semgrep.available ? `${i.semgrep.count} result(s)` : "not installed"} · Tree-sitter ${i.treesitter ? "on" : "off"}</dd>
+      <dt>Infrastructure</dt><dd>${i.iac && i.iac.files ? `${i.iac.files} file${i.iac.files === 1 ? "" : "s"} (${Object.entries(i.iac.by_kind).map(([k, n]) => `${esc(k)} ${n}`).join(", ")}) · ${(i.iac.findings || []).length} issue${(i.iac.findings || []).length === 1 ? "" : "s"}` : '<span class="dim">no Terraform, CloudFormation, Kubernetes, Dockerfile or compose files</span>'}</dd>
       ${i.dependency_graph ? `<dt>Module graph</dt><dd>${i.dependency_graph.files} files · ${i.dependency_graph.edges} import${i.dependency_graph.edges === 1 ? "" : "s"}${(i.dependency_graph.cycles || []).length ? ` · <span style="color:var(--warn)">${i.dependency_graph.cycles.length} import cycle(s)</span>` : ""}
         ${(i.dependency_graph.most_depended_on || []).slice(0, 3).map((m) => `<div class="dim mono">${esc(m.file)} ← ${m.dependents}</div>`).join("")}</dd>` : ""}
     </dl>`;
+  }
+
+  /** Infrastructure-as-code findings from the latest analysis; the fix shows under each row. */
+  function iacHtml(iac) {
+    const { esc, sev } = S();
+    const fs = (iac && iac.findings) || [];
+    if (!fs.length) return "";
+    const c = (iac && iac.counts) || {};
+    return `<div class="card" style="margin-top:16px"><div class="card-h"><h2>Infrastructure as code</h2>
+        <span class="small muted">${["high", "medium", "low"].filter((k) => c[k]).map((k) => `${c[k]} ${k}`).join(" · ")} · ${iac.files} file${iac.files === 1 ? "" : "s"}</span></div>
+      <table class="tbl"><thead><tr><th>Severity</th><th>Issue</th><th>Resource</th><th>Where</th></tr></thead><tbody>
+      ${fs.slice(0, 50).map((f) => `<tr><td>${sev(f.severity)}</td>
+        <td><b>${esc(f.title)}</b><div class="small muted" style="max-width:520px">${esc(f.description)}</div><div class="small" style="margin-top:3px"><span class="dim">Fix:</span> ${esc(f.remediation)}</div></td>
+        <td class="mono small">${esc(f.resource)}</td><td class="mono small">${esc(f.file)}:${esc(f.line)}<div class="dim">${esc(f.kind)}</div></td></tr>`).join("")}
+      </tbody></table>${fs.length > 50 ? `<div class="card-b small dim">${fs.length - 50} more not shown</div>` : ""}</div>`;
   }
 
   // ============================================================ remediate from a finding
