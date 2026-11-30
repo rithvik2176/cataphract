@@ -42,7 +42,17 @@ Back up three things, all of them encrypted and off-host:
 4. Check `/readyz` (database, scheduler and secrets must all be `ok`), then sign in as a platform admin and open `/#/admin`. Check the integration status and that the org count matches.
 5. Runs that were in flight at backup time show as failed or interrupted. Assessments, agent runs, retests and pentests are never resumed half-way; users start them again.
 
-Test a restore into a scratch environment every quarter. A backup you haven't restored isn't a backup.
+Test a restore every quarter. A backup you haven't restored isn't a backup. `deploy/restore_drill.py` automates this:
+
+- It dumps the live database and restores it into a new scratch database on the same server. The source is only read.
+- It fails if a table is missing, if any table has more rows than the source, if any stored secret doesn't decrypt with `CATAPHRACT_MASTER_KEY`, or if the app can't initialise against the copy.
+- The scratch database is dropped at the end; `--keep` keeps it. Exit code 0 means pass.
+
+```
+CATAPHRACT_DATABASE_URL=... CATAPHRACT_MASTER_KEY=... python deploy/restore_drill.py --pg-bin /usr/lib/postgresql/16/bin
+```
+
+Run it from any host with the PostgreSQL 16 client tools that can reach the database. Development result (2026-11-30): 44 tables and 4,171 rows restored in 4 s, PASS. The same database with a wrong master key: FAIL, as intended.
 
 ## Scale
 
@@ -52,7 +62,9 @@ Test a restore into a scratch environment every quarter. A backup you haven't re
 - **Workers** (`CATAPHRACT_ROLE=worker`):
   - claim tasks with leases and heartbeats; one worker holds the scheduler lease;
   - `CATAPHRACT_WORKER_CONCURRENCY` sets parallel jobs per worker;
-  - browser testing needs Chromium in the worker image (`python -m playwright install --with-deps chromium`).
+  - use the `worker` image target, which adds headless Chromium for browser testing. Compose builds it with `shm_size: 256m`.
+  - Chromium runs with its own sandbox off (Playwright's default), so the container is the isolation boundary: non-root, read-only root filesystem, all capabilities dropped, `no-new-privileges`.
+  - Nuclei is optional. Build with `--build-arg NUCLEI_VERSION=<x.y.z> --build-arg NUCLEI_SHA256=<sha256 of nuclei_<x.y.z>_linux_amd64.zip>`. The build fails if the checksum doesn't match. Templates are fetched at build time, so rebuild to update them.
 - **Egress:** run workers on a network that only allows outbound internet. The SSRF guard blocks private and metadata ranges in code, but network policy is the second layer. Nuclei and Chromium make their own connections; Chromium is origin-pinned in code, Nuclei is not.
 
 ## Load-test baseline

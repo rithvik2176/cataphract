@@ -6,8 +6,6 @@
 # which is why it trusts X-Forwarded-* headers. API nodes and workers share the data
 # volume (repository clones / worktrees) and the database.
 x-cataphract: &cataphract
-  build: .
-  image: cataphract:latest
   env_file: .env
   environment: &cataphract-env
     CATAPHRACT_PUBLIC_URL: https://${CATAPHRACT_DOMAIN:?set CATAPHRACT_DOMAIN in .env}
@@ -31,6 +29,8 @@ x-cataphract: &cataphract
 services:
   cataphract:
     <<: *cataphract
+    build: {context: ., target: api}
+    image: cataphract:api
     environment:
       <<: *cataphract-env
       CATAPHRACT_ROLE: api
@@ -38,10 +38,14 @@ services:
 
   worker:
     <<: *cataphract
+    # Adds headless Chromium (browser-based testing). For Nuclei, build with
+    #   docker compose build --build-arg NUCLEI_VERSION=... --build-arg NUCLEI_SHA256=... worker
+    build: {context: ., target: worker}
+    image: cataphract:worker
     environment:
       <<: *cataphract-env
       CATAPHRACT_ROLE: worker
-    command: ["python", "-m", "app.worker"]
+    shm_size: 256m   # Chromium uses /dev/shm; Docker's 64 MB default crashes tabs
     healthcheck:
       disable: true
 

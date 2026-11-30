@@ -128,4 +128,6 @@ Phase 3 code milestones are complete. What remains, in priority order:
    - a real AWS account with the CloudFormation role;
    - the real Nuclei binary in a worker image;
    - the GitHub Action in a real repository.
-2. **Production rollout:** a Docker image build with Chromium for workers, a PostgreSQL restore drill, and a load test on production hardware.
+2. **Production rollout:** the worker image target with Chromium and the restore drill are done. What's left:
+   - `docker compose build` on a Docker host;
+   - a load test on production hardware.

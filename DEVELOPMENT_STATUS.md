@@ -1,6 +1,6 @@
 # Cataphract: development status
 
-Last updated: 2026-11-29. Branch: `phase-3-expansion`. Phase 3 milestone reached: **Milestones 1–8 complete in code.** Agency mode, white-label and executive reports are now built too. Still open: sandbox or real-account verification of the external integrations (see section 13).
+Last updated: 2026-11-29. Branch: `phase-3-expansion`. Phase 3 milestone reached: **Milestones 1–8 complete in code.** Agency mode, white-label and executive reports are now built too. Production rollout tooling (worker image, restore drill) is in place. Still open: building the images on a Docker host, and sandbox or real-account verification of the external integrations (see section 13).
 
 This file records what exists and how complete it is. Status labels:
 
@@ -396,3 +396,18 @@ This file records what exists and how complete it is. Status labels:
   - They download as HTML from the Posture page, and every report carries a footer saying it is not a certification.
 - **Verified live:** on the dev server, the Clients page and branding form render with no console errors. The HTML download returns 200 as an attachment; the JSON report showed 25 risks and 3 recommendations.
 - **Tests:** 193, passing.
+
+## 15. Production rollout tooling
+
+- **Images:** the `Dockerfile` has two targets.
+  - `api` is the default: web nodes, no browser.
+  - `worker` adds headless Chromium (Playwright, `PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright`). It can also include a Nuclei binary, pinned by version and verified by SHA-256, with templates baked in at build time.
+  - Compose builds each service from its own target and gives workers `shm_size: 256m`.
+- **Restore drill:** `deploy/restore_drill.py` (see `docs/OPERATIONS.md`).
+  - Run against the development PostgreSQL: PASS (44 tables, 4,171 rows, the encrypted secret decrypts, the app initialises on the copy).
+  - With a wrong master key: FAIL, with exit code 1.
+- **Not verified here:**
+  - the image build itself. Docker Desktop is installed, but its engine didn't start in this session;
+  - a load test on production hardware.
+
+  Both need a running Docker host. The development load-test baseline is in `docs/OPERATIONS.md`.
