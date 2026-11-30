@@ -251,7 +251,9 @@ def api_verifications(fingerprint: str, request: Request):
 def api_list(request: Request):
     p = security.require(request)
     m = get_manager()
-    out = db.list_scans(p.org_id)
+    cutoffs = {d: entitlements.history_cutoff(p.org_id, d) for d in ("web", "cloud", "ai")}
+    out = [r for r in db.list_scans(p.org_id)
+           if cutoffs.get(r.get("division") or "web") is None or (r["created"] or 0) >= cutoffs[r.get("division") or "web"]]
     for row in out:
         live = m.active.get(row["id"])
         if live and live.org_id == p.org_id:
@@ -267,6 +269,7 @@ def scan_doc(org_id: str, scan_id: str, since: int = 0):
     d = db.get(scan_id, org_id)
     if not d:
         raise HTTPException(404, "Scan not found")
+    entitlements.check_history(org_id, d.get("division"), d.get("created"))
     if since:
         d["events"] = d.get("events", [])[since:] if since < d.get("event_count", 0) else []
     if d.get("findings") and d.get("status") == "completed":

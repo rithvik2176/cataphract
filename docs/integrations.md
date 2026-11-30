@@ -1,0 +1,135 @@
+# Integrations
+
+## API keys
+
+Organization API keys let pipelines use Cataphract without a browser session. Creating them needs Enterprise
+(`platform.cicd`) and the `admin` role: **Settings → API keys**, or `POST /api/org/api-keys` with a `name`.
+
+- The key looks like `ctph_<16 hex>_<secret>` and is shown **once**. Only a hash is stored.
+- Send it as `Authorization: Bearer ctph_...`. Bearer requests don't need the CSRF header.
+- A key acts as a `member` of its organization, but **only** on this allow-list. Every other endpoint refuses it:
+
+| Allowed | |
+|---|---|
+| `POST /api/scans` | Start a scan |
+| `GET /api/scans`, `GET /api/scans/{id}` | Read scans |
+| `GET /api/scans/{id}/report.{json,sarif,html,csv}` | Reports |
+| `GET /api/ci/scans/{id}/gate` | The CI gate |
+| `GET /api/org/billing` | Plan and credits |
+
+- Keys stop working if the plan loses CI/CD, and can be revoked at any time (`DELETE /api/org/api-keys/{id}`). Key
+  creation and revocation are audited, and actions taken with a key are recorded under the admin who created it.
+
+## The CI/CD gate
+
+`GET /api/ci/scans/{id}/gate?fail_on=high` evaluates a scan for a pipeline. `fail_on` is `critical`, `high`, `medium`,
+`low` or `info`.
+
+```json
+{"scan_id": "...", "status": "completed", "done": true, "passed": false, "fail_on": "high",
+ "counts": {"critical": 1, "high": 2, "medium": 4, "low": 3, "info": 1},
+ "blocking": [{"id": "...", "severity": "critical", "title": "SQL injection", "url": "https://...", "status": "confirmed"}],
+ "sarif_url": "/api/scans/.../report.sarif"}
+```
+
+- `done` is true once the scan finished (completed, failed or cancelled). Poll until then.
+- `passed` is true only if the scan **completed** and no confirmed or potential finding is at or above `fail_on`. A
+  failed or cancelled scan never passes.
+
+### GitHub Actions
+
+Copy `integrations/github-action/` into your repository (or reference it from a repository you control), store the key
+as a secret, and scan a deployed environment:
+
+```yaml
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, security-events: write }
+    steps:
+      - uses: actions/checkout@v4
+      - id: cataphract
+        uses: ./.github/actions/cataphract      # where you placed action.yml
+        with:
+          api-url: https://cataphract.example.com
+          api-key: ${{ secrets.CATAPHRACT_API_KEY }}
+          target: https://staging.example.com
+          profile: advanced        # basic | advanced | authenticated
+          fail-on: high            # critical | high | medium | low | info
+          timeout-minutes: 30
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with: { sarif_file: cataphract.sarif }
+```
+
+Outputs: `scan-id` and `passed`. Blocking findings appear as error annotations; the SARIF file feeds GitHub code
+scanning.
+
+### GitLab CI
+
+Copy `integrations/gitlab/cataphract.gitlab-ci.yml` into your repository and include it:
+
+```yaml
+include:
+  - local: ci/cataphract.gitlab-ci.yml
+```
+
+Set CI/CD variables `CATAPHRACT_URL`, `CATAPHRACT_API_KEY` (masked) and `CATAPHRACT_TARGET`; optionally
+`CATAPHRACT_FAIL_ON` (default `high`), `CATAPHRACT_PROFILE` (default `advanced`) and `CATAPHRACT_TIMEOUT_MIN` (default
+30). The job fails when the gate fails and keeps the SARIF report as an artifact.
+
+### Any other CI
+
+```bash
+AUTH="Authorization: Bearer $CATAPHRACT_API_KEY"
+SCAN=$(curl -fsS -H "$AUTH" -H 'Content-Type: application/json' -X POST "$URL/api/scans" \
+       -d '{"target":"https://staging.example.com","authorized":true,"profile":"advanced"}' | jq -r .id)
+until [ "$(curl -fsS -H "$AUTH" "$URL/api/ci/scans/$SCAN/gate?fail_on=high" | jq -r .done)" = true ]; do sleep 15; done
+curl -fsS -H "$AUTH" "$URL/api/ci/scans/$SCAN/gate?fail_on=high" | jq -e .passed
+```
+
+Scanning from CI still requires that you're authorized to test the target; `"authorized": true` is your attestation and
+is recorded in the audit log.
+
+## Ticketing
+
+Professional and above (`platform.ticketing`). Connect a tracker under **Settings → Ticketing**
+(`POST /api/ticketing/integrations`, admin):
+
+| `provider` | `config` | `token` |
+|---|---|---|
+| `github` | `{"repo": "owner/name"}` | A token that can create issues in that repository |
+| `jira` | `{"base_url": "https://your-site.atlassian.net", "project": "SEC", "email": "you@example.com", "issue_type": "Bug"}` | A Jira API token for that e-mail |
+| `linear` | `{"team_id": "..."}` | A Linear API key |
+
+Tokens are encrypted at rest; the Jira site URL is checked against the SSRF policy on every call.
+
+Create a ticket from a finding (`POST /api/tickets` with `integration_id`, `scan_id`, `finding_id`). There's at most one
+open ticket per finding per tracker. Ticket status syncs back every 15 minutes; `GET /api/findings/{fingerprint}/tickets`
+lists them. A ticket closed as done **doesn't** mark the finding fixed. Only a retest does.
+
+## Alert webhooks
+
+Signed webhooks, Slack, Discord, Teams and e-mail channels are covered in
+[Monitoring → Alert channels](attack-surface-and-monitoring.md#alert-channels), including how to verify signatures.
+
+## Single sign-on (OIDC)
+
+Enterprise (`platform.sso`). Works with Okta, Microsoft Entra ID, Google, Auth0, Keycloak and other OIDC providers.
+
+1. Register Cataphract with your IdP as a confidential web client with redirect URI
+   `https://<your Cataphract>/auth/sso/callback`.
+2. Verify your e-mail domains under Attack surface. SSO can only admit users from domains your organization has
+   verified, and a domain can belong to one organization only.
+3. Configure **Settings → Single sign-on** (`PUT /api/org/sso`): `issuer`, `client_id`, `client_secret`, `domains`,
+   `default_role` (`viewer` or `member`), `enabled`, and optionally `enforce`.
+
+- The flow is authorization code with PKCE (S256), a single-use nonce, and `state` bound to the browser. ID tokens are
+  verified against the IdP's keys with asymmetric algorithms only, and must carry the right issuer, audience, expiry and
+  `email_verified`.
+- New users are created on first sign-in as `viewer` or `member`, never higher.
+- **Enforce SSO:** password sessions into the organization stop working immediately. Owners keep password access as a
+  break-glass. A sign-in through one organization's IdP never grants access to another organization.
+- The client secret is encrypted and never returned to the browser.
+
+Users start SSO from the sign-in page with their work e-mail (`POST /api/auth/sso/start`).

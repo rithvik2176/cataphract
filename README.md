@@ -2,6 +2,11 @@
 
 Cataphract scans web applications against the OWASP Top 10:2025. It then traces each finding to its **root cause in your source code**, prepares a **verified fix**, and opens a pull request once a human approves.
 
+> **Documentation:** start at **[docs/README.md](docs/README.md)**. It has guides for every feature (web, API, AI and
+> cloud testing; autonomous agents; monitoring; remediation; posture and compliance; reports and agencies;
+> integrations), plus an [API reference](docs/reference/api.md) and [plan matrix](docs/reference/plans.md) generated
+> from the code. This README is the engineering overview.
+
 > **Legal:** only scan systems you own or are explicitly authorised to test. Every scan requires an authorization attestation, and that attestation is recorded in the audit log.
 
 > **Renamed from Sentinel.** Existing deployments keep working:
@@ -349,7 +354,9 @@ credits and the 14-day Professional trial, and **ARCHITECTURE.md** for how the g
   of plan key to price ID). Phase-2 `CATAPHRACT_STRIPE_PRICE_TEAM` / `_ENTERPRISE` still map to Business / Enterprise Unified.
   Entitlements only change on signature-verified webhooks (idempotent, delayed events never roll state back).
 - **Platform admin API** (`/api/admin`): accounts listed in `CATAPHRACT_PLATFORM_ADMINS`.
-- Razorpay is planned (Milestone 6); see IMPLEMENTATION_ROADMAP.md.
+- **Razorpay** (India): hosted subscription and add-on checkout with HMAC-verified, idempotent webhooks
+  (`CATAPHRACT_RAZORPAY_KEY_ID`, `_KEY_SECRET`, `_WEBHOOK_SECRET`, and `_PLANS`: a JSON map of plan key to Razorpay plan ID). Not yet verified against Razorpay test mode; see
+  DEVELOPMENT_STATUS.md.
 
 ## Configuration
 | Variable | Default | Purpose |
@@ -392,5 +399,6 @@ Use a **project access token** with role Developer, scopes `api` and `write_repo
 - In `CATAPHRACT_ROLE=all` mode, jobs run in-process: an interrupted job is marked failed on restart. Use `api` + `worker` roles for crash recovery.
 - Pentest chains start from GET and form findings, path segments and JSON POST bodies. PUT/PATCH findings are never replayed, by design.
 - The time-based SQL oracle supports MySQL and PostgreSQL (SQLite has no sleep function). It reports the engine, the table count and which well-known sensitive tables exist.
-- The production Docker image hasn't been built in this environment (no Docker daemon); CI builds and smoke-tests it.
+- The Docker images (`api` and `worker` targets) haven't been built in the development environment yet (no running
+  Docker engine); CI builds and smoke-tests them.
 - **SSRF:** link-local and cloud-metadata addresses are always blocked, even when `CATAPHRACT_ALLOW_PRIVATE=1`.

@@ -284,3 +284,38 @@ def test_admin_api_is_invisible_to_customers_and_audited(billing_on, monkeypatch
     assert "admin.subscription_set" in acts and "admin.credits_granted" in acts
     assert admin.put(f"/api/admin/orgs/{org}/subscription", json={"plan": "web:professional",
                                                                   "extra_capabilities": ["web.active_scan"]}).status_code == 400
+
+
+# ------------------------------------------------------------------ history window (advertised as "N-day history")
+def test_history_window_hides_old_results_without_deleting_them(billing_on):
+    from fastapi.testclient import TestClient
+    from app import db
+    from app.main import app, scan_doc
+    org = new_org()                                              # free: 7-day web history
+    now = time.time()
+    old = {"id": "scanold" + store.new_id("x")[-10:], "target": "https://old.example.test/", "status": "completed",
+           "created": now - 30 * 86400, "org_id": org, "division": "web", "findings": [], "summary": {}}
+    new = dict(old, id="scannew" + store.new_id("x")[-10:], created=now - 86400)
+    for d in (old, new):
+        db.save(d)
+    assert entitlements.history_cutoff(org, "web") == pytest.approx(now - 7 * 86400, abs=5)
+    with pytest.raises(HTTPException) as e:
+        scan_doc(org, old["id"])
+    assert e.value.status_code == 402 and "7-day history" in e.value.detail
+    assert scan_doc(org, new["id"])["id"] == new["id"]
+    uid = store.new_id("usr")
+    store.x("INSERT INTO users (id, email, name, pw_hash, created) VALUES (?,?,?,?,?)", (uid, f"{uid}@example.test", "H", "x", now))
+    store.x("INSERT INTO memberships (org_id, user_id, role, created) VALUES (?,?,?,?)", (org, uid, "owner", now))
+    tc = TestClient(app)
+    tc.cookies.set(security.SESSION_COOKIE, security.create_session(uid, org, "127.0.0.1", "t"))
+    ids = [s["id"] for s in tc.get("/api/scans").json()]
+    assert new["id"] in ids and old["id"] not in ids
+    entitlements.set_subscription(org, "web:professional", "active", provider="manual")   # 365 days: visible again
+    assert old["id"] in [s["id"] for s in tc.get("/api/scans").json()]
+    assert scan_doc(org, old["id"])["id"] == old["id"]
+
+
+def test_history_unlimited_when_self_hosted(monkeypatch):
+    monkeypatch.setattr(config, "BILLING", False)
+    catalog.invalidate()
+    assert entitlements.history_cutoff(new_org(), "web") is None

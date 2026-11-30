@@ -32,6 +32,9 @@ jobs:
           CATAPHRACT_ALLOW_PRIVATE: "1"
         run: |
           python -c "from app.deploy import production_problems as p; problems = p(); print(problems); assert len(problems) >= 3"
+      - name: Generated API and plan reference is current
+        working-directory: backend
+        run: python ../docs/generate_reference.py --check
 
   backend-postgres:
     runs-on: ubuntu-latest
@@ -73,8 +76,11 @@ jobs:
     needs: [backend, backend-postgres, frontend]
     steps:
       - uses: actions/checkout@v4
-      - name: Build production image
-        run: docker build -t cataphract:ci .
+      - name: Build production images (api, worker with Chromium)
+        run: |
+          docker build --target api -t cataphract:ci .
+          docker build --target worker -t cataphract-worker:ci .
+          docker run --rm --entrypoint python cataphract-worker:ci -c "from playwright.sync_api import sync_playwright as s; p = s().start(); b = p.chromium.launch(); print('chromium', b.version); b.close(); p.stop()"
       - name: Smoke test (starts in production mode, health endpoint answers)
         run: |
           KEY=$(python3 -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())")

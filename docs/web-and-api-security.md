@@ -1,0 +1,181 @@
+# Web and API security
+
+Web scans crawl an application and test it against the **OWASP Top 10:2025**. API scans work from an OpenAPI or
+Swagger specification and test against the **OWASP API Security Top 10:2023**. Both run through the same engine and
+the same safety controls.
+
+## Before a scan starts
+
+- **Authorization:** the request must include `"authorized": true`, your attestation that you own or may test the
+  target. It is stored in the audit log with your user and IP.
+- **Target validation:** the hostname must resolve only to public addresses. Private ranges, loopback and cloud metadata
+  addresses are refused, and the resolved IP is pinned for the whole scan, so a DNS change mid-scan can't redirect
+  traffic. `POST /api/validate` runs this check without starting a scan.
+- **Plan and credits:** the profile must be in your plan, and the credit cost is reserved up front.
+
+## Scan profiles
+
+| Profile | Plan | Credits | What it does |
+|---|---|---|---|
+| `basic` | Free | 1 | Passive analysis and safe foundational checks: headers, TLS and certificates, cookies, technology fingerprinting, vulnerable JavaScript libraries, exposed files, passive error disclosure. No attack payloads |
+| `advanced` | Essential | 5 | Everything in Basic plus active testing with safe payloads: SQL injection, XSS, command injection, SSRF, path traversal, access control, CSRF, exception handling |
+| `authenticated` | Professional | 8 | Advanced, run behind login with your test account's session |
+| `autonomous` | Professional | 20 | Started from a completed scan: re-exploits proven findings into attack paths. See [Autonomous testing](autonomous-testing.md) |
+
+Omit `profile` to get the deepest profile your plan allows. `GET /api/scan-profiles` lists the profiles and whether
+your plan includes each.
+
+## Scan configuration
+
+The `config` object of `POST /api/scans` (all fields optional):
+
+| Field | Default | Range | Meaning |
+|---|---|---|---|
+| `max_depth` | 2 | 0–6 | Crawl link depth |
+| `max_pages` | 40 | 1–500 | Pages to crawl |
+| `max_requests` | 2000 | 50–20000 | Total request budget |
+| `concurrency` | 5 | 1–15 | Parallel requests |
+| `delay_ms` | 30 | 0–5000 | Delay between requests |
+| `timeout_s` | 12 | 2–60 | Per-request timeout |
+| `max_injection_points` | 40 | 0–300 | Parameters to test with injection payloads |
+| `modules` | all | `A01`–`A10` | OWASP categories to run (API scans: `API1`–`API10`, AI scans: `LLM01`–`LLM10`) |
+| `submit_forms` | false | | Opt-in: submit POST forms. Enables stored-XSS, file-upload and brute-force-protection tests, which may create data on the target |
+| `respect_robots` | false | | Skip paths disallowed by robots.txt |
+| `check_vuln_db` | true | | Look up fingerprinted components on OSV.dev |
+| `custom_headers` | {} | | Headers sent on every request, e.g. `Cookie` or `Authorization` for authenticated scans. Values are redacted from the stored config |
+| `api` | – | | Present: this is an API scan (see below) |
+| `llm` | – | | Present: this is an AI-application scan (see [AI security](ai-security.md)) |
+
+## What a web scan tests
+
+Each module reports the tests it ran and the controls it **can't** assess from outside, so gaps are explicit.
+
+| Module | Tests | Not externally assessable |
+|---|---|---|
+| **A01 Broken Access Control** | Admin and management endpoint exposure; robots.txt-disallowed paths; CORS origin reflection and credentialed wildcards; HTTP method exposure; path traversal through file-like parameters; open redirects; IDOR indicators; CSRF tokens on state-changing forms; SSRF through URL-taking parameters (cloud metadata and loopback); GraphQL checks (below) | Privilege checks between distinct roles without test accounts; server-side object ownership |
+| **A02 Security Misconfiguration** | Security headers (CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy); CSP weakness analysis; version disclosure; directory listing; exposed config, VCS, backup and credential files; default pages; TRACE; exposed API documentation | Hardening behind the web tier; patch levels of components that hide versions |
+| **A03 Software Supply Chain** | JavaScript library fingerprinting with OSV.dev lookup; exposed manifests and lockfiles (and their vulnerable dependencies); end-of-life server software; CMS/generator versions; third-party script inventory and known-compromised CDN domains | Server-side dependencies that hide versions; build and signing practices |
+| **A04 Cryptographic Failures** | HTTPS and HTTP→HTTPS redirect; certificate validity, hostname and expiry; TLS 1.0/1.1; cipher strength; HSTS strength; cookie Secure flag; mixed content; forms posting over HTTP; sensitive data in URLs; secrets and API keys in pages and JavaScript | Encryption at rest; server-side password hashing |
+| **A05 Injection** | Reflected XSS (HTML context and attribute breakout); stored XSS (with `submit_forms`); SQL injection (error-based and boolean differential); OS command injection (arithmetic echo canary); template injection (expression canary); CRLF/header injection; host-header injection; DOM-XSS source→sink patterns | Blind/time-based injection in a normal scan (avoids load; attack-path validation can use a time oracle); second-order injection |
+| **A06 Insecure Design** | Rate limiting (small bounded burst); CAPTCHA on abuse-prone flows; client-controlled business fields (price, role, isAdmin); sensitive data in GET forms; file upload surfaces, plus active upload testing with `submit_forms` | Threat modelling and business-rule correctness (use [business-logic workflows](autonomous-testing.md#business-logic-workflows)) |
+| **A07 Authentication Failures** | Login surface discovery; credentials over HTTP; password autocomplete; session cookie HttpOnly/SameSite/persistence; session ID length; session IDs in URLs; JWT `alg:none` and weak-token indicators; Basic auth over cleartext; brute-force protection (active, with `submit_forms`) | Password policy and breached-password checks; MFA and session invalidation |
+| **A08 Integrity Failures** | SRI on cross-origin scripts and stylesheets; mutable CDN URLs (`@latest`, branch refs); scripts and downloads over HTTP; serialized-object indicators in cookies, parameters and hidden fields; ViewState MAC indicators | Pipeline and update signing; server-side deserialization (would need exploit payloads) |
+| **A09 Logging and Alerting Failures** | Public log files; debug consoles and profilers (Werkzeug, Symfony, ELMAH, pprof, actuator); debug-mode pages; security.txt; CSP/Report-To/NEL reporting | Whether failures are logged; alerting and log integrity |
+| **A10 Exceptional Conditions** | Bad percent-encoding and null bytes; parameter type confusion; oversized values (bounded); unknown methods; malformed JSON; stack traces, internal paths and unhandled 5xx anywhere in the scan | Fail-open behaviour of internal dependencies; cleanup on errors |
+
+`GET /api/checks` returns this catalog, including the API and LLM categories.
+
+### GraphQL
+
+Every GraphQL endpoint found (common paths plus endpoints referenced in JavaScript) is tested read-only:
+
+| Check | Shows |
+|---|---|
+| `A01-GQL-INTROSPECTION` | The schema is exposed |
+| `A01-GQL-SUGGESTIONS` | Introspection is off, but "Did you mean…" errors leak the schema |
+| `A01-GQL-CSRF` | Mutations accepted over GET or form-encoded POST (proven with `mutation{__typename}`, which runs no resolver) |
+| `A06-GQL-BATCHING` | Arrays of operations accepted, bypassing per-request rate limits |
+| `A06-GQL-NO-DEPTH-LIMIT` | A 12-level query accepted (introspection types only, at no cost to the server) |
+| `A01-GQL-UNAUTH-DATA` | User, account or order fields answer anonymously; critical when credential fields hold values. Samples are masked |
+
+### File uploads (opt-in)
+
+With `submit_forms` on, each upload form receives three **inert** files carrying a unique marker: an HTML file, an SVG,
+and a `.php` file declared as an image whose body is an empty PHP comment plus the marker. Cataphract then looks for
+where the server serves them:
+
+- HTML or SVG served inline from your origin: a stored-XSS vector (confirmed).
+- The PHP file served back **without** its PHP tag but with the marker: the server executed it, which is remote code
+  execution (confirmed).
+
+None of the files contains script or executable instructions. Uploaded files can't be deleted by Cataphract, so each
+finding names the files to remove.
+
+### Browser-based testing (Professional+)
+
+On Advanced and Authenticated scans, headless Chromium adds:
+
+- **Proven DOM XSS:** pages load with inert payloads in the fragment and query. The payload's only action is calling a
+  function Cataphract injected (`window.__ctph(token)`), so a finding is confirmed only when attacker input actually
+  executed.
+- **JavaScript-rendered surface:** links and same-origin XHR/fetch endpoints that appear only after scripts run are fed
+  back into testing.
+- **Tokens in web storage:** JWT-like or session-like values in localStorage/sessionStorage, which any XSS can read.
+
+Every browser request is intercepted; anything not on the scanned origin is aborted (third-party CDNs, internal hosts,
+off-origin redirects). Downloads, service workers and permissions are disabled, and pages and time are bounded. Your
+test session headers go only to same-origin requests.
+
+### Known-exposure templates (Nuclei)
+
+Where the operator has installed Nuclei and the plan includes `web.nuclei`, Advanced and Authenticated scans also run a
+curated, non-intrusive template set (exposures, misconfigurations, CVEs, panels, takeovers). Intrusive, DoS, fuzzing,
+brute-force and out-of-band templates are excluded. Results are third-party signature matches, so they're always
+*potential*, never confirmed. This capability is currently marked not yet available in the catalog until it has been
+verified with the real Nuclei binary.
+
+## Authenticated scans
+
+Give the scanner a session for a **test account**: a cookie (`"custom_headers": {"Cookie": "session=..."}`) or a token
+(`{"Authorization": "Bearer ..."}`). Use a dedicated low-privilege account and test data, not a real user's session.
+Header values are redacted from everything stored and displayed.
+
+## API scans
+
+Add an `api` object to the scan config. The target is the API's base URL.
+
+| Field | Meaning |
+|---|---|
+| `spec_url` | Where to fetch the OpenAPI 3 / Swagger 2 spec (JSON or YAML). Omit both this and `spec_text` to auto-discover common spec paths |
+| `spec_text` | The spec itself, up to 5 MB |
+| `identities` | Up to 5 test accounts: `{"name", "role", "headers"}`. Two or more enable cross-user tests. More than one identity needs Professional (`web.api_advanced`) |
+| `allow_write_tests` | Replay PATCH/PUT/POST for mass-assignment and body tests (reverted afterwards where possible). DELETE is never sent |
+
+```json
+{"target": "https://api.example.com", "authorized": true,
+ "config": {"api": {"spec_url": "https://api.example.com/openapi.json",
+   "identities": [{"name": "alice", "role": "user",  "headers": {"Authorization": "Bearer A..."}},
+                  {"name": "bob",   "role": "user",  "headers": {"Authorization": "Bearer B..."}},
+                  {"name": "admin", "role": "admin", "headers": {"Authorization": "Bearer C..."}}]}}}
+```
+
+| Category | Tests |
+|---|---|
+| **API1 BOLA** | Learns which object IDs each identity owns from its own responses (IDs everyone sees are shared data, not ownership), then requests A's objects as B. Identical data confirms BOLA. With one identity: sequential ID enumeration |
+| **API2 Broken Authentication** | Operations that declare security but answer without credentials; JWT `alg:none`; tampered signatures accepted |
+| **API3 Property-level authorization** | Sensitive properties in responses; mass assignment of privileged properties (write tests) |
+| **API4 Resource consumption** | Rate limiting on a burst; unbounded page-size parameters |
+| **API5 BFLA** | Admin operations invoked by non-admin identities, compared against an admin identity |
+| **API7 SSRF** | URL-like parameters probed with loopback and metadata targets |
+| **API8 Misconfiguration** | SQL injection in path and query parameters; CORS reflection; verbose errors; cleartext transport |
+| **API9 Inventory** | Undocumented older versions (`/v1` when `/v2` is documented); non-production hosts in the spec; deprecated operations still live; public spec exposure |
+| **API6, API10** | Listed as not externally assessable |
+
+Only the base URL you give is contacted. The spec's `servers` entries are reported, never called. The **API
+inventory** tab shows every operation with its unauthenticated and cross-identity status codes.
+
+## Retesting a finding
+
+`POST /api/scans/{scan_id}/findings/{finding_id}/retest` re-runs the check that produced the finding against the live
+target (pass `headers` again for authenticated checks). The verdict is recorded against the finding's fingerprint:
+
+| Result | Meaning |
+|---|---|
+| `fixed` | The module completed and the issue wasn't found. This is the only thing that marks a finding fixed |
+| `still_reproducible` | Found again, as confirmed or potential |
+| `inconclusive` | The module didn't complete (budget, error, cancellation) or the target was unreachable. Nothing is concluded |
+
+`GET /api/findings/{fingerprint}/verifications` lists every retest of that issue. A retest can be linked to a
+remediation job, which closes the loop from patch to proof.
+
+## Managing scans
+
+| Action | Endpoint |
+|---|---|
+| List scans | `GET /api/scans` |
+| Scan status, events and findings | `GET /api/scans/{id}` (pass `since` to fetch only newer events while polling) |
+| Cancel | `POST /api/scans/{id}/cancel` (a queued scan stops immediately; a running one at its next checkpoint) |
+| Delete | `DELETE /api/scans/{id}` (admin) |
+| Report | `GET /api/scans/{id}/report.{html,json,csv,sarif}` (add `?download=1` for an attachment). See [Reports](reports-and-agency.md) |
+
+Scan history is kept for the number of days your plan includes.

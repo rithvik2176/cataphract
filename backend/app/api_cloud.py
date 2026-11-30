@@ -139,7 +139,8 @@ async def assess(asset_id: str, request: Request):
 @router.get("/assessments")
 def assessments(request: Request, asset_id: Optional[str] = None):
     p = security.require(request)
-    return service.list_for(p.org_id, asset_id)
+    cutoff = entitlements.history_cutoff(p.org_id, "cloud")
+    return [a for a in service.list_for(p.org_id, asset_id) if cutoff is None or a["created"] >= cutoff]
 
 
 @router.get("/assessments/{aid}")
@@ -148,6 +149,7 @@ def assessment(aid: str, request: Request):
     a = service.get(p.org_id, aid)
     if not a:
         raise HTTPException(404, "Assessment not found")
+    entitlements.check_history(p.org_id, "cloud", a["created"])
     return a
 
 
@@ -160,6 +162,7 @@ def changeset(aid: str, request: Request):
     a = service.get(p.org_id, aid)
     if not a or a["status"] != "completed":
         raise HTTPException(404, "Completed assessment not found")
+    entitlements.check_history(p.org_id, "cloud", a["created"])
     sev = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
     lines = ["#!/usr/bin/env bash", f"# Cataphract proposed changes for AWS account {a['doc'].get('account_id', '')} (assessment {aid})",
              "# REVIEW BEFORE RUNNING. Every command is commented out on purpose; uncomment the ones you accept.",

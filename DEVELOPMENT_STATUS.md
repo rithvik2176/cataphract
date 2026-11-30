@@ -441,3 +441,14 @@ Everything that can be checked without Docker or real third-party accounts:
     - the sign-in caption goes from 10.5px to 12px.
 
   The design-hook "flat type hierarchy" findings were false positives: the detector couldn't resolve the served stylesheet path. The eyebrow labels and band text are recorded as sanctioned exceptions in `.impeccable/config.json`.
+
+## 17. Developer documentation (2026-11-30)
+
+- **Guides:** `docs/README.md` indexes eleven guides covering every feature. They were written from the code and cross-checked against it (UI labels, request fields, behaviour), and every internal link and anchor resolves.
+- **Generated reference:** `docs/reference/api.md` (every endpoint with access rules, plan gates and request fields) and `docs/reference/plans.md` (tiers, limits, bundles, credits) come from the app via `docs/generate_reference.py`. CI fails if they fall behind the code (`--check`).
+- **Gaps found while writing the docs, now fixed:**
+  - **The plan history limit was advertised but not enforced.** The pricing page promises an "N-day history" (`history_days`), but nothing used it. It is now a visibility window on scans and cloud assessments: older results are hidden and return 402, are not deleted, and reappear on upgrade. Self-hosted is unlimited. Tested.
+  - **The GitLab template told users to include it from a URL that returns 404.** It now says to copy the file and include it locally.
+  - **The README was stale:** Razorpay was listed as "planned", and the image note predated the api/worker targets.
+- **CI:** builds the `worker` image too, and checks that Chromium launches inside it.
+- **Tests:** 196, passing.

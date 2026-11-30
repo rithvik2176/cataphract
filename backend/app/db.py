@@ -154,9 +154,9 @@ def get(scan_id: str, org_id: str) -> Optional[Dict]:
 
 
 def list_scans(org_id: str, limit: int = 200) -> List[Dict]:
-    rows = database().query("SELECT id, target, status, created, finished, summary FROM scans WHERE org_id=? ORDER BY created DESC LIMIT ?",
+    rows = database().query("SELECT id, target, status, created, finished, summary, division FROM scans WHERE org_id=? ORDER BY created DESC LIMIT ?",
                             (org_id, limit))
-    return [{"id": r["id"], "target": r["target"], "status": r["status"], "created": r["created"],
+    return [{"id": r["id"], "target": r["target"], "status": r["status"], "created": r["created"], "division": r["division"],
              "finished": r["finished"], "summary": json.loads(r["summary"] or "{}")} for r in rows]
 
 

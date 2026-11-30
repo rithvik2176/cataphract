@@ -166,6 +166,24 @@ def limit(org_id: str, division: str, key: str) -> Optional[float]:
     return entitlements(org_id)["divisions"][division]["limits"].get(key)
 
 
+def history_cutoff(org_id: str, division: Optional[str]) -> Optional[float]:
+    """Oldest creation time the plan lets this org *see* for a division (None = unlimited).
+
+    History is a visibility window, not deletion: older results stay stored and reappear on upgrade.
+    """
+    div = division if division in catalog.DIVISIONS else "web"
+    days = limit(org_id, div, "history_days")
+    return None if days is None else time.time() - float(days) * 86400
+
+
+def check_history(org_id: str, division: Optional[str], created: Optional[float]):
+    cutoff = history_cutoff(org_id, division)
+    if cutoff is not None and (created or 0) < cutoff:
+        days = int(limit(org_id, division if division in catalog.DIVISIONS else "web", "history_days"))
+        raise HTTPException(402, f"This result is older than your plan's {days}-day history. It is kept, and upgrading "
+                                 "in Settings → Plan & usage makes it visible again.")
+
+
 def check_limit(org_id: str, division: str, key: str, used: int, adding: int = 1):
     lim = limit(org_id, division, key)
     if lim is None:

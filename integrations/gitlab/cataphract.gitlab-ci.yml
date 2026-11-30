@@ -1,6 +1,7 @@
 # Cataphract security gate for GitLab CI.
+# Copy this file into your repository (e.g. ci/cataphract.gitlab-ci.yml), then in .gitlab-ci.yml:
 # include:
-#   - remote: https://<your-cataphract>/static/integrations/cataphract.gitlab-ci.yml   (or copy this file)
+#   - local: ci/cataphract.gitlab-ci.yml
 # Set CI/CD variables: CATAPHRACT_URL, CATAPHRACT_API_KEY (masked), CATAPHRACT_TARGET; optional CATAPHRACT_FAIL_ON.
 cataphract_gate:
   stage: test
