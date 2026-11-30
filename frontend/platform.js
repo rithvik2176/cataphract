@@ -92,7 +92,8 @@
           <button class="btn accent" style="width:100%;justify-content:center;height:38px;margin-top:8px">${mode === "register" ? "Create account" : "Sign in"}</button>
         </form>
         ${mode === "login" ? `<div class="small muted" style="margin-top:12px;text-align:center"><a href="#" id="to-sso">Sign in with SSO</a></div>` : ""}
-        ${signupOpen ? `<div class="small muted" style="margin-top:14px;text-align:center">${mode === "register" ? "Already have an account?" : "New to Cataphract?"} <a href="#" id="auth-toggle">${mode === "register" ? "Sign in" : "Create an organization"}</a></div>` : ""}
+        ${signupOpen ? `<div class="small muted" style="margin-top:14px;text-align:center">${mode === "register" ? "Already have an account?" : "New to Cataphract?"} <a href="#" id="auth-toggle">${mode === "register" ? "Sign in" : "Create an organization"}</a></div>`
+          : `<div class="small muted" style="margin-top:14px;text-align:center;text-wrap:balance">New accounts are created by an admin of your organization. Sign-up is closed on this server${location.hostname === "127.0.0.1" || location.hostname === "localhost" ? " (its operator can open it with CATAPHRACT_OPEN_SIGNUP=1)" : ""}.</div>`}
       </div>`;
       document.getElementById("to-sso")?.addEventListener("click", (e) => { e.preventDefault(); mode = "sso"; draw(); });
       document.getElementById("auth-toggle")?.addEventListener("click", (e) => { e.preventDefault(); mode = mode === "login" ? "register" : "login"; draw(); });

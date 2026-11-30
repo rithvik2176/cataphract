@@ -3,8 +3,11 @@
 #   .\run.ps1                      production-like defaults (public targets only, no local repos)
 #   .\run.ps1 -Dev                 local lab mode: private targets, local git repos under .\testrepos,
 #                                  and repository tests executed on the host (unsandboxed, opt-in)
-param([switch]$Dev, [int]$Port = 8000)
+#   .\run.ps1 -DataDir .\data-local  keep this instance's database and keys in another folder (a fresh folder
+#                                  starts empty, so the first account you create becomes the owner)
+param([switch]$Dev, [int]$Port = 8000, [string]$DataDir = "")
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
+if ($DataDir) { $env:CATAPHRACT_DATA_DIR = (New-Item -ItemType Directory -Force $DataDir).FullName }
 if (-not (Test-Path "$root\.venv")) {
     python -m venv "$root\.venv"
     & "$root\.venv\Scripts\python.exe" -m pip install -r "$root\requirements.txt"
