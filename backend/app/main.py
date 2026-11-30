@@ -145,6 +145,7 @@ from .api_admin import router as admin_router  # noqa: E402
 from .api_cloud import router as cloud_router  # noqa: E402
 from .api_agents import router as agents_router  # noqa: E402
 from .api_keys import router as keys_router  # noqa: E402
+from .api_ticketing import router as ticketing_router  # noqa: E402
 
 app.include_router(billing_router)
 app.include_router(assets_router)
@@ -152,6 +153,7 @@ app.include_router(admin_router)
 app.include_router(cloud_router)
 app.include_router(agents_router)
 app.include_router(keys_router)
+app.include_router(ticketing_router)
 from .api_intel import router as intel_router  # noqa: E402
 
 app.include_router(intel_router)

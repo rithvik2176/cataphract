@@ -116,6 +116,8 @@ def init():
     d.script(RATE_SCHEMA)
     from . import api_keys
     api_keys.init()
+    from . import ticketing
+    ticketing.init()
 
 
 def new_id(prefix: str) -> str:

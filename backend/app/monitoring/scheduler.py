@@ -94,6 +94,11 @@ class Scheduler:
                 except Exception:
                     log.exception("posture snapshot failed")
                 try:
+                    from .. import ticketing
+                    await ticketing.sync_due()
+                except Exception:
+                    log.exception("ticket status sync failed")
+                try:
                     from ..cloud import service as cloud_service
                     await cloud_service.tick()
                 except Exception:

@@ -567,10 +567,11 @@
     if ((f.references || []).length) sections.push(`<div class="sec reflist"><h3>References</h3>${f.references.map((r) => `<a href="${esc(r)}" target="_blank" rel="noopener noreferrer">${esc(r)}</a>`).join("")}</div>`);
     void hl;
     const pi = f.cvss_vector ? 2 : 1;  // after the metadata grid (and CVSS vector line)
-    sections.splice(pi, 0, window.CataphractIntel.priorityBlock(f), `<div class="sec" id="remediate-slot"></div>`, `<div class="sec" id="verify-slot"></div>`);
+    sections.splice(pi, 0, window.CataphractIntel.priorityBlock(f), `<div class="sec" id="remediate-slot"></div>`, `<div class="sec" id="verify-slot"></div>`, `<div class="sec" id="ticket-slot"></div>`);
     $("#drawer-b").innerHTML = sections.join("");
     window.CataphractViews.remediatePanel($("#remediate-slot"), state.scan, f);
     verifyPanel($("#verify-slot"), state.scan.id, state.scan.kind || "web", f);
+    ticketPanel($("#ticket-slot"), state.scan.id, f);
     $("#drawer").classList.add("open");
     $("#scrim").classList.add("open");
     $("#dclose").addEventListener("click", closeDrawer);
@@ -606,6 +607,28 @@
       clearTimeout(timer); render();
     };
     render();
+  }
+  /** Tickets for a finding: create in a connected tracker, show linked tickets with synced status. */
+  async function ticketPanel(el, scanId, f) {
+    if (!el || !f || !["confirmed", "potential"].includes(f.status)) return;
+    let integ = [], tickets = [];
+    try { [integ, tickets] = await Promise.all([api("/api/ticketing/integrations"), f.fingerprint ? api(`/api/findings/${encodeURIComponent(f.fingerprint)}/tickets`) : []]); }
+    catch (e) { return; }
+    const role = window.CataphractViews.role?.() || "viewer";
+    const ST = { open: "open", in_progress: "in progress", done: "done" };
+    el.innerHTML = `<h3>Tickets</h3>
+      ${tickets.length ? tickets.map((t) => `<div class="row small" style="margin-bottom:6px"><span class="tag ${t.status === "done" ? "cls-ok" : ""}">${esc(ST[t.status] || t.status)}</span>
+        <a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer">${esc(t.provider)} ${esc(t.external_id.length > 12 ? "" : t.external_id)} ↗</a>
+        ${t.status === "done" ? '<span class="dim">closed in the tracker; retest to verify the fix</span>' : ""}</div>`).join("") : ""}
+      ${integ.length && role !== "viewer" ? `<div class="row" style="margin-top:6px"><select class="inp" id="tkt-int" style="max-width:240px">${integ.map((i) => `<option value="${esc(i.id)}">${esc(i.name)} (${esc(i.provider)})</option>`).join("")}</select>
+        <button class="btn" id="tkt-create">Create ticket</button></div>` : !integ.length ? '<div class="small dim">Connect GitHub Issues, Jira or Linear in Settings to create tickets.</div>' : ""}`;
+    const b = el.querySelector("#tkt-create");
+    if (b) b.onclick = async () => {
+      b.disabled = true;
+      try { const t = await api("/api/tickets", { method: "POST", body: JSON.stringify({ integration_id: el.querySelector("#tkt-int").value, scan_id: scanId, finding_id: f.id }) });
+        toast("Ticket created"); ticketPanel(el, scanId, f); window.open(t.url, "_blank", "noopener"); }
+      catch (err) { toast(err.message); b.disabled = false; }
+    };
   }
   function closeDrawer() { $("#drawer").classList.remove("open"); $("#scrim").classList.remove("open"); }
 

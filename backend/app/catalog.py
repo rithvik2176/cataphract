@@ -121,6 +121,9 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
                                     "detail": "Web, API, cloud and AI results joined on hard facts (resolved IPs, hosts) into one graph; "
                                               "chains such as SSRF in a web app → its EC2 instance → instance role → data store.",
                                     "implemented": True},
+    "platform.ticketing": {"division": "platform", "label": "Ticketing integrations",
+                           "detail": "Create GitHub Issues, Jira or Linear tickets from findings, with ticket status synced back.",
+                           "implemented": True},
     "platform.white_label": {"division": "platform", "label": "White-label reports", "detail": "Agency branding on reports.",
                              "implemented": False},
     "platform.cicd": {"division": "platform", "label": "CI/CD security gates",
@@ -207,8 +210,9 @@ DEFAULT_CATALOG: Dict[str, Any] = {
         },
     },
     # Platform capabilities are granted by the highest tier held in any division.
-    "platform": {"free": [], "essential": [], "professional": ["platform.cross_domain_paths"],
-                 "enterprise": ["platform.sso", "platform.white_label", "platform.cicd", "platform.cross_domain_paths"]},
+    "platform": {"free": [], "essential": [], "professional": ["platform.cross_domain_paths", "platform.ticketing"],
+                 "enterprise": ["platform.sso", "platform.white_label", "platform.cicd", "platform.cross_domain_paths",
+                                "platform.ticketing"]},
     "seats": {"free": 1, "essential": 3, "professional": 10, "enterprise": 50},
     # A plan is either a single division tier ("web:professional") or a bundle of division tiers.
     "bundles": {

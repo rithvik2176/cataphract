@@ -528,6 +528,7 @@
         </div></div>
       </div>
       <div class="card" style="margin-top:16px" id="billing-card"><div class="card-h"><h2>Plan &amp; usage</h2></div><div class="card-b small muted">Loading…</div></div>
+      ${admin ? '<div class="card" style="margin-top:16px" id="tickets-card"><div class="card-h"><h2>Ticketing</h2></div><div class="card-b small muted">Loading…</div></div>' : ""}
       ${admin ? '<div class="card" style="margin-top:16px" id="keys-card"><div class="card-h"><h2>API keys &amp; CI/CD</h2></div><div class="card-b small muted">Loading…</div></div>' : ""}
       ${admin ? `<div class="card" style="margin-top:16px" id="sso-card"><div class="card-h"><h2>Single sign-on (OIDC)</h2></div><div class="card-b small muted">Loading…</div></div>` : ""}
       <div class="card" style="margin-top:16px"><div class="card-h"><h2>Remediation agents</h2><span class="small muted">responsibilities, permissions and limits</span></div><div class="card-b agents-cat">
@@ -539,7 +540,7 @@
       </div></div>
       ${admin ? `<div class="card" style="margin-top:16px"><div class="card-h"><h2>Audit log</h2></div><div style="max-height:360px;overflow:auto"><table class="tbl"><thead><tr><th>Time</th><th>User</th><th>Action</th><th>Target</th><th>IP</th></tr></thead><tbody>
         ${auditLog.map((a) => `<tr><td class="small muted">${fmtTime(a.ts)}</td><td class="small">${esc(a.email || "—")}</td><td class="mono small">${esc(a.action)}</td><td class="small">${esc(a.target || "")}</td><td class="mono small dim">${esc(a.ip || "")}</td></tr>`).join("")}</tbody></table></div></div>` : ""}`;
-    if (admin) { ssoCard(); keysCard(); }
+    if (admin) { ssoCard(); keysCard(); ticketsCard(); }
     billingCard();
     document.getElementById("llm-toggle")?.addEventListener("change", async (e) => {
       try { me.settings = await api("/api/org/settings", { method: "PUT", body: JSON.stringify({ llm_enabled: e.target.checked }) }); toast(e.target.checked ? "LLM agents enabled" : "LLM agents disabled"); }
@@ -650,6 +651,47 @@
       if (!btn) return;
       try { const r = await api("/api/org/billing/checkout", { method: "POST", body: JSON.stringify({ plan: btn.dataset.plan }) }); location.href = r.url; }
       catch (err) { toast(err.message); }
+    };
+  }
+
+  async function ticketsCard() {
+    const { api, esc, toast } = S();
+    const box = document.getElementById("tickets-card");
+    if (!box) return;
+    let list = [];
+    try { list = await api("/api/ticketing/integrations"); } catch (e) { box.querySelector(".card-b").textContent = e.message; return; }
+    const FIELDS = { github: [["repo", "Repository (owner/name)"]], jira: [["base_url", "Jira site (https://…atlassian.net)"], ["project", "Project key"], ["email", "Account e-mail"]],
+      linear: [["team_id", "Team ID"]] };
+    const TOKEN = { github: "Fine-grained token with Issues: read & write", jira: "Atlassian API token", linear: "Linear API key" };
+    box.innerHTML = `<div class="card-h"><h2>Ticketing</h2></div><div class="card-b">
+      <p class="small muted" style="margin:0 0 10px">Create GitHub Issues, Jira or Linear tickets from findings; their status is synced back every 15 minutes. Tokens are encrypted and never shown again.</p>
+      ${list.map((i) => `<div class="row small" style="margin-bottom:6px"><b>${esc(i.name)}</b><span class="tag">${esc(i.provider)}</span>
+        <span class="dim mono">${esc(Object.values(i.config).filter((v) => !String(v).includes("@")).join(" · "))}</span><div class="grow"></div><button class="btn ghost" data-disc="${esc(i.id)}">Disconnect</button></div>`).join("")}
+      <form id="tkt-form" style="display:grid;gap:8px;margin-top:10px">
+        <div class="row"><select class="inp" name="provider" style="max-width:180px"><option value="github">GitHub Issues</option><option value="jira">Jira Cloud</option><option value="linear">Linear</option></select>
+          <input class="inp" name="name" placeholder="Name" maxlength="80" style="flex:1"></div>
+        <div id="tkt-fields" style="display:grid;gap:8px"></div>
+        <div><button class="btn">Connect</button></div></form></div>`;
+    const form = document.getElementById("tkt-form");
+    const fields = () => {
+      const p = form.provider.value;
+      document.getElementById("tkt-fields").innerHTML = FIELDS[p].map(([k, l]) => `<input class="inp" name="cfg_${k}" placeholder="${esc(l)}" required maxlength="200">`).join("")
+        + `<input class="inp" name="token" type="password" autocomplete="off" required placeholder="${esc(TOKEN[p])}">`;
+    };
+    form.provider.onchange = fields;
+    fields();
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const cfg = {};
+      for (const [k, v] of fd.entries()) if (k.startsWith("cfg_")) cfg[k.slice(4)] = v;
+      try { await api("/api/ticketing/integrations", { method: "POST", body: JSON.stringify({ provider: fd.get("provider"), name: fd.get("name"), config: cfg, token: fd.get("token") }) });
+        toast("Connected"); ticketsCard(); } catch (err) { toast(err.message); }
+    };
+    box.onclick = async (e) => {
+      const d = e.target.closest("[data-disc]");
+      if (!d || !confirm("Disconnect this tracker? Existing tickets stay in the tracker.")) return;
+      try { await api(`/api/ticketing/integrations/${d.dataset.disc}`, { method: "DELETE" }); ticketsCard(); } catch (err) { toast(err.message); }
     };
   }
 
