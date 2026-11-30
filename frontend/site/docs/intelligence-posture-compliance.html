@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prioritization, posture and compliance · Cataphract docs</title><meta name="description" content="Every open finding gets a 0–100 priority score and a tier: P1 fix now, P2 fix soon, P3 plan, P4
+backlog. The score combines what Cataphract proved with what attackers are exploitin"><meta name="theme-color" content="#0f3b33">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=5">
+</head><body>
+<header class="top"><div class="wrap"><a class="brand" href="/home"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<nav class="nav" aria-label="Main"><a href="/web-security">Web</a><a href="/cloud-security">Cloud</a><a href="/ai-security">AI</a><a href="/features">How it works</a><a href="/pricing">Pricing</a><a href="/docs" aria-current=page>Docs</a></nav><a class="btn" href="/?login=1">Log in</a><a class="btn primary" href="/?signup=1">Start free</a></div></header>
+<main><div class="wrap doc-layout"><nav class="doc-side" aria-label="Documentation"><div class="doc-group"><h4>Start here</h4><a href="/docs">Overview</a><a href="/docs/getting-started">Getting started</a><a href="/docs/concepts">Core concepts</a></div><div class="doc-group"><h4>Testing</h4><a href="/docs/web-and-api-security">Web and API security</a><a href="/docs/ai-security">AI application security</a><a href="/docs/cloud-security">Cloud security (AWS)</a><a href="/docs/autonomous-testing">Autonomous testing</a><a href="/docs/attack-surface-and-monitoring">Attack surface and monitoring</a></div><div class="doc-group"><h4>Acting on results</h4><a href="/docs/remediation">Remediation</a><a href="/docs/intelligence-posture-compliance" aria-current=page>Prioritization, posture, compliance</a><a href="/docs/reports-and-agency">Reports, agencies, white-label</a><a href="/docs/integrations">Integrations</a></div><div class="doc-group"><h4>Reference</h4><a href="/docs/api-reference">API reference</a><a href="/docs/plans">Plans and credits</a><a href="/docs/operations">Operations (self-hosting)</a></div></nav>
+<article class="doc"><h1 id="prioritization-posture-and-compliance">Prioritization, posture and compliance</h1>
+<h2 id="threat-intelligence-prioritization">Threat-intelligence prioritization</h2>
+<p>Every open finding gets a <strong>0–100 priority score</strong> and a <strong>tier</strong>: <strong>P1</strong> fix now, <strong>P2</strong> fix soon, <strong>P3</strong> plan, <strong>P4</strong>
+backlog. The score combines what Cataphract proved with what attackers are exploiting right now:</p>
+<table>
+<thead>
+<tr>
+<th>Signal</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CVSS</td>
+<td>Base, weighted by evidence (confirmed or potential) and confidence</td>
+</tr>
+<tr>
+<td>CISA KEV (known exploited)</td>
+<td>+30, and any KEV match is P1; +5 more for known ransomware use</td>
+</tr>
+<tr>
+<td>FIRST EPSS (exploit probability, next 30 days)</td>
+<td>Up to +25</td>
+</tr>
+<tr>
+<td>Exploitability proven by Cataphract's own test</td>
+<td>+10</td>
+</tr>
+<tr>
+<td>CWE Top 25 weakness</td>
+<td>+4</td>
+</tr>
+<tr>
+<td>Vulnerable dependency never imported</td>
+<td>×0.75</td>
+</tr>
+</tbody>
+</table>
+<p>Every point comes with a written reason, so the ranking can be audited. Stored scans are <strong>re-scored against current
+feeds every time they're opened</strong>: a CVE that enters KEV after your scan immediately raises that finding to P1, and
+channels subscribed to the <code>exploited</code> event are alerted.</p>
+<p>Feeds are cached centrally (KEV refreshed every 12 hours by default, EPSS cached 24 hours, OSV per query). A feed outage
+never fails a scan; cached data is used and the error shows on the Threat intel page.</p>
+<table>
+<thead>
+<tr>
+<th>Endpoint</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GET /api/intel/status</code></td>
+<td>Feed freshness and errors</td>
+</tr>
+<tr>
+<td><code>GET /api/intel/overview</code></td>
+<td>Your highest-priority findings across scans and repositories</td>
+</tr>
+<tr>
+<td><code>GET /api/intel/cve/{cve}</code></td>
+<td>KEV status, EPSS and which of your targets and repositories are affected</td>
+</tr>
+</tbody>
+</table>
+<h2 id="dependency-scanning">Dependency scanning</h2>
+<p>Repositories → <strong>Dependencies</strong> (<code>POST /api/repos/{id}/dependencies</code>, Essential and above) scans lockfiles and
+manifests: <code>requirements*.txt</code>, <code>poetry.lock</code>, <code>Pipfile.lock</code>, <code>package-lock.json</code>, <code>yarn.lock</code>, <code>go.mod</code>,
+<code>Cargo.lock</code>, <code>Gemfile.lock</code> and <code>composer.lock</code>.</p>
+<ul>
+<li>Exact versions are matched against OSV. Each vulnerable package is reported with the file and line that declares it.</li>
+<li>The <strong>upgrade target</strong> is the lowest version that fixes every advisory, not just the first.</li>
+<li>Packages are labelled direct or transitive; unpinned requirements are listed because they can't be matched exactly.</li>
+<li>For direct Python and npm dependencies, Cataphract checks whether the package is imported anywhere (a labelled
+  heuristic that lowers priority when it isn't).</li>
+<li>Export as CycloneDX 1.5 JSON: <code>GET /api/intel/dependency-scans/{id}/sbom.json</code>.</li>
+</ul>
+<h2 id="the-posture-score">The posture score</h2>
+<p><code>GET /api/posture</code> gives one number per organization, plus one per <strong>lens</strong>: Web, API, Cloud, AI and Identity &amp;
+access, each 0–100.</p>
+<p>For every <strong>open</strong> finding in the <strong>latest</strong> completed assessment of each asset:</p>
+<pre><code>risk = severity weight × exploitability × confidence × exposure
+  severity weight   critical 10 · high 6 · medium 3 · low 1 · info 0
+  exploitability    P1 1.6 · P2 1.3 · P3 1.0 · P4 0.8; ×1.25 more if re-exploited in a proven attack path
+  confidence        confirmed 1.0 · potential 0.6
+  exposure          publicly reachable cloud resource 1.2, otherwise 1.0
+
+asset score = 100 × e^(−Σrisk / 40)        one confirmed critical ≈ 78, five ≈ 29
+lens score  = assets' scores averaged, weighted by business importance (low 0.6 · medium 1 · high 1.3 · critical 1.6)
+overall     = lens scores averaged, weighted by asset count
+</code></pre>
+<p>Findings verified fixed by a retest, or risk-accepted in monitoring, don't count. The score can't be gamed by scanning
+more: only the latest assessment per asset counts, duplicates collapse by fingerprint, and the curve saturates. Only
+fixing (and verifying) moves it. A daily history gives the 90-day trend. Weights can be tuned by a platform operator.</p>
+<p>Set an asset's business importance with <code>PUT /api/assets/{id}</code>.</p>
+<h2 id="the-attack-graph">The attack graph</h2>
+<p><code>GET /api/graph</code> returns one graph of assets, weaknesses, cloud resources and attack paths across all divisions,
+rebuilt from your latest results on every request. With Professional (<code>platform.cross_domain_paths</code>), it also links
+<strong>across</strong> divisions, but only on hard facts, never on name similarity:</p>
+<table>
+<thead>
+<tr>
+<th>Link</th>
+<th>Made when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hosted_on</code></td>
+<td>A web app, API or AI app resolved (at scan time) to the public IP of an EC2 instance in a connected AWS account</td>
+</tr>
+<tr>
+<td><code>same_host</code></td>
+<td>An AI application and a website share a host name</td>
+</tr>
+<tr>
+<td><code>credential_for</code></td>
+<td>An AWS access key was harvested during attack-path validation, in an organization with a connected AWS account. Always <strong>inferred</strong>: Cataphract never uses a harvested key to check which account it belongs to</td>
+</tr>
+</tbody>
+</table>
+<p>Cross-domain attack paths then chain, for example, an SSRF on a web app hosted on an instance with that instance's
+cloud path (metadata service → instance role → what the role can reach). The metadata step is inferred unless
+attack-path validation proved metadata access. Every edge carries its evidence or is marked inferred with the reason.</p>
+<h2 id="compliance-evidence">Compliance evidence</h2>
+<p><code>GET /api/compliance/{framework}</code> (Professional, <code>platform.compliance</code>) maps your technical results onto a framework's
+controls:</p>
+<table>
+<thead>
+<tr>
+<th><code>framework</code></th>
+<th>Framework</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>soc2</code></td>
+<td>SOC 2 (Trust Services Criteria)</td>
+</tr>
+<tr>
+<td><code>iso</code></td>
+<td>ISO/IEC 27001:2022 Annex A</td>
+</tr>
+<tr>
+<td><code>pci</code></td>
+<td>PCI DSS v4.0</td>
+</tr>
+<tr>
+<td><code>gdpr</code></td>
+<td>GDPR (technical measures, Art. 25 and 32)</td>
+</tr>
+<tr>
+<td><code>asvs</code></td>
+<td>OWASP ASVS 4.0</td>
+</tr>
+<tr>
+<td><code>owasp</code></td>
+<td>OWASP Top 10:2025</td>
+</tr>
+</tbody>
+</table>
+<p>Each control is <strong>issues found</strong> (with the findings), <strong>tested, no open issues</strong> (with the tests that ran), or <strong>not
+assessed</strong>. A control is never shown as passing without a test that ran. <code>?fmt=html</code> exports the evidence pack.</p>
+<p>This is technical evidence for an auditor, not a certification or an attestation of compliance, and every view says
+so.</p></article><aside class="doc-toc" aria-label="On this page"><h4>On this page</h4><a class="l2" href="#threat-intelligence-prioritization">Threat-intelligence prioritization</a><a class="l2" href="#dependency-scanning">Dependency scanning</a><a class="l2" href="#the-posture-score">The posture score</a><a class="l2" href="#the-attack-graph">The attack graph</a><a class="l2" href="#compliance-evidence">Compliance evidence</a></aside></div></main>
+<footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
+<div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>
+<div><h4>Learn</h4><a href="/features">How it works</a><a href="/docs">Documentation</a><a href="/features#safety">Safety model</a></div>
+<div><h4>Company</h4><a href="/about">About</a><a href="/contact">Contact</a><a href="/?login=1">Log in</a></div></div></footer>
+
+</body></html>

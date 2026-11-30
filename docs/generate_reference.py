@@ -47,7 +47,7 @@ AREAS = [  # (module suffix, title, intro)
     ("api_billing", "Plans, credits and billing", "The public catalog, the organization's plan and credits, trials, checkout and webhooks."),
     ("api_admin", "Platform administration", "Operator-only endpoints for accounts listed in CATAPHRACT_PLATFORM_ADMINS."),
 ]
-SKIP = {"/{slug}", "/{path:path}"}
+SKIP = {"/{slug}", "/{path:path}", "/docs/{guide}"}
 
 
 def _routes(rs):

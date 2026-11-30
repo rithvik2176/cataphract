@@ -1,4 +1,4 @@
-/* OWASPScan dashboard – vanilla JS SPA. All target-derived data is HTML-escaped. */
+/* Cataphract dashboard – vanilla JS SPA. All target-derived data is HTML-escaped. */
 (() => {
   "use strict";
   const $ = (s, el = document) => el.querySelector(s);
@@ -133,7 +133,7 @@
     const hdrText = (h) => esc(Object.entries(h || {}).filter(([, v]) => v !== "[redacted]").map(([k, v]) => k + ": " + v).join("\n"));
     $("#view").innerHTML = `
       <div class="hero"><div class="segs" id="mode" style="margin-bottom:18px"><button type="button" data-m="web" class="${mode === "web" ? "on" : ""}">Web application</button><button type="button" data-m="api" class="${mode === "api" ? "on" : ""}">API</button><button type="button" data-m="llm" class="${mode === "llm" ? "on" : ""}">AI application</button></div>
-        <h1>${mode === "api" ? "Test an API against the OWASP API Security Top 10" : mode === "llm" ? "Test an LLM application against the OWASP LLM Top 10" : "Assess a web application against the OWASP Top 10"}</h1>
+        <h1>${mode === "api" ? "Test an API: authorization, injection, authentication and exposure" : mode === "llm" ? "Test an AI application: prompt injection, leakage, unsafe output and agency" : "Find and prove vulnerabilities in a web application"}</h1>
         <p>${mode === "llm"
           ? "Point Cataphract at your chat or assistant endpoint. Canary-based probes test prompt injection, system-prompt leakage, data disclosure, unsafe output handling, excessive agency and consumption limits."
           : mode === "api"
@@ -439,8 +439,9 @@
     const s = d.summary || {};
     const c = s.severity_counts || {};
     const st = s.status_counts || {};
-    const byCat = s.by_category || {};
-    const cats = catsFor(d);
+    const byOwasp = state.catView === "owasp";
+    const byCat = byOwasp ? (s.by_category || {}) : (s.by_class || {});
+    const cats = byOwasp ? catsFor(d) : (state.classes || []).filter((k) => byCat[k.id]);
     const maxCat = Math.max(1, ...cats.map((k) => SEVS.slice(0, 4).reduce((n, x) => n + ((byCat[k.id] || {})[x] || 0), 0)));
     const top = (d.findings || []).filter((x) => x.status === "confirmed" || x.status === "potential").slice(0, 8);
     const ti = d.target_info || {};
@@ -454,15 +455,16 @@
       </div>
       <div class="grid g-main">
         <div class="grid">
-          <div class="card"><div class="card-h"><h2>Findings by OWASP category</h2><div class="grow"></div><span class="muted small">confirmed + potential</span></div>
-            <div class="card-b catbars">${cats.map((k) => {
+          <div class="card"><div class="card-h"><h2>Findings by ${byOwasp ? "OWASP category" : "vulnerability class"}</h2><div class="grow"></div>
+            <div class="segs" id="catview"><button data-cv="class" class="${byOwasp ? "" : "on"}">Class</button><button data-cv="owasp" class="${byOwasp ? "on" : ""}">OWASP</button></div></div>
+            <div class="card-b catbars">${cats.length ? "" : '<div class="small dim">No confirmed or potential findings.</div>'}${cats.map((k) => {
               const b = byCat[k.id] || {};
               const n = SEVS.slice(0, 4).reduce((t, x) => t + (b[x] || 0), 0);
-              return `<div class="catbar" data-cat="${k.id}"><div class="nm"><b>${k.id}</b>${esc(k.name)}</div>
+              return `<div class="catbar" data-cat="${byOwasp ? k.id : "class:" + k.id}"><div class="nm">${byOwasp ? `<b>${k.id}</b>` : ""}${esc(k.name)}</div>
                 <div class="stack">${SEVS.slice(0, 4).map((x) => b[x] ? `<i style="width:${(b[x] / maxCat) * 100}%;background:${SEV_VAR[x]}"></i>` : "").join("")}</div><div class="n">${n}</div></div>`;
             }).join("")}</div></div>
           <div class="card"><div class="card-h"><h2>Top findings</h2><div class="grow"></div><a href="#" data-goto="findings" class="small">View all →</a></div>
-            <div class="toplist">${top.length ? top.map((x) => `<div class="it" data-fid="${esc(x.id)}">${sev(x.severity)}<div class="grow ellipsis">${esc(x.title)}</div><span class="mono muted small">${esc(x.owasp)}</span>${tag(x.status)}</div>`).join("")
+            <div class="toplist">${top.length ? top.map((x) => `<div class="it" data-fid="${esc(x.id)}">${sev(x.severity)}<div class="grow ellipsis">${esc(x.title)}</div><span class="muted small ellipsis" style="max-width:150px">${esc(className(x.vuln_class))}</span>${tag(x.status)}</div>`).join("")
               : `<div class="empty">${d.status === "running" ? "Scanning… findings appear here in real time" : "No actionable findings"}</div>`}</div></div>
         </div>
         <div class="grid" style="align-content:start">
@@ -497,7 +499,7 @@
     return (state.scan.findings || []).filter((f) =>
       (sv === "all" || f.severity === sv) &&
       (status === "all" || (status === "actionable" ? (f.status === "confirmed" || f.status === "potential") : f.status === status)) &&
-      (cat === "all" || f.owasp === cat) &&
+      (cat === "all" || (cat.startsWith("class:") ? f.vuln_class === cat.slice(6) : f.owasp === cat)) &&
       (!ql || (f.title + " " + f.url + " " + f.parameter + " " + f.check_id + " " + f.cwe + " " + ((f.intel || {}).cves || []).join(" ")).toLowerCase().includes(ql)))
       .sort((a, b) => ((b.intel || {}).score || 0) - ((a.intel || {}).score || 0));
   }
@@ -511,7 +513,9 @@
         <div class="segs" id="fsev"><button data-v="all" class="${fl.sev === "all" ? "on" : ""}">All</button>${SEVS.map((k) => `<button data-v="${k}" class="${fl.sev === k ? "on" : ""}"><i style="background:${SEV_VAR[k]}"></i>${cnt(k)}</button>`).join("")}</div>
         <select class="inp" id="fstatus">${[["actionable", "Actionable"], ["confirmed", "Confirmed"], ["potential", "Needs verification"], ["informational", "Informational"], ["not_assessable", "Not assessable"], ["all", "All statuses"]]
           .map(([v, l]) => `<option value="${v}" ${fl.status === v ? "selected" : ""}>${l}</option>`).join("")}</select>
-        <select class="inp" id="fcat"><option value="all">All categories</option>${catsFor(state.scan).map((c) => `<option value="${c.id}" ${fl.cat === c.id ? "selected" : ""}>${c.id} ${esc(c.name)}</option>`).join("")}</select>
+        <select class="inp" id="fcat"><option value="all">All classes</option>
+          <optgroup label="Vulnerability class">${(state.classes || []).filter((c) => all.some((f) => f.vuln_class === c.id)).map((c) => `<option value="class:${c.id}" ${fl.cat === "class:" + c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</optgroup>
+          <optgroup label="OWASP mapping">${catsFor(state.scan).map((c) => `<option value="${c.id}" ${fl.cat === c.id ? "selected" : ""}>${c.id} ${esc(c.name)}</option>`).join("")}</optgroup></select>
       </div>
       <div class="card" id="ftable"></div>`;
     $("#fq").addEventListener("input", (e) => { fl.q = e.target.value; renderFindingsTable(); });
@@ -522,10 +526,10 @@
   }
   function renderFindingsTable() {
     const rows = filteredFindings();
-    $("#ftable").innerHTML = rows.length ? `<table class="tbl"><thead><tr><th>Evidence no.</th><th>Priority</th><th>Severity</th><th>Finding</th><th>Category</th><th>CVSS</th><th>Verification</th><th>Confidence</th></tr></thead><tbody>
+    $("#ftable").innerHTML = rows.length ? `<table class="tbl"><thead><tr><th>Evidence no.</th><th>Priority</th><th>Severity</th><th>Finding</th><th>Class</th><th>CVSS</th><th>Verification</th><th>Confidence</th></tr></thead><tbody>
       ${rows.map((f) => `<tr class="click" data-fid="${esc(f.id)}"><td class="serial">${serial("F", f.id)}</td><td>${window.CataphractIntel.tierBadge(f.intel)}${window.CataphractIntel.threatChips(f.intel)}</td><td>${sev(f.severity)}</td>
         <td><div class="ftitle">${esc(f.title)}</div><div class="furl ellipsis">${esc(f.url || "site-wide")}${f.parameter ? ` · <span style="color:var(--fg-2)">${esc(f.parameter)}</span>` : ""}${(f.affected || []).length > 1 ? ` · +${f.affected.length - 1} more` : ""}</div></td>
-        <td class="mono small">${esc(f.owasp)}</td><td class="cvss">${f.cvss_score != null ? f.cvss_score.toFixed(1) : "—"}</td><td>${verified(f)}</td><td class="small muted">${esc(f.confidence)}</td></tr>`).join("")}
+        <td class="small">${esc(className(f.vuln_class))}<div class="mono dim" style="font-size:11px">${esc(f.owasp)}${f.cwe ? " · " + esc(f.cwe) : ""}</div></td><td class="cvss">${f.cvss_score != null ? f.cvss_score.toFixed(1) : "—"}</td><td>${verified(f)}</td><td class="small muted">${esc(f.confidence)}</td></tr>`).join("")}
       </tbody></table>` : `<div class="empty">No findings match the current filters</div>`;
   }
 
@@ -534,6 +538,8 @@
     if (fr) return openFinding(fr.dataset.fid);
     const g = e.target.closest("[data-goto]");
     if (g) { e.preventDefault(); state.tab = g.dataset.goto; renderScan(); return; }
+    const cv = e.target.closest("[data-cv]");
+    if (cv) { state.catView = cv.dataset.cv; renderScan(); return; }
     const cb = e.target.closest("[data-cat]");
     if (cb) { state.filters.cat = cb.dataset.cat; state.filters.status = "actionable"; state.tab = "findings"; renderScan(); }
   }
@@ -555,7 +561,8 @@
       <div><div class="l">CVSS 3.1</div><div class="v">${f.cvss_score != null ? f.cvss_score.toFixed(1) : "n/a"}</div></div>
       <div><div class="l">Confidence</div><div class="v">${esc(f.confidence)}</div></div>
       <div><div class="l">CWE</div><div class="v">${f.cwe ? `<a href="https://cwe.mitre.org/data/definitions/${esc(f.cwe.replace("CWE-", ""))}.html" target="_blank" rel="noopener noreferrer">${esc(f.cwe)}</a>` : "—"}</div></div>
-      <div><div class="l">Parameter</div><div class="v mono">${esc(f.parameter || "—")}</div></div></div>`);
+      <div><div class="l">Class</div><div class="v">${esc(className(f.vuln_class))}<div class="mono dim" style="font-size:11px;font-weight:500">${esc(f.owasp)} mapping</div></div></div></div>`);
+    if (f.parameter) sections.push(`<div class="small muted" style="margin:-8px 0 14px">Parameter <span class="mono" style="color:var(--fg)">${esc(f.parameter)}</span></div>`);
     if (f.cvss_vector) sections.push(`<div class="mono small muted" style="margin:-8px 0 14px">${esc(f.cvss_vector)}</div>`);
     if (f.url) sections.push(`<div class="sec"><h3>Location</h3><div class="mono" style="word-break:break-all">${esc(f.url)}</div></div>`);
     sections.push(`<div class="sec"><h3>Description</h3><p>${esc(f.description)}</p></div>`);
@@ -652,6 +659,7 @@
     }).join("")}</div>`;
   }
 
+  const className = (id) => ((state.classes || []).find((c) => c.id === id) || {}).name || "Other";
   function catsFor(d) { return d && d.kind === "api" ? state.apiCatalog : d && d.kind === "llm" ? state.llmCatalog : state.catalog; }
 
   function llmTranscript(d) {
@@ -717,14 +725,18 @@
 
   // ---------------------------------------------------------------- Coverage (global)
   function viewCoverage() {
-    crumbs("<b>OWASP Top 10:2025 coverage</b>");
-    const total = state.catalog.reduce((n, c) => n + c.tests.length, 0);
-    $("#view").innerHTML = `<div style="margin-bottom:18px"><h1 class="page">Testing methodology</h1><div class="sub">${total} automated tests across 10 categories. Dashed items cannot be assessed from outside and are reported as "Not assessable".</div></div>
+    crumbs("<b>Coverage</b>");
+    const total = [state.catalog, state.apiCatalog, state.llmCatalog].reduce((n, l) => n + (l || []).reduce((m, c) => m + (c.tests || []).length, 0), 0);
+    const classes = state.classes || [];
+    $("#view").innerHTML = `<div style="margin-bottom:18px"><h1 class="page">What Cataphract tests</h1><div class="sub">${total} automated web, API and AI tests, plus cloud and attack-surface checks, organized into ${classes.length} vulnerability classes by CWE. The OWASP Top 10 lists are one mapping of these results, alongside the compliance frameworks; they don't limit what is tested. Dashed items can't be assessed from outside and are reported as "Not assessable".</div></div>
+      <div class="card" style="margin-bottom:16px"><div class="card-h"><h2>Vulnerability classes</h2><div class="grow"></div><span class="small muted">${classes.length}</span></div>
+        <div class="card-b grid g-3">${classes.map((c) => `<div><b>${esc(c.name)}</b><div class="small muted" style="margin-top:4px">${esc(c.desc)}</div>${c.cwes.length ? `<div class="mono dim cwe-list" style="font-size:11px;margin-top:6px">${c.cwes.length} CWE${c.cwes.length > 1 ? "s" : ""}: ${c.cwes.slice(0, 6).map((x) => `<span>${esc(x)}</span>`).join(" ")}${c.cwes.length > 6 ? " …" : ""}</div>` : ""}</div>`).join("")}</div></div>
       <div class="card" style="margin-bottom:16px"><div class="card-b grid g-3 small">
         <div>${tag("confirmed")}<div class="muted" style="margin-top:6px">Verified automatically with reproducible evidence (e.g. reflected marker, DB error, exposed file signature).</div></div>
         <div>${tag("potential")}<div class="muted" style="margin-top:6px">Indicator observed; requires manual verification before treating as a vulnerability.</div></div>
         <div>${tag("not_assessable")}<div class="muted" style="margin-top:6px">Security control that cannot be evaluated externally; listed so coverage gaps are explicit.</div></div>
       </div></div>
+      <h2 style="margin:22px 0 4px;font-size:16px">Web test modules</h2><div class="sub" style="margin:0 0 12px">How the web engine is organized; each module is also the finding's OWASP Top 10:2025 mapping.</div>
       ${coverage({ modules: state.catalog.map((c) => ({ id: c.id, status: "available" })), findings: [], summary: {} })}`;
   }
 
@@ -748,7 +760,7 @@
   (async function init() {
     const ok = await window.CataphractViews.boot();
     if (!ok) return;
-    try { const c = await api("/api/checks"); state.catalog = c.categories; state.apiCatalog = c.api_categories || []; state.llmCatalog = c.llm_categories || []; } catch { state.catalog = []; }
+    try { const c = await api("/api/checks"); state.catalog = c.categories; state.apiCatalog = c.api_categories || []; state.llmCatalog = c.llm_categories || []; state.classes = c.classes || []; } catch { state.catalog = []; }
     await refreshSidebar();
     window.CataphractAdmin?.addNav();
     window.CataphractAgency?.addNav();

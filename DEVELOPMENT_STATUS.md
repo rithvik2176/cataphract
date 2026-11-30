@@ -483,3 +483,22 @@ Run on Docker 29.9 (Docker Desktop, linux/amd64):
   - the worker is connected to PostgreSQL and holds the scheduler lease.
 - **Backup and restore:** the `OPERATIONS.md` commands (`pg_dump -Fc` in the db container, `pg_restore` into a new database) produced an identical copy (51 tables; same users, orgs and audit rows).
 - **Not verified here:** a scan executed by the containerised worker. Production mode correctly refuses local targets, and scanning third-party sites needs authorization. Do this on staging against your own site.
+
+## 20. Beyond the OWASP lists; documentation on the site (2026-11-30)
+
+- **Vulnerability classes** (`taxonomy.py`): 17 framework-neutral classes. Each CWE used by a check belongs to exactly one class, and a test enforces this. Cloud and tool findings are classed by check ID.
+  - Every finding gets `vuln_class`, and scan summaries get `by_class`. OWASP Top 10, API Top 10 and LLM Top 10 remain mappings on each finding.
+  - Console: the overview groups findings by class (with an OWASP toggle), the findings list filters and labels by class, and the "OWASP coverage" page is now **Coverage** ("What Cataphract tests").
+- **New checks**, each verified against `testlab/vuln_lab.py` and a hardened control that must stay silent:
+  - **NoSQL injection.** Operator injection uses a `[$eq]`/`[$ne]` differential and requires both variants to be stable on repeat, so dynamic pages don't trigger it. Document-database errors are also detected. CWE-943.
+  - **XXE.** Joined internal entities prove DTD expansion. No external entities are ever sent. CWE-611.
+  - **JWTs signed with a guessable secret.** An offline HMAC check against well-known default secrets; nothing is sent and no forged token is used. CWE-1391.
+  - **Email and domain security.** Passive DNS checks of SPF, DMARC, CAA and DNSSEC on the registrable domain; IPs and test names are skipped.
+- **End-to-end:** an Advanced scan of the lab through the API confirmed the JWT secret (critical), the NoSQL error and the XXE, and reported the NoSQL operator injection as potential. All 67 findings were classified.
+- **Copy:** the marketing site, console, docs, PRODUCT.md and README lead with what is tested, with OWASP as one mapping.
+- **Docs on the site:** `/docs` and `/docs/<guide>` are rendered from `docs/*.md` by `frontend/site/build.py` (Python-Markdown), with a sidebar, an "on this page" list and prose styles.
+  - Every internal link is rewritten and checked, and the build refuses links to unpublished files.
+  - The route accepts only `[a-z0-9-]` names; traversal attempts fall through to the console page.
+  - A test fails if the published pages are stale.
+- **Fixed:** a race where Settings cards that finished loading after you navigated away crashed on missing forms.
+- **Tests:** 208, passing. All 108 console and site captures (both themes, desktop and phone) and all 15 docs pages are clean.

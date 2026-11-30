@@ -1,26 +1,130 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Documentation · Cataphract</title><meta name="description" content="Getting started with Cataphract."><meta name="theme-color" content="#0f3b33">
-<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=4">
+<title>Cataphract documentation · Cataphract docs</title><meta name="description" content="Cataphract is a security testing platform for web applications, APIs, AWS accounts, AI (LLM) applications and the
+domains they run on. It finds vulnerabilities across 17 classes, f"><meta name="theme-color" content="#0f3b33">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=5">
 </head><body>
 <header class="top"><div class="wrap"><a class="brand" href="/home"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
 <nav class="nav" aria-label="Main"><a href="/web-security">Web</a><a href="/cloud-security">Cloud</a><a href="/ai-security">AI</a><a href="/features">How it works</a><a href="/pricing">Pricing</a><a href="/docs" aria-current=page>Docs</a></nav><a class="btn" href="/?login=1">Log in</a><a class="btn primary" href="/?signup=1">Start free</a></div></header>
-<main><section class="hero"><div class="wrap"><div class="eyebrow">Documentation</div><h1 style="margin-top:14px">Get started</h1></div></section>
-<section style="padding-top:0"><div class="wrap split"><div><h2>First assessment</h2><p class="lede" style="margin-top:14px">From sign-up to a verified fix.</p></div>
-<dl class="ledger"><div><dt>1. Sign up</dt><dd>Create an organization. You start on Free; owners can start the Professional trial from Settings → Plan &amp; usage.</dd></div>
-<div><dt>2. Scan</dt><dd>New scan → enter a URL you own → confirm authorization. Free runs the Basic profile; paid plans pick Advanced or Authenticated.</dd></div>
-<div><dt>3. Review</dt><dd>Findings show their evidence, CVSS, priority and a fix. Sealed findings were confirmed by Cataphract.</dd></div>
-<div><dt>4. Go deeper</dt><dd>Autonomous runs map, test and validate; Attack paths shows what chains together.</dd></div>
-<div><dt>5. Fix</dt><dd>Connect a GitHub or GitLab repository; remediation produces a patch with a regression test for your approval.</dd></div>
-<div><dt>6. Verify</dt><dd>Retest on the live target from the finding. Monitoring then keeps checking on your schedule.</dd></div></dl></div></section>
-<section style="padding-top:0"><div class="wrap split"><div><h2>Cloud setup</h2></div><dl class="ledger">
-<div><dt>Role</dt><dd>Cloud security → deploy the CloudFormation template shown there (SecurityAudit + ViewOnlyAccess, your external ID).</dd></div>
-<div><dt>Connect</dt><dd>Paste the role ARN and regions. Cataphract verifies the account by assuming the role.</dd></div>
-<div><dt>Assess</dt><dd>Run an assessment; download the proposed changes as a review script.</dd></div></dl></div></section>
-<section style="padding-top:0"><div class="wrap split"><div><h2>API &amp; integrations</h2></div><dl class="ledger">
-<div><dt>REST API</dt><dd>Everything in the console is available under <span class="mono">/api/</span> with your session; state-changing calls require the <span class="mono">X-Cataphract-CSRF: 1</span> header.</dd></div>
-<div><dt>Alerts</dt><dd>E-mail, Slack, Discord, Microsoft Teams and HMAC-signed webhooks (<span class="mono">X-Cataphract-Signature</span>).</dd></div>
-<div><dt>Reports</dt><dd>HTML, JSON and SARIF exports per scan.</dd></div></dl></div></section></main>
+<main><div class="wrap doc-layout"><nav class="doc-side" aria-label="Documentation"><div class="doc-group"><h4>Start here</h4><a href="/docs" aria-current=page>Overview</a><a href="/docs/getting-started">Getting started</a><a href="/docs/concepts">Core concepts</a></div><div class="doc-group"><h4>Testing</h4><a href="/docs/web-and-api-security">Web and API security</a><a href="/docs/ai-security">AI application security</a><a href="/docs/cloud-security">Cloud security (AWS)</a><a href="/docs/autonomous-testing">Autonomous testing</a><a href="/docs/attack-surface-and-monitoring">Attack surface and monitoring</a></div><div class="doc-group"><h4>Acting on results</h4><a href="/docs/remediation">Remediation</a><a href="/docs/intelligence-posture-compliance">Prioritization, posture, compliance</a><a href="/docs/reports-and-agency">Reports, agencies, white-label</a><a href="/docs/integrations">Integrations</a></div><div class="doc-group"><h4>Reference</h4><a href="/docs/api-reference">API reference</a><a href="/docs/plans">Plans and credits</a><a href="/docs/operations">Operations (self-hosting)</a></div></nav>
+<article class="doc"><h1 id="cataphract-documentation">Cataphract documentation</h1>
+<p>Cataphract is a security testing platform for <strong>web applications, APIs, AWS accounts, AI (LLM) applications and the
+domains they run on</strong>. It finds vulnerabilities across 17 classes, from injection and access control to cloud IAM and
+email spoofing, proves the ones it can with evidence, chains them into attack paths, traces them to your source
+code, prepares verified fixes, and re-tests the live system to confirm a fix worked.</p>
+<p>These guides are for developers and security engineers using Cataphract, through the web console or the HTTP API.
+Operators running their own instance should also read <a href="/docs/operations">OPERATIONS.md</a>.</p>
+<h2 id="start-here">Start here</h2>
+<table>
+<thead>
+<tr>
+<th>Guide</th>
+<th>What it covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="/docs/getting-started">Getting started</a></td>
+<td>Create an account, run a first scan, read the results, fix and retest</td>
+</tr>
+<tr>
+<td><a href="/docs/concepts">Core concepts</a></td>
+<td>Organizations and roles, assets, scans, findings, vulnerability classes, evidence and confidence, credits and plans</td>
+</tr>
+</tbody>
+</table>
+<h2 id="testing">Testing</h2>
+<table>
+<thead>
+<tr>
+<th>Guide</th>
+<th>What it covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="/docs/web-and-api-security">Web and API security</a></td>
+<td>Scan profiles, every web test by module, injection of every kind (SQL, NoSQL, command, template, XXE), authenticated scans, API and GraphQL testing, JWT and domain checks, browser testing, file uploads, retests</td>
+</tr>
+<tr>
+<td><a href="/docs/ai-security">AI application security</a></td>
+<td>Testing an LLM-backed endpoint for prompt injection (direct and indirect), leakage, unsafe output and excessive agency</td>
+</tr>
+<tr>
+<td><a href="/docs/cloud-security">Cloud security (AWS)</a></td>
+<td>Read-only account connection, configuration and IAM checks, cloud attack paths, schedules</td>
+</tr>
+<tr>
+<td><a href="/docs/autonomous-testing">Autonomous testing</a></td>
+<td>Multi-agent assessments, approvals and budgets, business-logic workflows, attack-path validation</td>
+</tr>
+<tr>
+<td><a href="/docs/attack-surface-and-monitoring">Attack surface and monitoring</a></td>
+<td>Domain verification and discovery, scheduled re-scans, the finding lifecycle, alert channels</td>
+</tr>
+</tbody>
+</table>
+<h2 id="acting-on-results">Acting on results</h2>
+<table>
+<thead>
+<tr>
+<th>Guide</th>
+<th>What it covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="/docs/remediation">Remediation</a></td>
+<td>Connecting repositories, root-cause tracing, verified patches, approval and delivery modes</td>
+</tr>
+<tr>
+<td><a href="/docs/intelligence-posture-compliance">Prioritization, posture and compliance</a></td>
+<td>Threat-intelligence ranking, dependency scanning, the posture score, the attack graph, compliance evidence</td>
+</tr>
+<tr>
+<td><a href="/docs/reports-and-agency">Reports, agencies and white-label</a></td>
+<td>Report formats, executive summaries, branding, managing client organizations</td>
+</tr>
+<tr>
+<td><a href="/docs/integrations">Integrations</a></td>
+<td>API keys and CI/CD gates (GitHub Actions, GitLab CI), SARIF, ticketing, alert webhooks, single sign-on</td>
+</tr>
+</tbody>
+</table>
+<h2 id="reference">Reference</h2>
+<table>
+<thead>
+<tr>
+<th>Reference</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="/docs/api-reference">API reference</a></td>
+<td>Every endpoint, with access rules, plan gates and request fields. Generated from the code</td>
+</tr>
+<tr>
+<td><a href="/docs/plans">Plans, capabilities and credits</a></td>
+<td>What each tier includes, limits, bundles, credit costs, the trial. Generated from the catalog</td>
+</tr>
+<tr>
+<td><a href="/docs/operations">Operations</a></td>
+<td>Self-hosting: deployment, backups and restore drill, scaling, monitoring</td>
+</tr>
+</tbody>
+</table>
+<h2 id="ground-rules">Ground rules</h2>
+<ul>
+<li><strong>Only test what you own or are authorized to test.</strong> Every scan, monitor, agent run and cloud connection requires
+  an explicit authorization attestation, which is recorded in the audit log with your user and IP address.</li>
+<li><strong>Non-destructive by default.</strong> Tests that can write to the target (form submission, API write methods, file
+  uploads, business-logic replays) are opt-in, and the riskiest steps wait for an admin's approval.</li>
+<li><strong>Evidence over alerts.</strong> Findings say what was proven and how. Indicators that need a human to confirm are labelled
+  <em>potential</em>, and controls that can't be checked from outside are listed as <em>not assessable</em> rather than passed.</li>
+<li><strong>Nothing is changed for you.</strong> Cloud fixes are proposals. Code fixes become a branch, pull request or patch only
+  after a person approves them.</li>
+</ul></article><aside class="doc-toc" aria-label="On this page"><h4>On this page</h4><a class="l2" href="#start-here">Start here</a><a class="l2" href="#testing">Testing</a><a class="l2" href="#acting-on-results">Acting on results</a><a class="l2" href="#reference">Reference</a><a class="l2" href="#ground-rules">Ground rules</a></aside></div></main>
 <footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
 <p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
 <div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>

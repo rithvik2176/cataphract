@@ -569,6 +569,7 @@
     let b, cat;
     try { [b, cat] = await Promise.all([api("/api/org/billing"), api("/api/catalog")]); }
     catch (e) { box.querySelector(".card-b").textContent = e.message; return; }
+    if (!box.isConnected) return;  // the user left Settings while this card was loading
     const owner = window.CataphractViews.role() === "owner";
     const DIV = { web: "Web security", cloud: "Cloud security", ai: "AI security" };
     const cap = (k) => (cat.capabilities[k] || {});
@@ -660,6 +661,7 @@
     if (!box) return;
     let list = [];
     try { list = await api("/api/ticketing/integrations"); } catch (e) { box.querySelector(".card-b").textContent = e.message; return; }
+    if (!box.isConnected) return;  // the user left Settings while this card was loading
     const FIELDS = { github: [["repo", "Repository (owner/name)"]], jira: [["base_url", "Jira site (https://…atlassian.net)"], ["project", "Project key"], ["email", "Account e-mail"]],
       linear: [["team_id", "Team ID"]] };
     const TOKEN = { github: "Fine-grained token with Issues: read & write", jira: "Atlassian API token", linear: "Linear API key" };
@@ -701,6 +703,7 @@
     if (!box) return;
     let keys = [];
     try { keys = await api("/api/org/api-keys"); } catch (e) { box.querySelector(".card-b").textContent = e.message; return; }
+    if (!box.isConnected) return;  // the user left Settings while this card was loading
     const active = keys.filter((k) => !k.revoked);
     box.innerHTML = `<div class="card-h"><h2>API keys &amp; CI/CD</h2></div><div class="card-b">
       <p class="small muted" style="margin:0 0 10px">Keys let CI pipelines start scans and evaluate a severity gate (GitHub Action in <span class="mono">integrations/github-action</span>, GitLab template in <span class="mono">integrations/gitlab</span>). A key can only start scans, read scans and reports, and call the gate. Enterprise plans.</p>
@@ -730,6 +733,7 @@
     const box = document.getElementById("sso-card");
     let c;
     try { c = await api("/api/org/sso"); } catch (e) { box.querySelector(".card-b").textContent = e.message; return; }
+    if (!box || !box.isConnected) return;  // the user left Settings while this card was loading
     box.innerHTML = `<div class="card-h"><h2>Single sign-on (OIDC)</h2><div class="grow"></div>${c.enabled ? `<span class="tag cls-ok">enabled${c.enforce ? " · enforced" : ""}</span>` : '<span class="tag">disabled</span>'}</div>
       <form class="card-b" id="sso-cfg">
         <div class="hint" style="margin-bottom:10px">Register Cataphract in your identity provider (Okta, Entra ID, Google, Auth0, Keycloak…) as a confidential web client with redirect URI

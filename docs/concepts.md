@@ -33,9 +33,11 @@ rapid churn (deleting and re-adding assets to get around the limit).
 
 A **scan** is one assessment of one target. Kinds:
 
-- **Web application**: crawls the site and runs the OWASP Top 10:2025 modules (A01–A10).
-- **API**: works from an OpenAPI/Swagger spec and runs the OWASP API Security Top 10:2023 (API1–API10).
-- **AI application**: probes an LLM-backed endpoint against the OWASP Top 10 for LLM Applications 2025 (LLM01–LLM10).
+- **Web application**: crawls the site and runs ten test modules (`A01`–`A10`) covering injection, access control,
+  authentication, cryptography, configuration, components, design and error handling, plus email and domain checks.
+- **API**: works from an OpenAPI/Swagger spec and tests authorization across users, authentication, injection, SSRF,
+  resource limits and inventory (modules `API1`–`API10`).
+- **AI application**: probes an LLM-backed endpoint for prompt injection, leakage, unsafe output and agency (`LLM01`–`LLM10`).
 - **Cloud assessment**: reads an AWS account's configuration (separate flow; see [Cloud security](cloud-security.md)).
 
 Scans move through `queued` → `running` → `completed`, `failed` or `cancelled`. Each module reports its own status, so
@@ -53,12 +55,43 @@ A **finding** is one issue at one location. Key fields:
 | `cvss_score`, `cvss_vector` | CVSS 3.1 |
 | `status` | `confirmed` (proven automatically), `potential` (indicator; verify manually), `not_assessable` (can't be checked externally), `informational` |
 | `confidence` | `certain`, `firm` or `tentative`: how sure the detection is |
-| `owasp`, `cwe` | Classification |
+| `vuln_class` | The [vulnerability class](#vulnerability-classes), such as `injection`, `access` or `ssrf` |
+| `cwe`, `owasp` | The CWE weakness, and the OWASP list entry it maps to |
 | `url`, `parameter`, `affected` | Where |
 | `evidence` | The request and the response excerpt that prove it. Secrets in evidence are masked |
 | `impact`, `remediation`, `references` | What it means and how to fix it |
 | `fingerprint` | A stable ID for "the same issue on the same target", used to track it across scans, monitors, retests and tickets |
 | `intel` | Threat-intelligence context and the priority tier |
+
+## Vulnerability classes
+
+Findings are organized by **what the weakness is**, not by which published list mentions it. Every check carries a
+CWE (the industry's weakness dictionary), and each CWE belongs to exactly one class. Cloud and external-tool findings
+are classed by their check. The OWASP Top 10, OWASP API Top 10 and OWASP LLM Top 10 stay available as **mappings** on
+every finding, next to the compliance frameworks; they don't limit what is tested.
+
+| Class | Covers |
+|---|---|
+| **Injection** | Untrusted input interpreted as code or query: SQL, NoSQL, OS command, template, XML entity (XXE), LDAP, header/CRLF and expression injection. |
+| **Cross-site scripting and client-side** | Script execution in users' browsers and client-side weaknesses: reflected, stored and DOM XSS, output encoding, clickjacking, tokens in web storage, untrusted third-party scripts. |
+| **Access control and authorization** | Users reaching data or functions they shouldn't: IDOR/BOLA, missing function-level checks, path traversal, forced browsing, open redirects, CSRF, mass assignment and privilege issues. |
+| **Server-side request forgery** | The server fetching attacker-chosen URLs, including cloud metadata and internal services. |
+| **Authentication and sessions** | Logging in and staying logged in: missing authentication, brute-force protection, credential transport, session cookies and lifetime, token signing (JWT), weak secrets. |
+| **Cryptography and transport** | TLS, certificates, ciphers, HSTS, cleartext transport and data protection at rest. |
+| **Secrets and sensitive data** | Credentials, keys and personal data exposed in pages, scripts, files, responses or model output. |
+| **Misconfiguration and exposure** | Insecure defaults and things that shouldn't be reachable: security headers, CORS, debug consoles, directory listings, exposed files and admin panels, verbose errors, public cloud resources. |
+| **Vulnerable and outdated components** | Known-vulnerable libraries and servers, end-of-life software, exposed dependency manifests, unpinned or unverified third-party code. |
+| **Deserialization and data integrity** | Untrusted serialized objects and unverified data or software updates. |
+| **Business logic and abuse** | Rules the application should enforce but doesn't: step skipping, value tampering, rate limits, anti-automation, resource consumption, unrestricted file upload. |
+| **Error handling and resilience** | Unhandled exceptions, malformed-input handling and fail-open behaviour. |
+| **Logging and detection** | Logs, monitoring and disclosure contacts that let you notice and respond to attacks. |
+| **AI and LLM application security** | Prompt injection (direct and indirect), system-prompt leakage, insecure output handling, excessive agency and unbounded consumption in LLM-backed features. |
+| **Cloud identity and access** | IAM in cloud accounts: root account hygiene, MFA, key age, administrator principals, wildcard policies, privilege-escalation paths and risky trust relationships. |
+| **Network and infrastructure exposure** | Internet-reachable admin, database and remote-access ports; instance metadata exposure; exposed services and subdomain takeover candidates found by attack-surface discovery. |
+| **Email and domain security** | Whether your domain can be spoofed or hijacked: SPF, DMARC, DNSSEC and certificate-authority restrictions. |
+
+The scan overview groups findings by class (with an OWASP toggle), and the findings list filters by either.
+`GET /api/checks` returns the classes with their CWEs.
 
 ## Evidence, confidence and honesty
 

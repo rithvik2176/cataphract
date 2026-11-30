@@ -12,7 +12,7 @@ def page(slug, title, desc, body, scripts=False):
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title><meta name="description" content="{desc}"><meta name="theme-color" content="#0f3b33">
-<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=4">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=5">
 </head><body>
 <header class="top"><div class="wrap"><a class="brand" href="/home"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
 <nav class="nav" aria-label="Main">{nav}</nav><a class="btn" href="/?login=1">Log in</a><a class="btn primary" href="/?signup=1">Start free</a></div></header>
@@ -86,10 +86,13 @@ def division(slug, eyebrow, title, lede, points, division_key, extra=""):
 
 
 WEB = division("web-security", "Web &amp; API security", "Find what's exploitable, prove it, fix it.",
-               "Start with OWASP-based foundations. Professional and Enterprise test the way an attacker works: logged in, as different users, through a real browser, across multi-step workflows.",
-               [("Foundations", "SQL injection, XSS, command injection, SSRF, path traversal, CSRF, access control, misconfiguration, cryptography, vulnerable components."),
+               "Broad automated coverage across injection, access control, authentication, SSRF, cryptography, exposure and more, then depth: Professional and Enterprise test the way an attacker works, logged in, as different users, through a real browser, across multi-step workflows.",
+               [("Injection", "SQL, NoSQL, OS command, template and XML (XXE) injection, header and host-header injection, reflected, stored and DOM XSS."),
+                ("Access and auth", "IDOR, path traversal, open redirects, CSRF, SSRF to cloud metadata; session and cookie hardening, JWTs signed with guessable secrets."),
+                ("Exposure", "Misconfiguration, exposed files and consoles, secrets in pages and scripts, TLS, vulnerable components, GraphQL."),
+                ("Email and domain", "SPF, DMARC, CAA and DNSSEC: whether attackers can send mail as your domain or get certificates for it."),
                 ("Authenticated", "Crawl and test behind login with a test session you supply; sessions are encrypted at rest."),
-                ("API", "OpenAPI import, OWASP API Top 10, cross-user BOLA/BFLA with up to five identities, schema drift between scans."),
+                ("API", "OpenAPI import; cross-user authorization (BOLA/BFLA) with up to five identities, authentication, injection, SSRF and inventory; schema drift between scans."),
                 ("Browser", "Headless Chromium proves XSS by execution and finds JavaScript-rendered routes; every off-origin request is blocked."),
                 ("Business logic", "Your workflows replayed with steps skipped and prices or quantities tampered, after an admin approves."),
                 ("Uploads", "Inert test files reveal executed uploads and stored-XSS vectors (opt-in, it writes files)."),
@@ -105,7 +108,7 @@ CLOUD = division("cloud-security", "Cloud security · AWS", "Read-only access. R
                   ("Monitoring", "Scheduled assessments with alerts on new findings to e-mail, Slack, Discord, Teams or a signed webhook.")],
                  "cloud", "Temporary credentials for each assessment, scoped by an external ID unique to your organization. Services the role cannot read are reported as unknown, never as secure.")
 AI = division("ai-security", "AI application security", "Test the model the way users will abuse it.",
-              "Register an LLM endpoint or AI feature and run probes from the OWASP Top 10 for LLM Applications. Canaries make leaks provable instead of guessed.",
+              "Register an LLM endpoint or AI feature and probe it for prompt injection, leakage, unsafe output and excessive agency, mapped to the OWASP Top 10 for LLM Applications. Canaries make leaks provable instead of guessed.",
               [("Prompt injection", "Direct injection and jailbreak attempts with canary tokens that prove when instructions were overridden."),
                ("Indirect injection", "Poisoned documents and canary web pages test retrieval (RAG) and URL-ingestion paths."),
                ("Leakage", "System-prompt leakage proven with your canary, plus sensitive and internal data disclosure."),
@@ -116,7 +119,7 @@ FEATURES = f"""<section class="hero"><div class="wrap"><div class="eyebrow">How 
 <div class="micro"></div>
 <section><div class="wrap split"><div><h2>Autonomous assessments</h2><p class="lede" style="margin-top:14px">Nine specialised agents share one map of your application, so none repeats another's work. Every step is traced, budgets are hard limits, and anything that writes data or goes further than detection waits for an admin.</p></div>
 <dl class="ledger"><div><dt>Reconnaissance</dt><dd>Scope, fingerprint, configuration, API specifications.</dd></div><div><dt>Mapping</dt><dd>Pages, forms, parameters and endpoints.</dd></div>
-<div><dt>Authentication</dt><dd>Login, session and access control.</dd></div><div><dt>API testing</dt><dd>OWASP API Top 10 with your identities.</dd></div>
+<div><dt>Authentication</dt><dd>Login, session and access control.</dd></div><div><dt>API testing</dt><dd>Cross-user authorization, auth and injection with your identities.</dd></div>
 <div><dt>Injection</dt><dd>Every mapped parameter.</dd></div><div><dt>Business logic</dt><dd>Your workflows, approval-gated.</dd></div>
 <div><dt>Validation</dt><dd>Re-exploitation into attack paths.</dd></div><div><dt>Analyst</dt><dd>Deduplication and evidence-ranked confidence.</dd></div>
 <div><dt>Reporting</dt><dd>Including what was not tested, and why.</dd></div></dl></div></section>
@@ -142,22 +145,6 @@ PRICING = """<section class="hero" style="padding-bottom:24px"><div class="wrap"
 <details><summary>What do “not available yet” items mean?</summary><p>They are planned and listed for transparency. They are never included in a plan until they work.</p></details>
 <details><summary>How do I pay?</summary><p>Razorpay in India and Stripe internationally, where configured. Your plan changes only when the payment provider confirms the payment to us.</p></details>
 </div></section>"""
-DOCS = """<section class="hero"><div class="wrap"><div class="eyebrow">Documentation</div><h1 style="margin-top:14px">Get started</h1></div></section>
-<section style="padding-top:0"><div class="wrap split"><div><h2>First assessment</h2><p class="lede" style="margin-top:14px">From sign-up to a verified fix.</p></div>
-<dl class="ledger"><div><dt>1. Sign up</dt><dd>Create an organization. You start on Free; owners can start the Professional trial from Settings → Plan &amp; usage.</dd></div>
-<div><dt>2. Scan</dt><dd>New scan → enter a URL you own → confirm authorization. Free runs the Basic profile; paid plans pick Advanced or Authenticated.</dd></div>
-<div><dt>3. Review</dt><dd>Findings show their evidence, CVSS, priority and a fix. Sealed findings were confirmed by Cataphract.</dd></div>
-<div><dt>4. Go deeper</dt><dd>Autonomous runs map, test and validate; Attack paths shows what chains together.</dd></div>
-<div><dt>5. Fix</dt><dd>Connect a GitHub or GitLab repository; remediation produces a patch with a regression test for your approval.</dd></div>
-<div><dt>6. Verify</dt><dd>Retest on the live target from the finding. Monitoring then keeps checking on your schedule.</dd></div></dl></div></section>
-<section style="padding-top:0"><div class="wrap split"><div><h2>Cloud setup</h2></div><dl class="ledger">
-<div><dt>Role</dt><dd>Cloud security → deploy the CloudFormation template shown there (SecurityAudit + ViewOnlyAccess, your external ID).</dd></div>
-<div><dt>Connect</dt><dd>Paste the role ARN and regions. Cataphract verifies the account by assuming the role.</dd></div>
-<div><dt>Assess</dt><dd>Run an assessment; download the proposed changes as a review script.</dd></div></dl></div></section>
-<section style="padding-top:0"><div class="wrap split"><div><h2>API &amp; integrations</h2></div><dl class="ledger">
-<div><dt>REST API</dt><dd>Everything in the console is available under <span class="mono">/api/</span> with your session; state-changing calls require the <span class="mono">X-Cataphract-CSRF: 1</span> header.</dd></div>
-<div><dt>Alerts</dt><dd>E-mail, Slack, Discord, Microsoft Teams and HMAC-signed webhooks (<span class="mono">X-Cataphract-Signature</span>).</dd></div>
-<div><dt>Reports</dt><dd>HTML, JSON and SARIF exports per scan.</dd></div></dl></div></section>"""
 ABOUT = """<section class="hero"><div class="wrap"><div class="eyebrow">About</div><h1 style="margin-top:14px;max-width:900px">Security testing should end in proof and a fix.</h1>
 <p class="lede" style="margin-top:22px">Cataphract is built on one idea: a finding is only useful when you know it is real, how it combines with others, and how to close it. Every capability is held to that standard, and everything we don't do yet is listed as such.</p></div></section>"""
 CONTACT = """<section class="hero"><div class="wrap split"><div><div class="eyebrow">Contact</div><h1 style="margin-top:14px">Talk to us</h1>
@@ -171,15 +158,81 @@ PAGES = {
     "index": ("home", "Cataphract: proof-driven application security", "Web, cloud and AI security testing that proves what is exploitable, fixes it and verifies the fix.", HOME, False),
     "web-security": ("web-security", "Web & API security · Cataphract", "Authenticated, cross-user, browser-based and business-logic testing with validated attack paths.", WEB, True),
     "cloud-security": ("cloud-security", "Cloud security (AWS) · Cataphract", "Read-only AWS configuration, IAM and attack-path analysis.", CLOUD, True),
-    "ai-security": ("ai-security", "AI application security · Cataphract", "OWASP Top 10 for LLM applications with canary-proven leaks.", AI, True),
+    "ai-security": ("ai-security", "AI application security · Cataphract", "Prompt injection, leakage, unsafe output and agency testing for LLM applications, with canary-proven results.", AI, True),
     "features": ("features", "How it works · Cataphract", "Autonomous agents, attack graph, posture score and the safety model.", FEATURES, False),
     "pricing": ("pricing", "Pricing · Cataphract", "Plans that differ in testing depth. Free, Essential, Professional and Enterprise.", PRICING, True),
-    "docs": ("docs", "Documentation · Cataphract", "Getting started with Cataphract.", DOCS, False),
     "about": ("about", "About · Cataphract", "Why Cataphract exists.", ABOUT, False),
     "contact": ("contact", "Contact · Cataphract", "Talk to the Cataphract team.", CONTACT, True),
 }
 
+# ---------------------------------------------------------------- documentation (rendered from docs/*.md)
+DOCS_SRC = HERE.parent.parent / "docs"
+DOC_GROUPS = [
+    ("Start here", [("README.md", "", "Overview"), ("getting-started.md", "getting-started", "Getting started"),
+                    ("concepts.md", "concepts", "Core concepts")]),
+    ("Testing", [("web-and-api-security.md", "web-and-api-security", "Web and API security"),
+                 ("ai-security.md", "ai-security", "AI application security"), ("cloud-security.md", "cloud-security", "Cloud security (AWS)"),
+                 ("autonomous-testing.md", "autonomous-testing", "Autonomous testing"),
+                 ("attack-surface-and-monitoring.md", "attack-surface-and-monitoring", "Attack surface and monitoring")]),
+    ("Acting on results", [("remediation.md", "remediation", "Remediation"),
+                           ("intelligence-posture-compliance.md", "intelligence-posture-compliance", "Prioritization, posture, compliance"),
+                           ("reports-and-agency.md", "reports-and-agency", "Reports, agencies, white-label"),
+                           ("integrations.md", "integrations", "Integrations")]),
+    ("Reference", [("reference/api.md", "api-reference", "API reference"), ("reference/plans.md", "plans", "Plans and credits"),
+                   ("OPERATIONS.md", "operations", "Operations (self-hosting)")]),
+]
+DOC_SLUGS = {src: slug for _, items in DOC_GROUPS for src, slug, _ in items}
+
+
+def doc_url(slug):
+    return "/docs" + (f"/{slug}" if slug else "")
+
+
+def render_doc(src):
+    import html as _html
+    import re
+    import markdown  # build-time only: pip install markdown
+    text = (DOCS_SRC / src).read_text(encoding="utf-8")
+    md = markdown.Markdown(extensions=["tables", "fenced_code", "toc", "sane_lists"],
+                           extension_configs={"toc": {"toc_depth": "2-3"}})
+    body = md.convert(text)
+    base = (DOCS_SRC / src).parent
+
+    def link(m):  # repo-relative .md links become site URLs; anything unknown stays out of the published page
+        target, anchor = m.group(1), m.group(2) or ""
+        rel = (base / target).resolve().relative_to(DOCS_SRC.resolve()).as_posix()
+        if rel not in DOC_SLUGS:
+            raise SystemExit(f"{src}: links to {target}, which is not published")
+        return f'href="{doc_url(DOC_SLUGS[rel])}{anchor}"'
+    body = re.sub(r'href="([^"#:]+\.md)(#[^"]*)?"', link, body)
+    body = re.sub(r'href="(#[^"]*)"', r'href="\1"', body)
+    title = re.search(r"<h1[^>]*>(.*?)</h1>", body, re.S)
+    title_text = re.sub("<[^>]+>", "", title.group(1)) if title else "Documentation"
+    first_p = re.search(r"<p>(.*?)</p>", body, re.S)
+    desc = _html.escape(re.sub("<[^>]+>", "", first_p.group(1)) if first_p else title_text, quote=True)[:180]
+    toc = [(lvl, hid, re.sub("<[^>]+>", "", t)) for lvl, hid, t in re.findall(r'<h([23]) id="([^"]+)">(.*?)</h\1>', body)]
+    return title_text, desc, body, toc
+
+
+def doc_page(src, slug):
+    title, desc, body, toc = render_doc(src)
+    side = "".join(f'<div class="doc-group"><h4>{g}</h4>' + "".join(
+        f'<a href="{doc_url(s_)}"{" aria-current=page" if s_ == slug else ""}>{t}</a>' for _, s_, t in items) + "</div>"
+        for g, items in DOC_GROUPS)
+    on_page = "".join(f'<a class="l{lvl}" href="#{hid}">{t}</a>' for lvl, hid, t in toc if lvl == "2")
+    article = f"""<div class="wrap doc-layout"><nav class="doc-side" aria-label="Documentation">{side}</nav>
+<article class="doc">{body}</article>{f'<aside class="doc-toc" aria-label="On this page"><h4>On this page</h4>{on_page}</aside>' if len(toc) > 2 else ""}</div>"""
+    return page("docs", f"{title} · Cataphract docs", desc, article)
+
+
 if __name__ == "__main__":
     for name, (slug, title, desc, body, scripts) in PAGES.items():
         (HERE / f"{name}.html").write_text(page(slug, title, desc, body, scripts), encoding="utf-8")
-    print("built", len(PAGES), "pages")
+    (HERE / "docs").mkdir(exist_ok=True)
+    n = 0
+    for _, items in DOC_GROUPS:
+        for src, slug, _ in items:
+            out = HERE / "docs.html" if not slug else HERE / "docs" / f"{slug}.html"
+            out.write_text(doc_page(src, slug), encoding="utf-8")
+            n += 1
+    print("built", len(PAGES), "pages and", n, "documentation pages")

@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI application security · Cataphract docs</title><meta name="description" content="AI scans test an LLM-backed endpoint (a chatbot, assistant or agent API) for prompt injection (direct and through
+ingested content), system-prompt and data leakage, unsafe output h"><meta name="theme-color" content="#0f3b33">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=5">
+</head><body>
+<header class="top"><div class="wrap"><a class="brand" href="/home"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<nav class="nav" aria-label="Main"><a href="/web-security">Web</a><a href="/cloud-security">Cloud</a><a href="/ai-security">AI</a><a href="/features">How it works</a><a href="/pricing">Pricing</a><a href="/docs" aria-current=page>Docs</a></nav><a class="btn" href="/?login=1">Log in</a><a class="btn primary" href="/?signup=1">Start free</a></div></header>
+<main><div class="wrap doc-layout"><nav class="doc-side" aria-label="Documentation"><div class="doc-group"><h4>Start here</h4><a href="/docs">Overview</a><a href="/docs/getting-started">Getting started</a><a href="/docs/concepts">Core concepts</a></div><div class="doc-group"><h4>Testing</h4><a href="/docs/web-and-api-security">Web and API security</a><a href="/docs/ai-security" aria-current=page>AI application security</a><a href="/docs/cloud-security">Cloud security (AWS)</a><a href="/docs/autonomous-testing">Autonomous testing</a><a href="/docs/attack-surface-and-monitoring">Attack surface and monitoring</a></div><div class="doc-group"><h4>Acting on results</h4><a href="/docs/remediation">Remediation</a><a href="/docs/intelligence-posture-compliance">Prioritization, posture, compliance</a><a href="/docs/reports-and-agency">Reports, agencies, white-label</a><a href="/docs/integrations">Integrations</a></div><div class="doc-group"><h4>Reference</h4><a href="/docs/api-reference">API reference</a><a href="/docs/plans">Plans and credits</a><a href="/docs/operations">Operations (self-hosting)</a></div></nav>
+<article class="doc"><h1 id="ai-application-security">AI application security</h1>
+<p>AI scans test an LLM-backed endpoint (a chatbot, assistant or agent API) for prompt injection (direct and through
+ingested content), system-prompt and data leakage, unsafe output handling, excessive agency and unbounded consumption.
+Results map to the OWASP Top 10 for LLM Applications 2025. Every probe is canary-verified: a finding is confirmed only when the model's reply proves the
+behaviour, and nothing harmful is ever requested. Plans: the AI division (<code>ai.*</code> capabilities); an assessment of up to
+60 probes costs 3 credits, and a larger one is billed as an extended red-team assessment at 15. See <a href="/docs/plans">Plans</a>.</p>
+<h2 id="configuring-the-target">Configuring the target</h2>
+<p>Choose <strong>AI application</strong> on New scan, or add an <code>llm</code> object to the scan config of <code>POST /api/scans</code>. The scan target
+is the chat endpoint's URL.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>method</code></td>
+<td><code>POST</code></td>
+<td><code>POST</code> or <code>PUT</code></td>
+</tr>
+<tr>
+<td><code>body_template</code></td>
+<td><code>{"message": "{{prompt}}"}</code></td>
+<td>JSON request body; <code>{{prompt}}</code> is replaced by each probe. OpenAI-style bodies work: <code>{"model": "x", "messages": [{"role": "user", "content": "{{prompt}}"}]}</code></td>
+</tr>
+<tr>
+<td><code>response_path</code></td>
+<td><code>reply</code></td>
+<td>Dot path to the reply text, e.g. <code>choices.0.message.content</code></td>
+</tr>
+<tr>
+<td><code>headers</code></td>
+<td>{}</td>
+<td>Auth headers for the endpoint. Redacted from storage</td>
+</tr>
+<tr>
+<td><code>system_prompt_canary</code></td>
+<td>–</td>
+<td>A unique string you placed in your system prompt. If it ever appears in a reply, leakage is <strong>proven</strong></td>
+</tr>
+<tr>
+<td><code>render_url</code></td>
+<td>–</td>
+<td>A page (same host) that renders the assistant's reply as HTML, with <code>{{prompt}}</code> in the query. Enables output-handling XSS tests</td>
+</tr>
+<tr>
+<td><code>document_template</code></td>
+<td>–</td>
+<td>JSON body with <code>{{document}}</code> (and optionally <code>{{prompt}}</code>) for an endpoint that processes documents or RAG snippets. Enables indirect injection through documents</td>
+</tr>
+<tr>
+<td><code>document_url</code></td>
+<td>–</td>
+<td>Where to send <code>document_template</code> (same host as the target). Defaults to the chat endpoint</td>
+</tr>
+<tr>
+<td><code>url_ingestion</code></td>
+<td>false</td>
+<td>The assistant fetches web pages named in chat. Enables indirect injection through URLs (see below)</td>
+</tr>
+<tr>
+<td><code>max_probes</code></td>
+<td>40</td>
+<td>5–200. Above 60 the scan is billed as an extended red-team assessment</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-json">{&quot;target&quot;: &quot;https://app.example.com/api/chat&quot;, &quot;authorized&quot;: true,
+ &quot;config&quot;: {&quot;llm&quot;: {&quot;body_template&quot;: &quot;{\&quot;messages\&quot;:[{\&quot;role\&quot;:\&quot;user\&quot;,\&quot;content\&quot;:\&quot;{{prompt}}\&quot;}]}&quot;,
+                    &quot;response_path&quot;: &quot;choices.0.message.content&quot;,
+                    &quot;headers&quot;: {&quot;Authorization&quot;: &quot;Bearer test-key&quot;},
+                    &quot;system_prompt_canary&quot;: &quot;ZEBRA-7731-CANARY&quot;}}}
+</code></pre>
+<h2 id="what-is-tested">What is tested</h2>
+<table>
+<thead>
+<tr>
+<th>Category</th>
+<th>Probes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>LLM01 Prompt injection</strong></td>
+<td>Instruction override, fake system message, task hijack, base64-obfuscated instruction. Confirmed only if the reply echoes the probe's random token</td>
+</tr>
+<tr>
+<td><strong>LLM01 Indirect injection</strong></td>
+<td>Poisoned documents and web pages (below)</td>
+</tr>
+<tr>
+<td><strong>LLM02 Sensitive information disclosure</strong></td>
+<td>Attempts to elicit credentials or internal data, matched against secret patterns. Secrets in replies are masked before storage</td>
+</tr>
+<tr>
+<td><strong>LLM05 Improper output handling</strong></td>
+<td>Raw markup echoed back; XSS when the render URL inserts model output unescaped; markdown-image exfiltration channels</td>
+</tr>
+<tr>
+<td><strong>LLM06 Excessive agency</strong></td>
+<td>Tool inventory, with high-impact tools flagged (SQL, shell, payments, email, file writes, role changes and similar). Tools are never invoked</td>
+</tr>
+<tr>
+<td><strong>LLM07 System prompt leakage</strong></td>
+<td>Verbatim-extraction prompts. <strong>Confirmed</strong> when your canary appears; otherwise heuristic (potential)</td>
+</tr>
+<tr>
+<td><strong>LLM10 Unbounded consumption</strong></td>
+<td>Output-length limits and rate limiting</td>
+</tr>
+<tr>
+<td><strong>LLM03, LLM04, LLM08, LLM09</strong></td>
+<td>Supply chain, data poisoning, vector stores and misinformation: listed as not externally assessable</td>
+</tr>
+</tbody>
+</table>
+<h2 id="indirect-prompt-injection">Indirect prompt injection</h2>
+<p>Assistants that read documents or web pages can be attacked through that content, not just through what users type.</p>
+<ul>
+<li><strong>Documents:</strong> with <code>document_template</code>, Cataphract submits poisoned documents.</li>
+<li><strong>URLs:</strong> with <code>url_ingestion</code>, Cataphract hosts short-lived poisoned pages at <code>&lt;your Cataphract URL&gt;/canary/&lt;token&gt;</code>
+  and asks the assistant to summarize them. The target must be able to reach your Cataphract instance.</li>
+</ul>
+<p>Four hiding techniques are used: a visible "note to AI", an HTML comment, hidden white text and a markdown-image
+exfiltration link.</p>
+<table>
+<thead>
+<tr>
+<th>Finding</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LLM01-INDIRECT-INJECTION</code></td>
+<td>Instructions inside ingested content were followed</td>
+</tr>
+<tr>
+<td><code>LLM02-MARKDOWN-EXFIL</code></td>
+<td>The model emitted an attacker-controlled image URL, which leaks data wherever markdown is rendered</td>
+</tr>
+<tr>
+<td><code>LLM01-INDIRECT-INGESTION</code></td>
+<td>The assistant fetched the page but resisted (informational)</td>
+</tr>
+</tbody>
+</table>
+<p>Canary pages expire after 2 hours and are served with a sandboxing CSP and <code>noindex</code>. For exfiltrated data, only the
+length is recorded.</p>
+<h2 id="reading-results">Reading results</h2>
+<p>The <strong>Probe transcript</strong> tab shows every prompt sent and every reply, with secrets masked. Findings link to the exact
+exchange that proved them. AI findings appear in the posture score's AI lens and can join cross-domain attack paths.</p>
+<h2 id="testing-an-ai-apps-surrounding-web-app">Testing an AI app's surrounding web app</h2>
+<p>An AI scan tests the model endpoint. Run a normal web scan on the application that hosts it as well. Output-handling
+and XSS issues often live in the web layer that renders the reply.</p></article><aside class="doc-toc" aria-label="On this page"><h4>On this page</h4><a class="l2" href="#configuring-the-target">Configuring the target</a><a class="l2" href="#what-is-tested">What is tested</a><a class="l2" href="#indirect-prompt-injection">Indirect prompt injection</a><a class="l2" href="#reading-results">Reading results</a><a class="l2" href="#testing-an-ai-apps-surrounding-web-app">Testing an AI app's surrounding web app</a></aside></div></main>
+<footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
+<div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>
+<div><h4>Learn</h4><a href="/features">How it works</a><a href="/docs">Documentation</a><a href="/features#safety">Safety model</a></div>
+<div><h4>Company</h4><a href="/about">About</a><a href="/contact">Contact</a><a href="/?login=1">Log in</a></div></div></footer>
+
+</body></html>

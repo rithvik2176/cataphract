@@ -88,6 +88,10 @@ V = {
     "brute_force": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:L/A:N",
     "admin_exposed": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:N",
     "header_injection": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+    "xxe": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:L",
+    "nosqli": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:N",
+    "jwt_weak_secret": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
+    "email_spoofing": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:L/A:N",
     "jwt_none": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
     "error_500": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L",
     "graphql_introspection": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N",
@@ -100,9 +104,14 @@ def summarize(findings: List[Dict]) -> Dict:
     counts = {s: 0 for s in SEV_WEIGHT}
     by_status = {"confirmed": 0, "potential": 0, "not_assessable": 0, "informational": 0}
     by_cat: Dict[str, Dict[str, int]] = {}
+    by_class: Dict[str, Dict[str, int]] = {}
     score = 0.0
+    from .taxonomy import classify
     for f in findings:
         sev, st = f["severity"], f["status"]
+        f["vuln_class"] = classify(f)  # framework-neutral class; OWASP stays a mapping on the finding
+        if st in ("confirmed", "potential"):
+            by_class.setdefault(f["vuln_class"], {s: 0 for s in SEV_WEIGHT})[sev] += 1
         by_status[st] = by_status.get(st, 0) + 1
         cat = by_cat.setdefault(f["owasp"], {s: 0 for s in SEV_WEIGHT})
         if st in ("confirmed", "potential"):
@@ -127,6 +136,6 @@ def summarize(findings: List[Dict]) -> Dict:
         if i.get("tier") in tiers:
             tiers[i["tier"]] += 1
         kev += bool(i.get("kev"))
-    return {"severity_counts": counts, "status_counts": by_status, "by_category": by_cat,
+    return {"severity_counts": counts, "status_counts": by_status, "by_category": by_cat, "by_class": by_class,
             "risk_score": score, "grade": grade, "total": len(findings),
             "priority": {"tiers": tiers, "kev_findings": kev}}

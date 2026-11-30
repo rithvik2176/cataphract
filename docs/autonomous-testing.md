@@ -19,7 +19,7 @@ Both need Professional (`web.autonomous_pentest`, 20 credits per run). The high-
 | Reconnaissance | Validates scope, fingerprints the stack, runs configuration checks and looks for API specifications |
 | Application Mapping | Builds the shared inventory of pages, forms, parameters and endpoints (including JavaScript-rendered ones with browser testing) |
 | Authentication Testing | Tests login, session handling and access control on the mapped application |
-| API Testing | Runs the OWASP API Top 10, including cross-user BOLA/BFLA with the identities you supply |
+| API Testing | Tests API authorization across users (BOLA/BFLA), authentication, injection, SSRF and inventory, with the identities you supply |
 | Injection Testing | Tests mapped parameters for SQL, command, template and script injection |
 | Business Logic Testing | Checks design controls and replays your workflows for step skipping and value tampering |
 | Exploitation Validation | Re-exploits proven findings and chains them into evidence-backed attack paths |

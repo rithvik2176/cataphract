@@ -1,7 +1,8 @@
 # AI application security
 
-AI scans test an LLM-backed endpoint (a chatbot, assistant or agent API) against the **OWASP Top 10 for LLM
-Applications 2025**. Every probe is canary-verified: a finding is confirmed only when the model's reply proves the
+AI scans test an LLM-backed endpoint (a chatbot, assistant or agent API) for prompt injection (direct and through
+ingested content), system-prompt and data leakage, unsafe output handling, excessive agency and unbounded consumption.
+Results map to the OWASP Top 10 for LLM Applications 2025. Every probe is canary-verified: a finding is confirmed only when the model's reply proves the
 behaviour, and nothing harmful is ever requested. Plans: the AI division (`ai.*` capabilities); an assessment of up to
 60 probes costs 3 credits, and a larger one is billed as an extended red-team assessment at 15. See [Plans](reference/plans.md).
 

@@ -1,7 +1,8 @@
 # Cataphract documentation
 
-Cataphract is a security testing platform for **web applications, APIs, AWS accounts and AI (LLM) applications**. It
-finds vulnerabilities, proves the ones it can with evidence, chains them into attack paths, traces them to your source
+Cataphract is a security testing platform for **web applications, APIs, AWS accounts, AI (LLM) applications and the
+domains they run on**. It finds vulnerabilities across 17 classes, from injection and access control to cloud IAM and
+email spoofing, proves the ones it can with evidence, chains them into attack paths, traces them to your source
 code, prepares verified fixes, and re-tests the live system to confirm a fix worked.
 
 These guides are for developers and security engineers using Cataphract, through the web console or the HTTP API.
@@ -12,14 +13,14 @@ Operators running their own instance should also read [OPERATIONS.md](OPERATIONS
 | Guide | What it covers |
 |---|---|
 | [Getting started](getting-started.md) | Create an account, run a first scan, read the results, fix and retest |
-| [Core concepts](concepts.md) | Organizations and roles, assets, scans, findings, evidence and confidence, credits and plans |
+| [Core concepts](concepts.md) | Organizations and roles, assets, scans, findings, vulnerability classes, evidence and confidence, credits and plans |
 
 ## Testing
 
 | Guide | What it covers |
 |---|---|
-| [Web and API security](web-and-api-security.md) | Scan profiles, the OWASP Top 10 checks, authenticated scans, API (OWASP API Top 10) and GraphQL testing, browser testing, file uploads, retests |
-| [AI application security](ai-security.md) | Testing an LLM-backed endpoint against the OWASP Top 10 for LLM Applications, including indirect prompt injection |
+| [Web and API security](web-and-api-security.md) | Scan profiles, every web test by module, injection of every kind (SQL, NoSQL, command, template, XXE), authenticated scans, API and GraphQL testing, JWT and domain checks, browser testing, file uploads, retests |
+| [AI application security](ai-security.md) | Testing an LLM-backed endpoint for prompt injection (direct and indirect), leakage, unsafe output and excessive agency |
 | [Cloud security (AWS)](cloud-security.md) | Read-only account connection, configuration and IAM checks, cloud attack paths, schedules |
 | [Autonomous testing](autonomous-testing.md) | Multi-agent assessments, approvals and budgets, business-logic workflows, attack-path validation |
 | [Attack surface and monitoring](attack-surface-and-monitoring.md) | Domain verification and discovery, scheduled re-scans, the finding lifecycle, alert channels |

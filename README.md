@@ -1,6 +1,7 @@
 # Cataphract: security intelligence and autonomous remediation
 
-Cataphract scans web applications against the OWASP Top 10:2025. It then traces each finding to its **root cause in your source code**, prepares a **verified fix**, and opens a pull request once a human approves.
+Cataphract finds vulnerabilities in web applications, APIs, AI applications, AWS accounts and domains, across 17
+vulnerability classes organized by CWE (OWASP Top 10, API Top 10 and LLM Top 10 are mappings, not the scope). It then traces each finding to its **root cause in your source code**, prepares a **verified fix**, and opens a pull request once a human approves.
 
 > **Documentation:** start at **[docs/README.md](docs/README.md)**. It has guides for every feature (web, API, AI and
 > cloud testing; autonomous agents; monitoring; remediation; posture and compliance; reports and agencies;
@@ -27,7 +28,7 @@ Open http://127.0.0.1:8000. The first account you register creates your organiza
 ## What's inside
 | Area | Module |
 |---|---|
-| Scanner: SSRF-safe client, crawler, 10 OWASP modules, CVSS 3.1 | `backend/app/{net,crawler,checks,risk,orchestrator}.py` |
+| Scanner: SSRF-safe client, crawler, 10 web test modules, vulnerability-class taxonomy (`taxonomy.py`), CVSS 3.1 | `backend/app/{net,crawler,checks,risk,orchestrator}.py` |
 | Tenancy: users, orgs, roles, sessions, CSRF, audit log, encrypted secrets | `security.py`, `store.py`, `api_auth.py` |
 | Repository integrations: GitHub App, GitLab, local git | `repos/providers.py`, `repos/gitops.py`, `api_repos.py` |
 | Code intelligence: inventory, AST index, taint tracer, Tree-sitter, Semgrep, BM25 retrieval | `codeintel/` |

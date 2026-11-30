@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Core concepts · Cataphract docs</title><meta name="description" content="Everything in Cataphract belongs to an organization: assets, scans, findings, repositories, integrations, billing
+and the audit log. A user can belong to several organizations and "><meta name="theme-color" content="#0f3b33">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=5">
+</head><body>
+<header class="top"><div class="wrap"><a class="brand" href="/home"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<nav class="nav" aria-label="Main"><a href="/web-security">Web</a><a href="/cloud-security">Cloud</a><a href="/ai-security">AI</a><a href="/features">How it works</a><a href="/pricing">Pricing</a><a href="/docs" aria-current=page>Docs</a></nav><a class="btn" href="/?login=1">Log in</a><a class="btn primary" href="/?signup=1">Start free</a></div></header>
+<main><div class="wrap doc-layout"><nav class="doc-side" aria-label="Documentation"><div class="doc-group"><h4>Start here</h4><a href="/docs">Overview</a><a href="/docs/getting-started">Getting started</a><a href="/docs/concepts" aria-current=page>Core concepts</a></div><div class="doc-group"><h4>Testing</h4><a href="/docs/web-and-api-security">Web and API security</a><a href="/docs/ai-security">AI application security</a><a href="/docs/cloud-security">Cloud security (AWS)</a><a href="/docs/autonomous-testing">Autonomous testing</a><a href="/docs/attack-surface-and-monitoring">Attack surface and monitoring</a></div><div class="doc-group"><h4>Acting on results</h4><a href="/docs/remediation">Remediation</a><a href="/docs/intelligence-posture-compliance">Prioritization, posture, compliance</a><a href="/docs/reports-and-agency">Reports, agencies, white-label</a><a href="/docs/integrations">Integrations</a></div><div class="doc-group"><h4>Reference</h4><a href="/docs/api-reference">API reference</a><a href="/docs/plans">Plans and credits</a><a href="/docs/operations">Operations (self-hosting)</a></div></nav>
+<article class="doc"><h1 id="core-concepts">Core concepts</h1>
+<h2 id="organizations-and-roles">Organizations and roles</h2>
+<p>Everything in Cataphract belongs to an <strong>organization</strong>: assets, scans, findings, repositories, integrations, billing
+and the audit log. A user can belong to several organizations and switch between them; data never crosses between
+organizations, and another organization's objects answer 404.</p>
+<p>Each membership has a <strong>role</strong>:</p>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Can</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>viewer</code></td>
+<td>Read everything in the organization: scans, findings, reports, posture, graph</td>
+</tr>
+<tr>
+<td><code>member</code></td>
+<td>Also start scans, monitor runs, agent runs, retests and remediation jobs, and create tickets</td>
+</tr>
+<tr>
+<td><code>admin</code></td>
+<td>Also manage members, repositories, integrations, alert channels, cloud accounts, domains and settings; approve agent checkpoints and remediation patches; run attack-path validation</td>
+</tr>
+<tr>
+<td><code>owner</code></td>
+<td>Also manage the subscription and trial; keeps password access when single sign-on is enforced</td>
+</tr>
+</tbody>
+</table>
+<p>Repository policies can raise the role needed to start or approve fixes on a specific repository.</p>
+<p>Security-relevant actions (sign-ins, scans with their authorization attestation, approvals, policy and branding
+changes, key creation) are recorded in the <strong>audit log</strong> (Settings → Audit log, <code>admin</code> and above).</p>
+<h2 id="assets">Assets</h2>
+<p>An <strong>asset</strong> is something Cataphract assesses: a web application, an API, an AI endpoint, a domain or an AWS account.
+Assets are created automatically the first time you scan a target, or added explicitly. Each has a <strong>business
+importance</strong> (low, medium, high, critical) that weights it in the <a href="/docs/intelligence-posture-compliance">posture score</a>.</p>
+<p>Plans limit how many assets an organization can have. Scanning a new target registers it as an asset; a guard stops
+rapid churn (deleting and re-adding assets to get around the limit).</p>
+<h2 id="scans">Scans</h2>
+<p>A <strong>scan</strong> is one assessment of one target. Kinds:</p>
+<ul>
+<li><strong>Web application</strong>: crawls the site and runs ten test modules (<code>A01</code>–<code>A10</code>) covering injection, access control,
+  authentication, cryptography, configuration, components, design and error handling, plus email and domain checks.</li>
+<li><strong>API</strong>: works from an OpenAPI/Swagger spec and tests authorization across users, authentication, injection, SSRF,
+  resource limits and inventory (modules <code>API1</code>–<code>API10</code>).</li>
+<li><strong>AI application</strong>: probes an LLM-backed endpoint for prompt injection, leakage, unsafe output and agency (<code>LLM01</code>–<code>LLM10</code>).</li>
+<li><strong>Cloud assessment</strong>: reads an AWS account's configuration (separate flow; see <a href="/docs/cloud-security">Cloud security</a>).</li>
+</ul>
+<p>Scans move through <code>queued</code> → <code>running</code> → <code>completed</code>, <code>failed</code> or <code>cancelled</code>. Each module reports its own status, so
+a scan can complete with some modules skipped or incomplete. That's shown in <strong>Coverage</strong>, and Cataphract never treats
+an incomplete module as "no issues".</p>
+<h2 id="findings">Findings</h2>
+<p>A <strong>finding</strong> is one issue at one location. Key fields:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>check_id</code></td>
+<td>The check that produced it, such as <code>A05-SQLI-ERROR</code> or <code>API1-BOLA</code></td>
+</tr>
+<tr>
+<td><code>severity</code></td>
+<td>critical, high, medium, low, info</td>
+</tr>
+<tr>
+<td><code>cvss_score</code>, <code>cvss_vector</code></td>
+<td>CVSS 3.1</td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td><code>confirmed</code> (proven automatically), <code>potential</code> (indicator; verify manually), <code>not_assessable</code> (can't be checked externally), <code>informational</code></td>
+</tr>
+<tr>
+<td><code>confidence</code></td>
+<td><code>certain</code>, <code>firm</code> or <code>tentative</code>: how sure the detection is</td>
+</tr>
+<tr>
+<td><code>vuln_class</code></td>
+<td>The <a href="#vulnerability-classes">vulnerability class</a>, such as <code>injection</code>, <code>access</code> or <code>ssrf</code></td>
+</tr>
+<tr>
+<td><code>cwe</code>, <code>owasp</code></td>
+<td>The CWE weakness, and the OWASP list entry it maps to</td>
+</tr>
+<tr>
+<td><code>url</code>, <code>parameter</code>, <code>affected</code></td>
+<td>Where</td>
+</tr>
+<tr>
+<td><code>evidence</code></td>
+<td>The request and the response excerpt that prove it. Secrets in evidence are masked</td>
+</tr>
+<tr>
+<td><code>impact</code>, <code>remediation</code>, <code>references</code></td>
+<td>What it means and how to fix it</td>
+</tr>
+<tr>
+<td><code>fingerprint</code></td>
+<td>A stable ID for "the same issue on the same target", used to track it across scans, monitors, retests and tickets</td>
+</tr>
+<tr>
+<td><code>intel</code></td>
+<td>Threat-intelligence context and the priority tier</td>
+</tr>
+</tbody>
+</table>
+<h2 id="vulnerability-classes">Vulnerability classes</h2>
+<p>Findings are organized by <strong>what the weakness is</strong>, not by which published list mentions it. Every check carries a
+CWE (the industry's weakness dictionary), and each CWE belongs to exactly one class. Cloud and external-tool findings
+are classed by their check. The OWASP Top 10, OWASP API Top 10 and OWASP LLM Top 10 stay available as <strong>mappings</strong> on
+every finding, next to the compliance frameworks; they don't limit what is tested.</p>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Injection</strong></td>
+<td>Untrusted input interpreted as code or query: SQL, NoSQL, OS command, template, XML entity (XXE), LDAP, header/CRLF and expression injection.</td>
+</tr>
+<tr>
+<td><strong>Cross-site scripting and client-side</strong></td>
+<td>Script execution in users' browsers and client-side weaknesses: reflected, stored and DOM XSS, output encoding, clickjacking, tokens in web storage, untrusted third-party scripts.</td>
+</tr>
+<tr>
+<td><strong>Access control and authorization</strong></td>
+<td>Users reaching data or functions they shouldn't: IDOR/BOLA, missing function-level checks, path traversal, forced browsing, open redirects, CSRF, mass assignment and privilege issues.</td>
+</tr>
+<tr>
+<td><strong>Server-side request forgery</strong></td>
+<td>The server fetching attacker-chosen URLs, including cloud metadata and internal services.</td>
+</tr>
+<tr>
+<td><strong>Authentication and sessions</strong></td>
+<td>Logging in and staying logged in: missing authentication, brute-force protection, credential transport, session cookies and lifetime, token signing (JWT), weak secrets.</td>
+</tr>
+<tr>
+<td><strong>Cryptography and transport</strong></td>
+<td>TLS, certificates, ciphers, HSTS, cleartext transport and data protection at rest.</td>
+</tr>
+<tr>
+<td><strong>Secrets and sensitive data</strong></td>
+<td>Credentials, keys and personal data exposed in pages, scripts, files, responses or model output.</td>
+</tr>
+<tr>
+<td><strong>Misconfiguration and exposure</strong></td>
+<td>Insecure defaults and things that shouldn't be reachable: security headers, CORS, debug consoles, directory listings, exposed files and admin panels, verbose errors, public cloud resources.</td>
+</tr>
+<tr>
+<td><strong>Vulnerable and outdated components</strong></td>
+<td>Known-vulnerable libraries and servers, end-of-life software, exposed dependency manifests, unpinned or unverified third-party code.</td>
+</tr>
+<tr>
+<td><strong>Deserialization and data integrity</strong></td>
+<td>Untrusted serialized objects and unverified data or software updates.</td>
+</tr>
+<tr>
+<td><strong>Business logic and abuse</strong></td>
+<td>Rules the application should enforce but doesn't: step skipping, value tampering, rate limits, anti-automation, resource consumption, unrestricted file upload.</td>
+</tr>
+<tr>
+<td><strong>Error handling and resilience</strong></td>
+<td>Unhandled exceptions, malformed-input handling and fail-open behaviour.</td>
+</tr>
+<tr>
+<td><strong>Logging and detection</strong></td>
+<td>Logs, monitoring and disclosure contacts that let you notice and respond to attacks.</td>
+</tr>
+<tr>
+<td><strong>AI and LLM application security</strong></td>
+<td>Prompt injection (direct and indirect), system-prompt leakage, insecure output handling, excessive agency and unbounded consumption in LLM-backed features.</td>
+</tr>
+<tr>
+<td><strong>Cloud identity and access</strong></td>
+<td>IAM in cloud accounts: root account hygiene, MFA, key age, administrator principals, wildcard policies, privilege-escalation paths and risky trust relationships.</td>
+</tr>
+<tr>
+<td><strong>Network and infrastructure exposure</strong></td>
+<td>Internet-reachable admin, database and remote-access ports; instance metadata exposure; exposed services and subdomain takeover candidates found by attack-surface discovery.</td>
+</tr>
+<tr>
+<td><strong>Email and domain security</strong></td>
+<td>Whether your domain can be spoofed or hijacked: SPF, DMARC, DNSSEC and certificate-authority restrictions.</td>
+</tr>
+</tbody>
+</table>
+<p>The scan overview groups findings by class (with an OWASP toggle), and the findings list filters by either.
+<code>GET /api/checks</code> returns the classes with their CWEs.</p>
+<h2 id="evidence-confidence-and-honesty">Evidence, confidence and honesty</h2>
+<p>Cataphract separates what it <strong>proved</strong> from what it <strong>suspects</strong>:</p>
+<ul>
+<li><em>Confirmed</em> findings were demonstrated: an injected marker came back executed, a cross-user request returned another
+  user's data, a canary leaked.</li>
+<li><em>Potential</em> findings are indicators. They are shown, but they never count as proof.</li>
+<li><em>Not assessable</em> items (for example threat modelling under A06) are listed so you know they weren't tested. They are
+  never shown as passed.</li>
+<li>Attack paths are <em>proven</em> (every step demonstrated) or <em>inferred</em> (a step wasn't attempted, with the reason).</li>
+<li>A finding is <strong>fixed</strong> only when a completed retest or monitoring run, with the relevant module finishing, no longer
+  finds it.</li>
+</ul>
+<h2 id="plans-capabilities-and-credits">Plans, capabilities and credits</h2>
+<p>What an organization can do is set by its <strong>plan</strong>, bought per division (Web, Cloud, AI) or as a bundle. Higher tiers
+unlock different <em>methods</em> (authenticated testing, cross-user API authorization, attack-path validation, verified
+remediation), not just more volume. Each feature is a named <strong>capability</strong> such as <code>web.authenticated_scan</code>; the API
+returns <strong>402</strong> with the required tier when a plan lacks one.</p>
+<p>Expensive operations spend <strong>credits</strong> from a monthly allowance: a Basic scan costs 1, an Advanced scan 5, an
+autonomous pentest 20, and so on. The cost is shown before anything starts, nothing runs past the balance, and failed
+starts are refunded. Full tables: <a href="/docs/plans">Plans, capabilities and credits</a>.</p>
+<p>Each plan also has a <strong>history window</strong> (7 days on Free, up to 2 years on Enterprise). Scans and cloud assessments
+older than the window are hidden from lists, and opening one returns 402. They aren't deleted: upgrading makes them
+visible again. The posture score and attack graph always use each asset's latest assessment.</p>
+<h2 id="divisions-and-the-unified-graph">Divisions and the unified graph</h2>
+<p>Web, Cloud and AI are separate <strong>divisions</strong> with their own plans, but their results meet in one <strong>attack graph</strong>. An
+SSRF in a web app running on one of your EC2 instances, for example, connects to that instance's role and the data the
+role can read. See <a href="/docs/intelligence-posture-compliance#the-attack-graph">the graph</a>.</p></article><aside class="doc-toc" aria-label="On this page"><h4>On this page</h4><a class="l2" href="#organizations-and-roles">Organizations and roles</a><a class="l2" href="#assets">Assets</a><a class="l2" href="#scans">Scans</a><a class="l2" href="#findings">Findings</a><a class="l2" href="#vulnerability-classes">Vulnerability classes</a><a class="l2" href="#evidence-confidence-and-honesty">Evidence, confidence and honesty</a><a class="l2" href="#plans-capabilities-and-credits">Plans, capabilities and credits</a><a class="l2" href="#divisions-and-the-unified-graph">Divisions and the unified graph</a></aside></div></main>
+<footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
+<div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>
+<div><h4>Learn</h4><a href="/features">How it works</a><a href="/docs">Documentation</a><a href="/features#safety">Safety model</a></div>
+<div><h4>Company</h4><a href="/about">About</a><a href="/contact">Contact</a><a href="/?login=1">Log in</a></div></div></footer>
+
+</body></html>

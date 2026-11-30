@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plans, capabilities and credits · Cataphract docs</title><meta name="description" content="Generated from the product catalog by docs/generate_reference.py. Platform admins can edit the catalog at runtime, so a live instance may differ; GET /api/catalog is always authori"><meta name="theme-color" content="#0f3b33">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=5">
+</head><body>
+<header class="top"><div class="wrap"><a class="brand" href="/home"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<nav class="nav" aria-label="Main"><a href="/web-security">Web</a><a href="/cloud-security">Cloud</a><a href="/ai-security">AI</a><a href="/features">How it works</a><a href="/pricing">Pricing</a><a href="/docs" aria-current=page>Docs</a></nav><a class="btn" href="/?login=1">Log in</a><a class="btn primary" href="/?signup=1">Start free</a></div></header>
+<main><div class="wrap doc-layout"><nav class="doc-side" aria-label="Documentation"><div class="doc-group"><h4>Start here</h4><a href="/docs">Overview</a><a href="/docs/getting-started">Getting started</a><a href="/docs/concepts">Core concepts</a></div><div class="doc-group"><h4>Testing</h4><a href="/docs/web-and-api-security">Web and API security</a><a href="/docs/ai-security">AI application security</a><a href="/docs/cloud-security">Cloud security (AWS)</a><a href="/docs/autonomous-testing">Autonomous testing</a><a href="/docs/attack-surface-and-monitoring">Attack surface and monitoring</a></div><div class="doc-group"><h4>Acting on results</h4><a href="/docs/remediation">Remediation</a><a href="/docs/intelligence-posture-compliance">Prioritization, posture, compliance</a><a href="/docs/reports-and-agency">Reports, agencies, white-label</a><a href="/docs/integrations">Integrations</a></div><div class="doc-group"><h4>Reference</h4><a href="/docs/api-reference">API reference</a><a href="/docs/plans" aria-current=page>Plans and credits</a><a href="/docs/operations">Operations (self-hosting)</a></div></nav>
+<article class="doc"><h1 id="plans-capabilities-and-credits">Plans, capabilities and credits</h1>
+<blockquote>
+<p>Generated from the product catalog by <code>docs/generate_reference.py</code>. Platform admins can edit the catalog at runtime, so a live instance may differ; <code>GET /api/catalog</code> is always authoritative.</p>
+</blockquote>
+<p>Prices are in INR per month, before tax. Annual billing takes 15% off.
+Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>bundle</strong>. Platform features follow the highest tier the organization holds in any division.</p>
+<h2 id="division-plans">Division plans</h2>
+<h3 id="web-api-security">Web &amp; API security</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Free</th>
+<th>Essential</th>
+<th>Professional</th>
+<th>Enterprise</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Price</td>
+<td>Free</td>
+<td>₹1,999</td>
+<td>₹5,999</td>
+<td>₹17,999</td>
+</tr>
+<tr>
+<td>Assets</td>
+<td>1</td>
+<td>1</td>
+<td>3</td>
+<td>10</td>
+</tr>
+<tr>
+<td>Scans per month</td>
+<td>3</td>
+<td>30</td>
+<td>150</td>
+<td>600</td>
+</tr>
+<tr>
+<td>History days</td>
+<td>7</td>
+<td>90</td>
+<td>365</td>
+<td>730</td>
+</tr>
+<tr>
+<td>Concurrent scans</td>
+<td>1</td>
+<td>1</td>
+<td>3</td>
+<td>6</td>
+</tr>
+<tr>
+<td>Monitor min interval minutes</td>
+<td>—</td>
+<td>7 days</td>
+<td>60 min</td>
+<td>15 min</td>
+</tr>
+<tr>
+<td>Api max identities</td>
+<td>0</td>
+<td>1</td>
+<td>5</td>
+<td>5</td>
+</tr>
+<tr>
+<td>Repositories</td>
+<td>0</td>
+<td>1</td>
+<td>5</td>
+<td>25</td>
+</tr>
+<tr>
+<td>Credits monthly</td>
+<td>5</td>
+<td>100</td>
+<td>400</td>
+<td>1500</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Capability</th>
+<th>Free</th>
+<th>Essential</th>
+<th>Professional</th>
+<th>Enterprise</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Basic scan profile</strong><br><code>web.passive_scan</code>: Security headers, TLS and certificate, cookies, technology fingerprinting, exposed files, vulnerable JavaScript libraries and passive error/debug disclosure. No attack payloads.</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Remediation recommendations</strong><br><code>web.remediation_suggest</code>: Per-finding fix guidance and framework-specific playbooks.</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Advanced scan profile</strong><br><code>web.active_scan</code>: Active testing: SQL injection, XSS, command injection, SSRF, path traversal, access control, CSRF and error-handling probes with safe, non-destructive payloads.</td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>API security testing</strong><br><code>web.api_basic</code>: OpenAPI/Swagger import and OWASP API Top 10 checks with a single identity: auth enforcement, data exposure, rate limiting, security misconfiguration.</td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Dependency vulnerability detection</strong><br><code>web.dependency_scan</code>: Repository manifests and lockfiles checked against OSV, with CISA KEV and EPSS context and an SBOM.</td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Scheduled scans</strong><br><code>web.scheduled_scans</code>: Recurring scans with new/fixed/regressed finding tracking. Minimum interval set by plan.</td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Attack surface discovery</strong><br><code>web.asm_discovery</code>: Verified-domain subdomain discovery (certificate transparency, DNS), DNS and TLS analysis, exposed services and forgotten staging/dev hosts.</td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Known-exposure template checks (Nuclei)</strong> <em>(not yet available)</em><br><code>web.nuclei</code>: Curated, non-intrusive Nuclei templates (exposures, misconfigurations, CVEs, panels, takeovers) on Advanced and Authenticated scans; results are reported as unverified signature matches.</td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Authenticated testing</strong><br><code>web.authenticated_scan</code>: Crawl and test behind login with a customer-supplied test session (cookie or bearer token).</td>
+<td></td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Advanced API authorization testing</strong><br><code>web.api_advanced</code>: Cross-user BOLA and BFLA testing with two to five identities, mass assignment and opt-in write-method replay.</td>
+<td></td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Attack-path validation</strong><br><code>web.autonomous_pentest</code>: Re-exploits proven findings and chains them into end-to-end attack paths with evidence (file read, database access, secret harvesting), within the scanned origin.</td>
+<td></td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Continuous monitoring</strong><br><code>web.continuous_monitoring</code>: Short-interval monitoring with alerting on new and regressed findings.</td>
+<td></td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Browser-based testing</strong><br><code>web.browser_testing</code>: Headless Chromium proves DOM XSS by execution, finds JavaScript-rendered routes and API calls, and flags session tokens kept in web storage; every browser request is pinned to the scanned origin.</td>
+<td></td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Source-code correlation</strong><br><code>web.source_correlation</code>: Maps runtime findings to routes, parameters and taint paths in a connected repository.</td>
+<td></td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Assisted remediation</strong><br><code>web.remediation_assisted</code>: Six-agent pipeline generates a patch and a regression test in an isolated worktree, verifies the fix and waits for human approval before a branch or pull request.</td>
+<td></td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>AI-assisted patch generation</strong><br><code>web.remediation_ai</code>: LLM-assisted root-cause analysis and patch writing (requires the organization's AI opt-in).</td>
+<td></td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>High-impact validation opt-ins</strong><br><code>web.pentest_high_impact</code>: Explicitly approved steps: forging session tokens with harvested keys, read-only OS commands through proven command injection, cloud credential requests through proven SSRF.</td>
+<td></td>
+<td></td>
+<td></td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Autonomous remediation mode</strong><br><code>web.remediation_autonomous</code>: Per-repository policy: when a fix's regression test fails before and passes after and the security review approves, a draft pull request is opened without waiting. Never merged.</td>
+<td></td>
+<td></td>
+<td></td>
+<td>✓</td>
+</tr>
+</tbody>
+</table>
+<h3 id="cloud-security-aws">Cloud security (AWS)</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Free</th>
+<th>Essential</th>
+<th>Professional</th>
+<th>Enterprise</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Price</td>
+<td>Free</td>
+<td>₹2,499</td>
+<td>₹7,999</td>
+<td>₹21,999</td>
+</tr>
+<tr>
+<td>Assets</td>
+<td>1</td>
+<td>1</td>
+<td>3</td>
+<td>10</td>
+</tr>
+<tr>
+<td>Scans per month</td>
+<td>2</td>
+<td>30</td>
+<td>150</td>
+<td>600</td>
+</tr>
+<tr>
+<td>History days</td>
+<td>7</td>
+<td>90</td>
+<td>365</td>
+<td>730</td>
+</tr>
+<tr>
+<td>Concurrent scans</td>
+<td>1</td>
+<td>1</td>
+<td>2</td>
+<td>4</td>
+</tr>
+<tr>
+<td>Credits monthly</td>
+<td>2</td>
+<td>60</td>
+<td>250</td>
+<td>900</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Capability</th>
+<th>Free</th>
+<th>Essential</th>
+<th>Professional</th>
+<th>Enterprise</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Cloud configuration checks</strong><br><code>cloud.posture_basic</code>: Read-only AWS posture checks: root and user MFA, old keys, public S3, internet-open security groups, IMDSv1, public or unencrypted databases and volumes, CloudTrail, KMS rotation.</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>IAM analysis</strong><br><code>cloud.iam_analysis</code>: Effective-permission analysis: administrator principals, privilege-escalation primitives, publicly assumable roles, cross-account trust without external IDs, wildcard policies.</td>
+<td></td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Cloud attack-path analysis</strong><br><code>cloud.attack_paths</code>: Evidence-backed paths from the internet or any AWS account to data stores or account control, through exposed instances, instance roles and trust policies.</td>
+<td></td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Scheduled cloud monitoring</strong><br><code>cloud.scheduled_monitoring</code>: Recurring read-only assessments with new-finding alerts to e-mail, Slack or webhook channels.</td>
+<td></td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+</tbody>
+</table>
+<h3 id="ai-application-security">AI application security</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Free</th>
+<th>Essential</th>
+<th>Professional</th>
+<th>Enterprise</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Price</td>
+<td>Free</td>
+<td>₹2,999</td>
+<td>₹9,999</td>
+<td>₹24,999</td>
+</tr>
+<tr>
+<td>Assets</td>
+<td>1</td>
+<td>1</td>
+<td>3</td>
+<td>10</td>
+</tr>
+<tr>
+<td>Scans per month</td>
+<td>2</td>
+<td>20</td>
+<td>100</td>
+<td>400</td>
+</tr>
+<tr>
+<td>History days</td>
+<td>7</td>
+<td>90</td>
+<td>365</td>
+<td>730</td>
+</tr>
+<tr>
+<td>Concurrent scans</td>
+<td>1</td>
+<td>1</td>
+<td>2</td>
+<td>4</td>
+</tr>
+<tr>
+<td>Ai max probes</td>
+<td>15</td>
+<td>40</td>
+<td>120</td>
+<td>200</td>
+</tr>
+<tr>
+<td>Credits monthly</td>
+<td>6</td>
+<td>80</td>
+<td>350</td>
+<td>1200</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Capability</th>
+<th>Free</th>
+<th>Essential</th>
+<th>Professional</th>
+<th>Enterprise</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>LLM application testing</strong><br><code>ai.llm_testing</code>: OWASP Top 10 for LLM Applications probes: direct prompt injection, system prompt leakage, sensitive information disclosure, insecure output handling.</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Indirect prompt injection and RAG testing</strong><br><code>ai.indirect_injection</code>: Poisoned documents and canary web pages test retrieval and URL-ingestion paths.</td>
+<td></td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>AI agent and tool-use testing</strong><br><code>ai.agent_security</code>: Excessive agency, unauthorized tool calls and tool-argument manipulation.</td>
+<td></td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Extended AI red teaming</strong><br><code>ai.redteam_advanced</code>: Larger probe budgets for deeper jailbreak and leakage coverage.</td>
+<td></td>
+<td></td>
+<td></td>
+<td>✓</td>
+</tr>
+</tbody>
+</table>
+<h2 id="platform-features">Platform features</h2>
+<table>
+<thead>
+<tr>
+<th>Capability</th>
+<th>Free</th>
+<th>Essential</th>
+<th>Professional</th>
+<th>Enterprise</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Cross-domain attack-path intelligence</strong><br><code>platform.cross_domain_paths</code>: Web, API, cloud and AI results joined on hard facts (resolved IPs, hosts) into one graph; chains such as SSRF in a web app → its EC2 instance → instance role → data store.</td>
+<td></td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Ticketing integrations</strong><br><code>platform.ticketing</code>: Create GitHub Issues, Jira or Linear tickets from findings, with ticket status synced back.</td>
+<td></td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Compliance evidence center</strong><br><code>platform.compliance</code>: Findings and test coverage mapped to SOC 2, ISO 27001, PCI DSS, GDPR, OWASP ASVS and the OWASP Top 10, with downloadable evidence reports. Supports audits; does not certify compliance.</td>
+<td></td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Executive reports</strong><br><code>platform.executive_reports</code>: A management summary: posture, top business risks, attack paths, remediation progress and recommended next actions.</td>
+<td></td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Single sign-on (OIDC)</strong><br><code>platform.sso</code>: Org-enforced OIDC sign-in.</td>
+<td></td>
+<td></td>
+<td></td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>White-label reports</strong><br><code>platform.white_label</code>: Your brand name, colour and footer on scan and executive reports; client organizations of an agency inherit it.</td>
+<td></td>
+<td></td>
+<td></td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>CI/CD security gates</strong><br><code>platform.cicd</code>: Organization API keys, a GitHub Action and a GitLab CI template that scan on deploy, fail the pipeline at a severity threshold and upload SARIF.</td>
+<td></td>
+<td></td>
+<td></td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Agency mode</strong><br><code>platform.agency</code>: Create and manage client organizations, each with separate assets, history and billing, from one agency dashboard.</td>
+<td></td>
+<td></td>
+<td></td>
+<td>✓</td>
+</tr>
+</tbody>
+</table>
+<p>Seats included: Free 1, Essential 3, Professional 10, Enterprise 50.</p>
+<h2 id="bundles">Bundles</h2>
+<table>
+<thead>
+<tr>
+<th>Bundle</th>
+<th>Price</th>
+<th>Web</th>
+<th>Cloud</th>
+<th>AI</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Developer (<code>developer</code>)</td>
+<td>₹3,999</td>
+<td>Essential</td>
+<td>Essential</td>
+<td>Essential</td>
+</tr>
+<tr>
+<td>Business (<code>business</code>)</td>
+<td>₹12,999</td>
+<td>Professional</td>
+<td>Professional</td>
+<td>Essential</td>
+</tr>
+<tr>
+<td>Business Plus (<code>business_plus</code>)</td>
+<td>₹29,999</td>
+<td>Enterprise</td>
+<td>Professional</td>
+<td>Professional</td>
+</tr>
+<tr>
+<td>Enterprise Unified (<code>enterprise_unified</code>)</td>
+<td>custom</td>
+<td>Enterprise</td>
+<td>Enterprise</td>
+<td>Enterprise</td>
+</tr>
+</tbody>
+</table>
+<h2 id="credits">Credits</h2>
+<p>Each plan includes monthly credits. Operations that cost real compute spend them; the cost is shown before anything starts, nothing runs past the balance, and a job that fails to start is refunded. Credits reset each calendar month.</p>
+<table>
+<thead>
+<tr>
+<th>Operation</th>
+<th>Credits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Passive scan (<code>passive_scan</code>)</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Advanced web scan (<code>advanced_web_scan</code>)</td>
+<td>5</td>
+</tr>
+<tr>
+<td>Authenticated scan (<code>authenticated_scan</code>)</td>
+<td>8</td>
+</tr>
+<tr>
+<td>Api scan (<code>api_scan</code>)</td>
+<td>5</td>
+</tr>
+<tr>
+<td>Autonomous pentest (<code>autonomous_pentest</code>)</td>
+<td>20</td>
+</tr>
+<tr>
+<td>Ai assessment (<code>ai_assessment</code>)</td>
+<td>3</td>
+</tr>
+<tr>
+<td>Ai redteam (<code>ai_redteam</code>)</td>
+<td>15</td>
+</tr>
+<tr>
+<td>Remediation agent (<code>remediation_agent</code>)</td>
+<td>10</td>
+</tr>
+<tr>
+<td>Cloud assessment (<code>cloud_assessment</code>)</td>
+<td>5</td>
+</tr>
+</tbody>
+</table>
+<h2 id="trial">Trial</h2>
+<p>A 14-day <strong>Professional</strong> trial across all divisions with 300 credits, once per organization, e-mail address and network (abuse limits apply). It needs no payment details and ends on its own; nothing is charged.</p>
+<h2 id="add-on-services">Add-on services</h2>
+<p>Human-delivered services, quoted per engagement:</p>
+<table>
+<thead>
+<tr>
+<th>Service</th>
+<th>Indicative price</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Web penetration test</td>
+<td>₹7,500–₹25,000</td>
+</tr>
+<tr>
+<td>API security assessment</td>
+<td>₹15,000–₹40,000</td>
+</tr>
+<tr>
+<td>Cloud security assessment</td>
+<td>₹15,000–₹50,000</td>
+</tr>
+<tr>
+<td>AI red-team assessment</td>
+<td>₹20,000–₹60,000</td>
+</tr>
+<tr>
+<td>Human-verified penetration test</td>
+<td>on request</td>
+</tr>
+<tr>
+<td>500 usage credits</td>
+<td>₹2,499–₹2,499</td>
+</tr>
+</tbody>
+</table></article><aside class="doc-toc" aria-label="On this page"><h4>On this page</h4><a class="l2" href="#division-plans">Division plans</a><a class="l2" href="#platform-features">Platform features</a><a class="l2" href="#bundles">Bundles</a><a class="l2" href="#credits">Credits</a><a class="l2" href="#trial">Trial</a><a class="l2" href="#add-on-services">Add-on services</a></aside></div></main>
+<footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
+<div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>
+<div><h4>Learn</h4><a href="/features">How it works</a><a href="/docs">Documentation</a><a href="/features#safety">Safety model</a></div>
+<div><h4>Company</h4><a href="/about">About</a><a href="/contact">Contact</a><a href="/?login=1">Log in</a></div></div></footer>
+
+</body></html>

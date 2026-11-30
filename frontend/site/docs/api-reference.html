@@ -1,0 +1,1939 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>API reference · Cataphract docs</title><meta name="description" content="Generated from the application by docs/generate_reference.py. Do not edit by hand."><meta name="theme-color" content="#0f3b33">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=5">
+</head><body>
+<header class="top"><div class="wrap"><a class="brand" href="/home"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<nav class="nav" aria-label="Main"><a href="/web-security">Web</a><a href="/cloud-security">Cloud</a><a href="/ai-security">AI</a><a href="/features">How it works</a><a href="/pricing">Pricing</a><a href="/docs" aria-current=page>Docs</a></nav><a class="btn" href="/?login=1">Log in</a><a class="btn primary" href="/?signup=1">Start free</a></div></header>
+<main><div class="wrap doc-layout"><nav class="doc-side" aria-label="Documentation"><div class="doc-group"><h4>Start here</h4><a href="/docs">Overview</a><a href="/docs/getting-started">Getting started</a><a href="/docs/concepts">Core concepts</a></div><div class="doc-group"><h4>Testing</h4><a href="/docs/web-and-api-security">Web and API security</a><a href="/docs/ai-security">AI application security</a><a href="/docs/cloud-security">Cloud security (AWS)</a><a href="/docs/autonomous-testing">Autonomous testing</a><a href="/docs/attack-surface-and-monitoring">Attack surface and monitoring</a></div><div class="doc-group"><h4>Acting on results</h4><a href="/docs/remediation">Remediation</a><a href="/docs/intelligence-posture-compliance">Prioritization, posture, compliance</a><a href="/docs/reports-and-agency">Reports, agencies, white-label</a><a href="/docs/integrations">Integrations</a></div><div class="doc-group"><h4>Reference</h4><a href="/docs/api-reference" aria-current=page>API reference</a><a href="/docs/plans">Plans and credits</a><a href="/docs/operations">Operations (self-hosting)</a></div></nav>
+<article class="doc"><h1 id="api-reference">API reference</h1>
+<blockquote>
+<p>Generated from the application by <code>docs/generate_reference.py</code>. Do not edit by hand.</p>
+</blockquote>
+<p>Base URL: your Cataphract address, for example <code>https://cataphract.example.com</code>. All request and response bodies are JSON unless stated otherwise.</p>
+<p><strong>Authentication.</strong> Browser sessions use the <code>cataphract_session</code> cookie set by <code>POST /api/auth/login</code>; every state-changing request with a session must also send the header <code>X-Cataphract-CSRF: 1</code>. Pipelines use an organization API key, <code>Authorization: Bearer ctph_&lt;id&gt;_&lt;secret&gt;</code>, which works only on the endpoints marked <strong>API key</strong> below. See <a href="/docs/integrations">Integrations</a>.</p>
+<p><strong>Roles.</strong> <code>viewer</code> &lt; <code>member</code> &lt; <code>admin</code> &lt; <code>owner</code>. "<code>member</code> or above" means viewers get 403.</p>
+<p><strong>Plan gates.</strong> Endpoints marked with a capability return <strong>402</strong> when the organization's plan doesn't include it (the message names the tier that does) and <strong>501</strong> if the capability isn't implemented on this instance. Self-hosted instances with billing off have every implemented capability.</p>
+<p><strong>Errors</strong> are <code>{"detail": "..."}</code> with the usual status codes: 400 invalid input, 401 not signed in, 403 not allowed, 404 not found (also used for other organizations' objects), 409 conflict, 422 schema error, 429 rate limited (with <code>Retry-After</code>).</p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#accounts-organizations-and-members">Accounts, organizations and members</a></li>
+<li><a href="#single-sign-on-oidc">Single sign-on (OIDC)</a></li>
+<li><a href="#scans-findings-and-reports">Scans, findings and reports</a></li>
+<li><a href="#assets-posture-graph-and-compliance">Assets, posture, graph and compliance</a></li>
+<li><a href="#attack-surface-management">Attack surface management</a></li>
+<li><a href="#cloud-security-aws">Cloud security (AWS)</a></li>
+<li><a href="#autonomous-agent-runs">Autonomous agent runs</a></li>
+<li><a href="#attack-path-validation">Attack-path validation</a></li>
+<li><a href="#threat-intelligence-and-dependencies">Threat intelligence and dependencies</a></li>
+<li><a href="#repositories">Repositories</a></li>
+<li><a href="#remediation">Remediation</a></li>
+<li><a href="#monitoring-and-alerts">Monitoring and alerts</a></li>
+<li><a href="#api-keys-and-the-cicd-gate">API keys and the CI/CD gate</a></li>
+<li><a href="#ticketing">Ticketing</a></li>
+<li><a href="#agency-branding-and-executive-reports">Agency, branding and executive reports</a></li>
+<li><a href="#plans-credits-and-billing">Plans, credits and billing</a></li>
+<li><a href="#platform-administration">Platform administration</a></li>
+</ul>
+<h2 id="accounts-organizations-and-members">Accounts, organizations and members</h2>
+<p>Sign-up, sign-in, organization switching, members and roles, organization settings and the audit log.</p>
+<h3 id="get-apiauthstate"><code>GET /api/auth/state</code></h3>
+<p>Access: public</p>
+<h3 id="post-apiauthregister"><code>POST /api/auth/register</code></h3>
+<p>Access: public</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>email</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>password</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td><code>str</code></td>
+<td><code>''</code></td>
+</tr>
+<tr>
+<td><code>org_name</code></td>
+<td><code>str</code></td>
+<td><code>''</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="post-apiauthlogin"><code>POST /api/auth/login</code></h3>
+<p>Access: public</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>email</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>password</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="post-apiauthlogout"><code>POST /api/auth/logout</code></h3>
+<p>Access: public</p>
+<h3 id="post-apiauthswitch-org"><code>POST /api/auth/switch-org</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>org_id</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apiorgmembers"><code>GET /api/org/members</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="post-apiorgmembers"><code>POST /api/org/members</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>email</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>role</code></td>
+<td><code>str</code></td>
+<td><code>'member'</code></td>
+</tr>
+<tr>
+<td><code>password</code></td>
+<td><code>str</code></td>
+<td><code>''</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="put-apiorgmembersuser_id"><code>PUT /api/org/members/{user_id}</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>role</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="delete-apiorgmembersuser_id"><code>DELETE /api/org/members/{user_id}</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<h3 id="put-apiorgsettings"><code>PUT /api/org/settings</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>llm_enabled</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apiorgaudit"><code>GET /api/org/audit</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<h2 id="single-sign-on-oidc">Single sign-on (OIDC)</h2>
+<p>Per-organization OIDC configuration and the sign-in flow.</p>
+<h3 id="post-apiauthssostart"><code>POST /api/auth/sso/start</code></h3>
+<p>Access: public</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>email</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apiorgsso"><code>GET /api/org/sso</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<h3 id="put-apiorgsso"><code>PUT /api/org/sso</code></h3>
+<p>Access: <code>admin</code> or above · Plan: <code>platform.sso</code></p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>enabled</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+<tr>
+<td><code>issuer</code></td>
+<td><code>str</code></td>
+<td><code>''</code></td>
+</tr>
+<tr>
+<td><code>client_id</code></td>
+<td><code>str</code></td>
+<td><code>''</code></td>
+</tr>
+<tr>
+<td><code>client_secret</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>domains</code></td>
+<td><code>List[str]</code></td>
+<td><code>[]</code></td>
+</tr>
+<tr>
+<td><code>default_role</code></td>
+<td><code>str</code></td>
+<td><code>'viewer'</code></td>
+</tr>
+<tr>
+<td><code>enforce</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-authssocallback"><code>GET /auth/sso/callback</code></h3>
+<p>Access: public</p>
+<p>Query parameters: <code>code</code> (default <code>), `state` (default</code>), <code>error</code> (default ``)</p>
+<h2 id="scans-findings-and-reports">Scans, findings and reports</h2>
+<p>Start and manage web, API and AI-application scans; retest findings; download reports.</p>
+<h3 id="get-canarytoken"><code>GET /canary/{token}</code></h3>
+<p>Public poisoned page for indirect prompt-injection tests (see aisec/canary.py).</p>
+<p>Access: public</p>
+<p>Query parameters: <code>d</code> (default ``)</p>
+<h3 id="get-healthz"><code>GET /healthz</code></h3>
+<p>Access: public</p>
+<h3 id="get-readyz"><code>GET /readyz</code></h3>
+<p>Access: public</p>
+<h3 id="post-apivalidate"><code>POST /api/validate</code></h3>
+<p>Access: <code>member</code> or above</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>target</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apichecks"><code>GET /api/checks</code></h3>
+<p>Access: public</p>
+<h3 id="post-apiscans"><code>POST /api/scans</code></h3>
+<p>Access: <code>member</code> or above · <strong>API key</strong> allowed · Success: 201</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>target</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>authorized</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+<tr>
+<td><code>config</code></td>
+<td><code>ScanConfig</code></td>
+<td><code>ScanConfig(max_depth=2, max_pages=40, max_requests=2000, ...</code></td>
+</tr>
+<tr>
+<td><code>config.max_depth</code></td>
+<td><code>int</code></td>
+<td><code>2</code></td>
+</tr>
+<tr>
+<td><code>config.max_pages</code></td>
+<td><code>int</code></td>
+<td><code>40</code></td>
+</tr>
+<tr>
+<td><code>config.max_requests</code></td>
+<td><code>int</code></td>
+<td><code>2000</code></td>
+</tr>
+<tr>
+<td><code>config.concurrency</code></td>
+<td><code>int</code></td>
+<td><code>5</code></td>
+</tr>
+<tr>
+<td><code>config.delay_ms</code></td>
+<td><code>int</code></td>
+<td><code>30</code></td>
+</tr>
+<tr>
+<td><code>config.timeout_s</code></td>
+<td><code>float</code></td>
+<td><code>12</code></td>
+</tr>
+<tr>
+<td><code>config.max_injection_points</code></td>
+<td><code>int</code></td>
+<td><code>40</code></td>
+</tr>
+<tr>
+<td><code>config.modules</code></td>
+<td><code>List[str]</code></td>
+<td><code>['A01', 'A02', 'A03', 'A04', 'A05', 'A06', 'A07', 'A08', ...</code></td>
+</tr>
+<tr>
+<td><code>config.submit_forms</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+<tr>
+<td><code>config.respect_robots</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+<tr>
+<td><code>config.check_vuln_db</code></td>
+<td><code>bool</code></td>
+<td><code>True</code></td>
+</tr>
+<tr>
+<td><code>config.custom_headers</code></td>
+<td><code>Dict[str, str]</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>config.api</code></td>
+<td><code>Optional[ApiOptions]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>config.api[].spec_url</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>config.api[].spec_text</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>config.api[].identities</code></td>
+<td><code>List[ApiIdentity]</code></td>
+<td><code>[]</code></td>
+</tr>
+<tr>
+<td><code>config.api[].identities[].name</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>config.api[].identities[].role</code></td>
+<td><code>str</code></td>
+<td><code>'user'</code></td>
+</tr>
+<tr>
+<td><code>config.api[].identities[].headers</code></td>
+<td><code>Dict[str, str]</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>config.api[].allow_write_tests</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+<tr>
+<td><code>config.llm</code></td>
+<td><code>Optional[LlmOptions]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>config.llm[].method</code></td>
+<td><code>str</code></td>
+<td><code>'POST'</code></td>
+</tr>
+<tr>
+<td><code>config.llm[].body_template</code></td>
+<td><code>str</code></td>
+<td><code>'{"message": "{{prompt}}"}'</code></td>
+</tr>
+<tr>
+<td><code>config.llm[].response_path</code></td>
+<td><code>str</code></td>
+<td><code>'reply'</code></td>
+</tr>
+<tr>
+<td><code>config.llm[].headers</code></td>
+<td><code>Dict[str, str]</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>config.llm[].system_prompt_canary</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>config.llm[].render_url</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>config.llm[].document_template</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>config.llm[].document_url</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>config.llm[].url_ingestion</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+<tr>
+<td><code>config.llm[].max_probes</code></td>
+<td><code>int</code></td>
+<td><code>40</code></td>
+</tr>
+<tr>
+<td><code>profile</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="post-apiscansscan_idfindingsfinding_idretest"><code>POST /api/scans/{scan_id}/findings/{finding_id}/retest</code></h3>
+<p>Re-run the check that produced a finding against the live target and record fixed / still reproducible.</p>
+<p>Access: <code>member</code> or above · Success: 202</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>headers</code></td>
+<td><code>Dict[str, str]</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>job_id</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apifindingsfingerprintverifications"><code>GET /api/findings/{fingerprint}/verifications</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="get-apiscans"><code>GET /api/scans</code></h3>
+<p>Access: <code>viewer</code> or above · <strong>API key</strong> allowed</p>
+<h3 id="get-apiscansscan_id"><code>GET /api/scans/{scan_id}</code></h3>
+<p>Access: <code>viewer</code> or above · <strong>API key</strong> allowed</p>
+<p>Query parameters: <code>since</code> (default <code>0</code>)</p>
+<h3 id="post-apiscansscan_idcancel"><code>POST /api/scans/{scan_id}/cancel</code></h3>
+<p>Access: <code>member</code> or above</p>
+<h3 id="delete-apiscansscan_id"><code>DELETE /api/scans/{scan_id}</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<h3 id="get-apiscansscan_idreportfmt"><code>GET /api/scans/{scan_id}/report.{fmt}</code></h3>
+<p>Access: <code>viewer</code> or above · <strong>API key</strong> allowed</p>
+<p>Query parameters: <code>download</code> (default <code>0</code>)</p>
+<h3 id="post-apicontact"><code>POST /api/contact</code></h3>
+<p>Public contact form. Stored for platform admins (no outbound e-mail is triggered by visitors); rate-limited per IP by the guard middleware and capped per IP per day here.</p>
+<p>Access: public · Success: 201</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>email</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>company</code></td>
+<td><code>str</code></td>
+<td><code>''</code></td>
+</tr>
+<tr>
+<td><code>topic</code></td>
+<td><code>str</code></td>
+<td><code>'Other'</code></td>
+</tr>
+<tr>
+<td><code>message</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h2 id="assets-posture-graph-and-compliance">Assets, posture, graph and compliance</h2>
+<p>The asset inventory, the posture score, the unified attack graph, compliance evidence and scan profiles.</p>
+<h3 id="get-apiassets"><code>GET /api/assets</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<p>Query parameters: <code>division</code> (default <code>None</code>), <code>archived</code> (default <code>False</code>)</p>
+<h3 id="post-apiassets"><code>POST /api/assets</code></h3>
+<p>Access: <code>member</code> or above · Success: 201</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kind</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td><code>str</code></td>
+<td><code>''</code></td>
+</tr>
+<tr>
+<td><code>target</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>business_importance</code></td>
+<td><code>str</code></td>
+<td><code>'medium'</code></td>
+</tr>
+<tr>
+<td><code>authorized</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apiassetsasset_id"><code>GET /api/assets/{asset_id}</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="put-apiassetsasset_id"><code>PUT /api/assets/{asset_id}</code></h3>
+<p>Access: <code>member</code> or above</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>business_importance</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="delete-apiassetsasset_id"><code>DELETE /api/assets/{asset_id}</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<h3 id="get-apigraph"><code>GET /api/graph</code></h3>
+<p>Unified graph of assets, weaknesses, cloud resources and attack paths. Cross-domain links need platform.cross_domain_paths (Professional and above).</p>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="get-apiposture"><code>GET /api/posture</code></h3>
+<p>Organization security posture (see posture.py for the documented formula).</p>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="get-apicomplianceframework"><code>GET /api/compliance/{framework}</code></h3>
+<p>Technical evidence mapped to a framework's controls (Professional+). Evidence, not certification.</p>
+<p>Access: <code>viewer</code> or above · Plan: <code>platform.compliance</code></p>
+<p>Query parameters: <code>fmt</code> (default <code>json</code>)</p>
+<h3 id="get-apiscan-profiles"><code>GET /api/scan-profiles</code></h3>
+<p>What each web scan profile tests and whether the org's plan includes it (for the New scan form).</p>
+<p>Access: <code>viewer</code> or above</p>
+<h2 id="attack-surface-management">Attack surface management</h2>
+<p>Verified domains, subdomain and service discovery.</p>
+<h3 id="get-apiasmdomains"><code>GET /api/asm/domains</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="post-apiasmdomains"><code>POST /api/asm/domains</code></h3>
+<p>Access: <code>admin</code> or above · Plan: <code>web.asm_discovery</code> · Success: 201</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>domain</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="post-apiasmdomainsdidverify"><code>POST /api/asm/domains/{did}/verify</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dev_attestation</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="put-apiasmdomainsdid"><code>PUT /api/asm/domains/{did}</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>interval_hours</code></td>
+<td><code>Optional[int]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>use_ct</code></td>
+<td><code>Optional[bool]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>use_wordlist</code></td>
+<td><code>Optional[bool]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>ports</code></td>
+<td><code>Optional[List[int]]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>seeds</code></td>
+<td><code>Optional[List[str]]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>channel_ids</code></td>
+<td><code>Optional[List[str]]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>alert_min_severity</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>alert_new_hosts</code></td>
+<td><code>Optional[bool]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>max_hosts</code></td>
+<td><code>Optional[int]</code></td>
+<td><code>None</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="delete-apiasmdomainsdid"><code>DELETE /api/asm/domains/{did}</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<h3 id="post-apiasmdomainsdiddiscover"><code>POST /api/asm/domains/{did}/discover</code></h3>
+<p>Access: <code>member</code> or above</p>
+<h3 id="get-apiasmdomainsdid"><code>GET /api/asm/domains/{did}</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<p>Query parameters: <code>include_gone</code> (default <code>0</code>)</p>
+<h2 id="cloud-security-aws">Cloud security (AWS)</h2>
+<p>Read-only AWS account connections, assessments and schedules.</p>
+<h3 id="get-apicloudsetup"><code>GET /api/cloud/setup</code></h3>
+<p>Everything the customer needs to create the read-only role: external ID, trust policy, CloudFormation.</p>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="get-apicloudaccounts"><code>GET /api/cloud/accounts</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="post-apicloudaccounts"><code>POST /api/cloud/accounts</code></h3>
+<p>Access: <code>admin</code> or above · Plan: <code>cloud.posture_basic</code> · Success: 201</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td><code>str</code></td>
+<td><code>''</code></td>
+</tr>
+<tr>
+<td><code>role_arn</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>regions</code></td>
+<td><code>List[str]</code></td>
+<td><code>['us-east-1']</code></td>
+</tr>
+<tr>
+<td><code>business_importance</code></td>
+<td><code>str</code></td>
+<td><code>'high'</code></td>
+</tr>
+<tr>
+<td><code>authorized</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="put-apicloudaccountsasset_id"><code>PUT /api/cloud/accounts/{asset_id}</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>regions</code></td>
+<td><code>Optional[List[str]]</code></td>
+<td><code>None</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="put-apicloudaccountsasset_idschedule"><code>PUT /api/cloud/accounts/{asset_id}/schedule</code></h3>
+<p>Access: <code>admin</code> or above · Plan: <code>cloud.scheduled_monitoring</code></p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>interval_minutes</code></td>
+<td><code>Optional[int]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>channel_ids</code></td>
+<td><code>List[str]</code></td>
+<td><code>[]</code></td>
+</tr>
+<tr>
+<td><code>min_severity</code></td>
+<td><code>str</code></td>
+<td><code>'high'</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="post-apicloudaccountsasset_idassess"><code>POST /api/cloud/accounts/{asset_id}/assess</code></h3>
+<p>Access: <code>member</code> or above · Plan: <code>cloud.posture_basic</code> · Success: 202</p>
+<h3 id="get-apicloudassessments"><code>GET /api/cloud/assessments</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<p>Query parameters: <code>asset_id</code> (default <code>None</code>)</p>
+<h3 id="get-apicloudassessmentsaid"><code>GET /api/cloud/assessments/{aid}</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="get-apicloudassessmentsaidchangesetsh"><code>GET /api/cloud/assessments/{aid}/changeset.sh</code></h3>
+<p>Every proposed fix of an assessment as one reviewable shell script. Nothing in it has been run, and every command is commented out: an engineer uncomments what they accept after review (Cataphract never changes cloud resources).</p>
+<p>Access: <code>viewer</code> or above</p>
+<h2 id="autonomous-agent-runs">Autonomous agent runs</h2>
+<p>Multi-agent assessments with budgets and human approvals.</p>
+<h3 id="get-apiagents"><code>GET /api/agents</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="post-apiagent-runs"><code>POST /api/agent-runs</code></h3>
+<p>Access: <code>member</code> or above · Plan: <code>web.autonomous_pentest</code>, <code>web.pentest_high_impact</code> · Success: 201</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>target</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>authorized</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+<tr>
+<td><code>headers</code></td>
+<td><code>Dict[str, str]</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>identities</code></td>
+<td><code>List[IdentityIn]</code></td>
+<td><code>[]</code></td>
+</tr>
+<tr>
+<td><code>identities[].name</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>identities[].role</code></td>
+<td><code>str</code></td>
+<td><code>'user'</code></td>
+</tr>
+<tr>
+<td><code>identities[].headers</code></td>
+<td><code>Dict[str, str]</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>api_spec_url</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>workflows</code></td>
+<td><code>List[Dict]</code></td>
+<td><code>[]</code></td>
+</tr>
+<tr>
+<td><code>allow_writes</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+<tr>
+<td><code>allow_token_forgery</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+<tr>
+<td><code>allow_command_execution</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+<tr>
+<td><code>allow_cloud_credential_access</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+<tr>
+<td><code>max_minutes</code></td>
+<td><code>int</code></td>
+<td><code>30</code></td>
+</tr>
+<tr>
+<td><code>max_requests</code></td>
+<td><code>int</code></td>
+<td><code>3000</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apiagent-runs"><code>GET /api/agent-runs</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="get-apiagent-runsrun_id"><code>GET /api/agent-runs/{run_id}</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="post-apiagent-runsrun_idcancel"><code>POST /api/agent-runs/{run_id}/cancel</code></h3>
+<p>Access: <code>member</code> or above</p>
+<h3 id="post-apiagent-runsrun_idapprovalsapproval_id"><code>POST /api/agent-runs/{run_id}/approvals/{approval_id}</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>approve</code></td>
+<td><code>bool</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h2 id="attack-path-validation">Attack-path validation</h2>
+<p>Chaining a scan's proven findings into evidence-backed attack paths.</p>
+<h3 id="post-apiscansscan_idpentest"><code>POST /api/scans/{scan_id}/pentest</code></h3>
+<p>Access: <code>admin</code> or above · Plan: <code>web.autonomous_pentest</code>, <code>web.pentest_high_impact</code> · Success: 202</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>authorized</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+<tr>
+<td><code>max_requests</code></td>
+<td><code>int</code></td>
+<td><code>1500</code></td>
+</tr>
+<tr>
+<td><code>headers</code></td>
+<td><code>Dict[str, str]</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>allow_token_forgery</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+<tr>
+<td><code>allow_command_execution</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+<tr>
+<td><code>allow_cloud_credential_access</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apiscansscan_idpentests"><code>GET /api/scans/{scan_id}/pentests</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="get-apipentestspid"><code>GET /api/pentests/{pid}</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="post-apipentestspidcancel"><code>POST /api/pentests/{pid}/cancel</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<h2 id="threat-intelligence-and-dependencies">Threat intelligence and dependencies</h2>
+<p>KEV/EPSS/OSV feeds, CVE lookup and repository dependency scans.</p>
+<h3 id="get-apiintelstatus"><code>GET /api/intel/status</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="post-apiintelrefresh"><code>POST /api/intel/refresh</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<h3 id="get-apiinteloverview"><code>GET /api/intel/overview</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<p>Query parameters: <code>limit</code> (default <code>100</code>)</p>
+<h3 id="get-apiintelcvecve"><code>GET /api/intel/cve/{cve}</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="post-apireposrepo_iddependencies"><code>POST /api/repos/{repo_id}/dependencies</code></h3>
+<p>Access: <code>member</code> or above · Plan: <code>web.dependency_scan</code> · Success: 202</p>
+<h3 id="get-apireposrepo_iddependencies"><code>GET /api/repos/{repo_id}/dependencies</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="get-apiinteldependency-scanssid"><code>GET /api/intel/dependency-scans/{sid}</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="get-apiinteldependency-scanssidsbomjson"><code>GET /api/intel/dependency-scans/{sid}/sbom.json</code></h3>
+<p>Vulnerable-package view as CycloneDX 1.5 JSON (components with vulnerabilities).</p>
+<p>Access: <code>viewer</code> or above</p>
+<h2 id="repositories">Repositories</h2>
+<p>GitHub/GitLab/local repositories, branches, access review and remediation policy.</p>
+<h3 id="get-apiintegrations"><code>GET /api/integrations</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="post-apiintegrationsgithubstart"><code>POST /api/integrations/github/start</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<h3 id="post-apiintegrationsgithubcomplete"><code>POST /api/integrations/github/complete</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>installation_id</code></td>
+<td><code>int</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>state</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>code</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apiintegrationsintegration_idrepos"><code>GET /api/integrations/{integration_id}/repos</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<h3 id="delete-apiintegrationsintegration_id"><code>DELETE /api/integrations/{integration_id}</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<h3 id="post-apirepos"><code>POST /api/repos</code></h3>
+<p>Access: <code>admin</code> or above · Plan: <code>web.dependency_scan</code> · Success: 201</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>provider</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>integration_id</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>full_name</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>base_url</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>project</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>token</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>path</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>targets</code></td>
+<td><code>List[str]</code></td>
+<td><code>[]</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apirepos"><code>GET /api/repos</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="get-apireposrepo_id"><code>GET /api/repos/{repo_id}</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="get-apireposrepo_idaccess"><code>GET /api/repos/{repo_id}/access</code></h3>
+<p>Granted provider permissions (read live from GitHub/GitLab) and the repository's policy.</p>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="put-apireposrepo_idpolicy"><code>PUT /api/repos/{repo_id}/policy</code></h3>
+<p>Access: <code>admin</code> or above · Plan: <code>web.remediation_autonomous</code></p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>run_min_role</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>approve_min_role</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>allow_llm</code></td>
+<td><code>Optional[bool]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>delivery</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>mode</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>protected_paths</code></td>
+<td><code>Optional[List[str]]</code></td>
+<td><code>None</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apireposrepo_idbranches"><code>GET /api/repos/{repo_id}/branches</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="put-apireposrepo_id"><code>PUT /api/repos/{repo_id}</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>branch</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>targets</code></td>
+<td><code>Optional[List[str]]</code></td>
+<td><code>None</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="delete-apireposrepo_id"><code>DELETE /api/repos/{repo_id}</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<h3 id="post-apireposrepo_idanalyze"><code>POST /api/repos/{repo_id}/analyze</code></h3>
+<p>Clone/fetch the selected branch and build the code-intelligence inventory.</p>
+<p>Access: <code>member</code> or above</p>
+<h2 id="remediation">Remediation</h2>
+<p>Fix jobs: analysis, verified patches, approval and delivery.</p>
+<h3 id="get-apiremediationagents"><code>GET /api/remediation/agents</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="post-apiremediationjobs"><code>POST /api/remediation/jobs</code></h3>
+<p>Access: <code>member</code> or above · Plan: <code>web.remediation_assisted</code> · Success: 201</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>scan_id</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>finding_id</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>repo_id</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>branch</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apiremediationjobs"><code>GET /api/remediation/jobs</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="get-apiremediationjobsjob_id"><code>GET /api/remediation/jobs/{job_id}</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="post-apiremediationjobsjob_idapprove"><code>POST /api/remediation/jobs/{job_id}/approve</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>draft</code></td>
+<td><code>bool</code></td>
+<td><code>True</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apiremediationjobsjob_idpatchdiff"><code>GET /api/remediation/jobs/{job_id}/patch.diff</code></h3>
+<p>The verified patch as a unified diff (how patch-only repositories receive fixes).</p>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="post-apiremediationjobsjob_iddiscard"><code>POST /api/remediation/jobs/{job_id}/discard</code></h3>
+<p>Access: <code>member</code> or above</p>
+<h3 id="get-apiremediationsuggest"><code>GET /api/remediation/suggest</code></h3>
+<p>Repositories associated with the finding's host (pre-selects the repo in the UI).</p>
+<p>Access: <code>viewer</code> or above</p>
+<p>Query parameters: <code>url</code></p>
+<h2 id="monitoring-and-alerts">Monitoring and alerts</h2>
+<p>Scheduled re-scans, finding lifecycle and alert channels.</p>
+<h3 id="get-apimonitoringoverview"><code>GET /api/monitoring/overview</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="post-apimonitoringmonitors"><code>POST /api/monitoring/monitors</code></h3>
+<p>Access: <code>admin</code> or above · Success: 201</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>target</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>interval_minutes</code></td>
+<td><code>int</code></td>
+<td><code>1440</code></td>
+</tr>
+<tr>
+<td><code>alert_min_severity</code></td>
+<td><code>str</code></td>
+<td><code>'high'</code></td>
+</tr>
+<tr>
+<td><code>channel_ids</code></td>
+<td><code>List[str]</code></td>
+<td><code>[]</code></td>
+</tr>
+<tr>
+<td><code>config</code></td>
+<td><code>ScanConfig</code></td>
+<td><code>ScanConfig(max_depth=2, max_pages=40, max_requests=2000, ...</code></td>
+</tr>
+<tr>
+<td><code>config.max_depth</code></td>
+<td><code>int</code></td>
+<td><code>2</code></td>
+</tr>
+<tr>
+<td><code>config.max_pages</code></td>
+<td><code>int</code></td>
+<td><code>40</code></td>
+</tr>
+<tr>
+<td><code>config.max_requests</code></td>
+<td><code>int</code></td>
+<td><code>2000</code></td>
+</tr>
+<tr>
+<td><code>config.concurrency</code></td>
+<td><code>int</code></td>
+<td><code>5</code></td>
+</tr>
+<tr>
+<td><code>config.delay_ms</code></td>
+<td><code>int</code></td>
+<td><code>30</code></td>
+</tr>
+<tr>
+<td><code>config.timeout_s</code></td>
+<td><code>float</code></td>
+<td><code>12</code></td>
+</tr>
+<tr>
+<td><code>config.max_injection_points</code></td>
+<td><code>int</code></td>
+<td><code>40</code></td>
+</tr>
+<tr>
+<td><code>config.modules</code></td>
+<td><code>List[str]</code></td>
+<td><code>['A01', 'A02', 'A03', 'A04', 'A05', 'A06', 'A07', 'A08', ...</code></td>
+</tr>
+<tr>
+<td><code>config.submit_forms</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+<tr>
+<td><code>config.respect_robots</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+<tr>
+<td><code>config.check_vuln_db</code></td>
+<td><code>bool</code></td>
+<td><code>True</code></td>
+</tr>
+<tr>
+<td><code>config.custom_headers</code></td>
+<td><code>Dict[str, str]</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>config.api</code></td>
+<td><code>Optional[ApiOptions]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>config.api[].spec_url</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>config.api[].spec_text</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>config.api[].identities</code></td>
+<td><code>List[ApiIdentity]</code></td>
+<td><code>[]</code></td>
+</tr>
+<tr>
+<td><code>config.api[].identities[].name</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>config.api[].identities[].role</code></td>
+<td><code>str</code></td>
+<td><code>'user'</code></td>
+</tr>
+<tr>
+<td><code>config.api[].identities[].headers</code></td>
+<td><code>Dict[str, str]</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>config.api[].allow_write_tests</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+<tr>
+<td><code>config.llm</code></td>
+<td><code>Optional[LlmOptions]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>config.llm[].method</code></td>
+<td><code>str</code></td>
+<td><code>'POST'</code></td>
+</tr>
+<tr>
+<td><code>config.llm[].body_template</code></td>
+<td><code>str</code></td>
+<td><code>'{"message": "{{prompt}}"}'</code></td>
+</tr>
+<tr>
+<td><code>config.llm[].response_path</code></td>
+<td><code>str</code></td>
+<td><code>'reply'</code></td>
+</tr>
+<tr>
+<td><code>config.llm[].headers</code></td>
+<td><code>Dict[str, str]</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>config.llm[].system_prompt_canary</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>config.llm[].render_url</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>config.llm[].document_template</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>config.llm[].document_url</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>config.llm[].url_ingestion</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+<tr>
+<td><code>config.llm[].max_probes</code></td>
+<td><code>int</code></td>
+<td><code>40</code></td>
+</tr>
+<tr>
+<td><code>authorized</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+<tr>
+<td><code>run_now</code></td>
+<td><code>bool</code></td>
+<td><code>True</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apimonitoringmonitorsmid"><code>GET /api/monitoring/monitors/{mid}</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="put-apimonitoringmonitorsmid"><code>PUT /api/monitoring/monitors/{mid}</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>enabled</code></td>
+<td><code>Optional[bool]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>interval_minutes</code></td>
+<td><code>Optional[int]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>alert_min_severity</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>channel_ids</code></td>
+<td><code>Optional[List[str]]</code></td>
+<td><code>None</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="delete-apimonitoringmonitorsmid"><code>DELETE /api/monitoring/monitors/{mid}</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<h3 id="post-apimonitoringmonitorsmidrun"><code>POST /api/monitoring/monitors/{mid}/run</code></h3>
+<p>Access: <code>member</code> or above</p>
+<h3 id="get-apimonitoringmonitorsmidrunsrun_id"><code>GET /api/monitoring/monitors/{mid}/runs/{run_id}</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="post-apimonitoringmonitorsmidfindingsfpaccept"><code>POST /api/monitoring/monitors/{mid}/findings/{fp}/accept</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>reason</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>days</code></td>
+<td><code>int</code></td>
+<td><code>90</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="post-apimonitoringmonitorsmidfindingsfpreopen"><code>POST /api/monitoring/monitors/{mid}/findings/{fp}/reopen</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<h3 id="get-apimonitoringchannels"><code>GET /api/monitoring/channels</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="post-apimonitoringchannels"><code>POST /api/monitoring/channels</code></h3>
+<p>Access: <code>admin</code> or above · Success: 201</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>kind</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>url</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>min_severity</code></td>
+<td><code>str</code></td>
+<td><code>'high'</code></td>
+</tr>
+<tr>
+<td><code>events</code></td>
+<td><code>List[str]</code></td>
+<td><code>['new', 'regressed', 'failed']</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="delete-apimonitoringchannelscid"><code>DELETE /api/monitoring/channels/{cid}</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<h3 id="post-apimonitoringchannelscidtest"><code>POST /api/monitoring/channels/{cid}/test</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<h3 id="get-apimonitoringdeliveries"><code>GET /api/monitoring/deliveries</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h2 id="api-keys-and-the-cicd-gate">API keys and the CI/CD gate</h2>
+<p>Organization keys for pipelines and the pass/fail gate.</p>
+<h3 id="get-apiorgapi-keys"><code>GET /api/org/api-keys</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<h3 id="post-apiorgapi-keys"><code>POST /api/org/api-keys</code></h3>
+<p>Access: <code>admin</code> or above · Plan: <code>platform.cicd</code> · Success: 201</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="delete-apiorgapi-keyskid"><code>DELETE /api/org/api-keys/{kid}</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<h3 id="get-apiciscansscan_idgate"><code>GET /api/ci/scans/{scan_id}/gate</code></h3>
+<p>Access: <code>viewer</code> or above · <strong>API key</strong> allowed</p>
+<p>Query parameters: <code>fail_on</code> (default <code>high</code>)</p>
+<h2 id="ticketing">Ticketing</h2>
+<p>GitHub Issues, Jira and Linear.</p>
+<h3 id="get-apiticketingintegrations"><code>GET /api/ticketing/integrations</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="post-apiticketingintegrations"><code>POST /api/ticketing/integrations</code></h3>
+<p>Access: <code>admin</code> or above · Plan: <code>platform.ticketing</code> · Success: 201</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>provider</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td><code>str</code></td>
+<td><code>''</code></td>
+</tr>
+<tr>
+<td><code>config</code></td>
+<td><code>Dict[str, str]</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>token</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="delete-apiticketingintegrationsiid"><code>DELETE /api/ticketing/integrations/{iid}</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<h3 id="post-apitickets"><code>POST /api/tickets</code></h3>
+<p>Access: <code>member</code> or above · Plan: <code>platform.ticketing</code> · Success: 201</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>integration_id</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>scan_id</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>finding_id</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apifindingsfingerprinttickets"><code>GET /api/findings/{fingerprint}/tickets</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h2 id="agency-branding-and-executive-reports">Agency, branding and executive reports</h2>
+<p>Client organizations, white-label branding and the management summary.</p>
+<h3 id="get-apiagencyclients"><code>GET /api/agency/clients</code></h3>
+<p>Access: <code>admin</code> or above · Plan: <code>platform.agency</code></p>
+<h3 id="post-apiagencyclients"><code>POST /api/agency/clients</code></h3>
+<p>Access: <code>admin</code> or above · Success: 201</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apiorgbranding"><code>GET /api/org/branding</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="put-apiorgbranding"><code>PUT /api/org/branding</code></h3>
+<p>Access: <code>admin</code> or above · Plan: <code>platform.white_label</code></p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>color</code></td>
+<td><code>str</code></td>
+<td><code>''</code></td>
+</tr>
+<tr>
+<td><code>footer</code></td>
+<td><code>str</code></td>
+<td><code>''</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apireportsexecutive"><code>GET /api/reports/executive</code></h3>
+<p>Access: <code>viewer</code> or above · Plan: <code>platform.executive_reports</code></p>
+<p>Query parameters: <code>fmt</code> (default <code>json</code>)</p>
+<h2 id="plans-credits-and-billing">Plans, credits and billing</h2>
+<p>The public catalog, the organization's plan and credits, trials, checkout and webhooks.</p>
+<h3 id="get-apicatalog"><code>GET /api/catalog</code></h3>
+<p>The pricing page's data: plans, limits, credit weights, add-ons and each capability's real implementation status.</p>
+<p>Access: public</p>
+<h3 id="get-apiorgbilling"><code>GET /api/org/billing</code></h3>
+<p>Access: <code>viewer</code> or above · <strong>API key</strong> allowed</p>
+<h3 id="get-apiorgcredits"><code>GET /api/org/credits</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="post-apiorgbillingtrial"><code>POST /api/org/billing/trial</code></h3>
+<p>Access: <code>owner</code> or above</p>
+<h3 id="post-apiorgbillingcheckout"><code>POST /api/org/billing/checkout</code></h3>
+<p>Access: <code>owner</code> or above</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>plan</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="post-apiorgbillingportal"><code>POST /api/org/billing/portal</code></h3>
+<p>Access: <code>owner</code> or above</p>
+<h3 id="post-apibillingstripewebhook"><code>POST /api/billing/stripe/webhook</code></h3>
+<p>Access: public; provider signature required</p>
+<h3 id="post-apiorgbillingrazorpaysubscribe"><code>POST /api/org/billing/razorpay/subscribe</code></h3>
+<p>Access: <code>owner</code> or above</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>plan</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="post-apiorgbillingaddonsaddon_keybuy"><code>POST /api/org/billing/addons/{addon_key}/buy</code></h3>
+<p>Access: <code>owner</code> or above</p>
+<h3 id="post-apiorgbillingcancel"><code>POST /api/org/billing/cancel</code></h3>
+<p>Cancel at the end of the paid cycle. Data is never deleted; the org moves to Free when the provider confirms.</p>
+<p>Access: <code>owner</code> or above</p>
+<h3 id="get-apiorgbillingpayments"><code>GET /api/org/billing/payments</code></h3>
+<p>Access: <code>admin</code> or above</p>
+<h3 id="post-apibillingrazorpaywebhook"><code>POST /api/billing/razorpay/webhook</code></h3>
+<p>Access: public; provider signature required</p>
+<h2 id="platform-administration">Platform administration</h2>
+<p>Operator-only endpoints for accounts listed in CATAPHRACT_PLATFORM_ADMINS.</p>
+<h3 id="get-apiadminwhoami"><code>GET /api/admin/whoami</code></h3>
+<p>Access: platform admin</p>
+<h3 id="get-apiadminoverview"><code>GET /api/admin/overview</code></h3>
+<p>Access: platform admin</p>
+<h3 id="get-apiadminorgs"><code>GET /api/admin/orgs</code></h3>
+<p>Access: platform admin</p>
+<p>Query parameters: <code>q</code> (default <code>`),</code>limit<code>(default</code>100`)</p>
+<h3 id="get-apiadminorgsorg_id"><code>GET /api/admin/orgs/{org_id}</code></h3>
+<p>Access: platform admin</p>
+<h3 id="put-apiadminorgsorg_idsubscription"><code>PUT /api/admin/orgs/{org_id}/subscription</code></h3>
+<p>Manual (invoice / enterprise contract) subscription. Provider-managed subscriptions should change through the payment provider; this is the operator override, and it is audited.</p>
+<p>Access: platform admin</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>plan</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>status</code></td>
+<td><code>str</code></td>
+<td><code>'active'</code></td>
+</tr>
+<tr>
+<td><code>period_end</code></td>
+<td><code>Optional[float]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>seats</code></td>
+<td><code>Optional[int]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>limit_overrides</code></td>
+<td><code>Dict[str, Dict[str, Optional[float]]]</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>extra_capabilities</code></td>
+<td><code>List[str]</code></td>
+<td><code>[]</code></td>
+</tr>
+<tr>
+<td><code>note</code></td>
+<td><code>str</code></td>
+<td><code>''</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="post-apiadminorgsorg_idcredits"><code>POST /api/admin/orgs/{org_id}/credits</code></h3>
+<p>Access: platform admin</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>amount</code></td>
+<td><code>int</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>reason</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apiadmincatalog"><code>GET /api/admin/catalog</code></h3>
+<p>Access: platform admin</p>
+<h3 id="put-apiadmincatalog"><code>PUT /api/admin/catalog</code></h3>
+<p>Access: platform admin</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>doc</code></td>
+<td><code>Dict</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>note</code></td>
+<td><code>str</code></td>
+<td><code>''</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apiadminjobs"><code>GET /api/admin/jobs</code></h3>
+<p>Access: platform admin</p>
+<p>Query parameters: <code>status</code> (default <code>failed</code>), <code>limit</code> (default <code>100</code>)</p>
+<h3 id="get-apiadmincontact-requests"><code>GET /api/admin/contact-requests</code></h3>
+<p>Access: platform admin</p>
+<p>Query parameters: <code>limit</code> (default <code>100</code>)</p>
+<h3 id="get-apiadminbilling-events"><code>GET /api/admin/billing-events</code></h3>
+<p>Access: platform admin</p>
+<p>Query parameters: <code>limit</code> (default <code>100</code>)</p></article><aside class="doc-toc" aria-label="On this page"><h4>On this page</h4><a class="l2" href="#contents">Contents</a><a class="l2" href="#accounts-organizations-and-members">Accounts, organizations and members</a><a class="l2" href="#single-sign-on-oidc">Single sign-on (OIDC)</a><a class="l2" href="#scans-findings-and-reports">Scans, findings and reports</a><a class="l2" href="#assets-posture-graph-and-compliance">Assets, posture, graph and compliance</a><a class="l2" href="#attack-surface-management">Attack surface management</a><a class="l2" href="#cloud-security-aws">Cloud security (AWS)</a><a class="l2" href="#autonomous-agent-runs">Autonomous agent runs</a><a class="l2" href="#attack-path-validation">Attack-path validation</a><a class="l2" href="#threat-intelligence-and-dependencies">Threat intelligence and dependencies</a><a class="l2" href="#repositories">Repositories</a><a class="l2" href="#remediation">Remediation</a><a class="l2" href="#monitoring-and-alerts">Monitoring and alerts</a><a class="l2" href="#api-keys-and-the-cicd-gate">API keys and the CI/CD gate</a><a class="l2" href="#ticketing">Ticketing</a><a class="l2" href="#agency-branding-and-executive-reports">Agency, branding and executive reports</a><a class="l2" href="#plans-credits-and-billing">Plans, credits and billing</a><a class="l2" href="#platform-administration">Platform administration</a></aside></div></main>
+<footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
+<div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>
+<div><h4>Learn</h4><a href="/features">How it works</a><a href="/docs">Documentation</a><a href="/features#safety">Safety model</a></div>
+<div><h4>Company</h4><a href="/about">About</a><a href="/contact">Contact</a><a href="/?login=1">Log in</a></div></div></footer>
+
+</body></html>

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Integrations · Cataphract docs</title><meta name="description" content="Organization API keys let pipelines use Cataphract without a browser session. Creating them needs Enterprise
+(platform.cicd) and the admin role: Settings → API keys, or POST /api/o"><meta name="theme-color" content="#0f3b33">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=5">
+</head><body>
+<header class="top"><div class="wrap"><a class="brand" href="/home"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<nav class="nav" aria-label="Main"><a href="/web-security">Web</a><a href="/cloud-security">Cloud</a><a href="/ai-security">AI</a><a href="/features">How it works</a><a href="/pricing">Pricing</a><a href="/docs" aria-current=page>Docs</a></nav><a class="btn" href="/?login=1">Log in</a><a class="btn primary" href="/?signup=1">Start free</a></div></header>
+<main><div class="wrap doc-layout"><nav class="doc-side" aria-label="Documentation"><div class="doc-group"><h4>Start here</h4><a href="/docs">Overview</a><a href="/docs/getting-started">Getting started</a><a href="/docs/concepts">Core concepts</a></div><div class="doc-group"><h4>Testing</h4><a href="/docs/web-and-api-security">Web and API security</a><a href="/docs/ai-security">AI application security</a><a href="/docs/cloud-security">Cloud security (AWS)</a><a href="/docs/autonomous-testing">Autonomous testing</a><a href="/docs/attack-surface-and-monitoring">Attack surface and monitoring</a></div><div class="doc-group"><h4>Acting on results</h4><a href="/docs/remediation">Remediation</a><a href="/docs/intelligence-posture-compliance">Prioritization, posture, compliance</a><a href="/docs/reports-and-agency">Reports, agencies, white-label</a><a href="/docs/integrations" aria-current=page>Integrations</a></div><div class="doc-group"><h4>Reference</h4><a href="/docs/api-reference">API reference</a><a href="/docs/plans">Plans and credits</a><a href="/docs/operations">Operations (self-hosting)</a></div></nav>
+<article class="doc"><h1 id="integrations">Integrations</h1>
+<h2 id="api-keys">API keys</h2>
+<p>Organization API keys let pipelines use Cataphract without a browser session. Creating them needs Enterprise
+(<code>platform.cicd</code>) and the <code>admin</code> role: <strong>Settings → API keys</strong>, or <code>POST /api/org/api-keys</code> with a <code>name</code>.</p>
+<ul>
+<li>The key looks like <code>ctph_&lt;16 hex&gt;_&lt;secret&gt;</code> and is shown <strong>once</strong>. Only a hash is stored.</li>
+<li>Send it as <code>Authorization: Bearer ctph_...</code>. Bearer requests don't need the CSRF header.</li>
+<li>A key acts as a <code>member</code> of its organization, but <strong>only</strong> on this allow-list. Every other endpoint refuses it:</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Allowed</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /api/scans</code></td>
+<td>Start a scan</td>
+</tr>
+<tr>
+<td><code>GET /api/scans</code>, <code>GET /api/scans/{id}</code></td>
+<td>Read scans</td>
+</tr>
+<tr>
+<td><code>GET /api/scans/{id}/report.{json,sarif,html,csv}</code></td>
+<td>Reports</td>
+</tr>
+<tr>
+<td><code>GET /api/ci/scans/{id}/gate</code></td>
+<td>The CI gate</td>
+</tr>
+<tr>
+<td><code>GET /api/org/billing</code></td>
+<td>Plan and credits</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Keys stop working if the plan loses CI/CD, and can be revoked at any time (<code>DELETE /api/org/api-keys/{id}</code>). Key
+  creation and revocation are audited, and actions taken with a key are recorded under the admin who created it.</li>
+</ul>
+<h2 id="the-cicd-gate">The CI/CD gate</h2>
+<p><code>GET /api/ci/scans/{id}/gate?fail_on=high</code> evaluates a scan for a pipeline. <code>fail_on</code> is <code>critical</code>, <code>high</code>, <code>medium</code>,
+<code>low</code> or <code>info</code>.</p>
+<pre><code class="language-json">{&quot;scan_id&quot;: &quot;...&quot;, &quot;status&quot;: &quot;completed&quot;, &quot;done&quot;: true, &quot;passed&quot;: false, &quot;fail_on&quot;: &quot;high&quot;,
+ &quot;counts&quot;: {&quot;critical&quot;: 1, &quot;high&quot;: 2, &quot;medium&quot;: 4, &quot;low&quot;: 3, &quot;info&quot;: 1},
+ &quot;blocking&quot;: [{&quot;id&quot;: &quot;...&quot;, &quot;severity&quot;: &quot;critical&quot;, &quot;title&quot;: &quot;SQL injection&quot;, &quot;url&quot;: &quot;https://...&quot;, &quot;status&quot;: &quot;confirmed&quot;}],
+ &quot;sarif_url&quot;: &quot;/api/scans/.../report.sarif&quot;}
+</code></pre>
+<ul>
+<li><code>done</code> is true once the scan finished (completed, failed or cancelled). Poll until then.</li>
+<li><code>passed</code> is true only if the scan <strong>completed</strong> and no confirmed or potential finding is at or above <code>fail_on</code>. A
+  failed or cancelled scan never passes.</li>
+</ul>
+<h3 id="github-actions">GitHub Actions</h3>
+<p>Copy <code>integrations/github-action/</code> into your repository (or reference it from a repository you control), store the key
+as a secret, and scan a deployed environment:</p>
+<pre><code class="language-yaml">jobs:
+  security:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, security-events: write }
+    steps:
+      - uses: actions/checkout@v4
+      - id: cataphract
+        uses: ./.github/actions/cataphract      # where you placed action.yml
+        with:
+          api-url: https://cataphract.example.com
+          api-key: ${{ secrets.CATAPHRACT_API_KEY }}
+          target: https://staging.example.com
+          profile: advanced        # basic | advanced | authenticated
+          fail-on: high            # critical | high | medium | low | info
+          timeout-minutes: 30
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with: { sarif_file: cataphract.sarif }
+</code></pre>
+<p>Outputs: <code>scan-id</code> and <code>passed</code>. Blocking findings appear as error annotations; the SARIF file feeds GitHub code
+scanning.</p>
+<h3 id="gitlab-ci">GitLab CI</h3>
+<p>Copy <code>integrations/gitlab/cataphract.gitlab-ci.yml</code> into your repository and include it:</p>
+<pre><code class="language-yaml">include:
+  - local: ci/cataphract.gitlab-ci.yml
+</code></pre>
+<p>Set CI/CD variables <code>CATAPHRACT_URL</code>, <code>CATAPHRACT_API_KEY</code> (masked) and <code>CATAPHRACT_TARGET</code>; optionally
+<code>CATAPHRACT_FAIL_ON</code> (default <code>high</code>), <code>CATAPHRACT_PROFILE</code> (default <code>advanced</code>) and <code>CATAPHRACT_TIMEOUT_MIN</code> (default
+30). The job fails when the gate fails and keeps the SARIF report as an artifact.</p>
+<h3 id="any-other-ci">Any other CI</h3>
+<pre><code class="language-bash">AUTH=&quot;Authorization: Bearer $CATAPHRACT_API_KEY&quot;
+SCAN=$(curl -fsS -H &quot;$AUTH&quot; -H 'Content-Type: application/json' -X POST &quot;$URL/api/scans&quot; \
+       -d '{&quot;target&quot;:&quot;https://staging.example.com&quot;,&quot;authorized&quot;:true,&quot;profile&quot;:&quot;advanced&quot;}' | jq -r .id)
+until [ &quot;$(curl -fsS -H &quot;$AUTH&quot; &quot;$URL/api/ci/scans/$SCAN/gate?fail_on=high&quot; | jq -r .done)&quot; = true ]; do sleep 15; done
+curl -fsS -H &quot;$AUTH&quot; &quot;$URL/api/ci/scans/$SCAN/gate?fail_on=high&quot; | jq -e .passed
+</code></pre>
+<p>Scanning from CI still requires that you're authorized to test the target; <code>"authorized": true</code> is your attestation and
+is recorded in the audit log.</p>
+<h2 id="ticketing">Ticketing</h2>
+<p>Professional and above (<code>platform.ticketing</code>). Connect a tracker under <strong>Settings → Ticketing</strong>
+(<code>POST /api/ticketing/integrations</code>, admin):</p>
+<table>
+<thead>
+<tr>
+<th><code>provider</code></th>
+<th><code>config</code></th>
+<th><code>token</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>github</code></td>
+<td><code>{"repo": "owner/name"}</code></td>
+<td>A token that can create issues in that repository</td>
+</tr>
+<tr>
+<td><code>jira</code></td>
+<td><code>{"base_url": "https://your-site.atlassian.net", "project": "SEC", "email": "you@example.com", "issue_type": "Bug"}</code></td>
+<td>A Jira API token for that e-mail</td>
+</tr>
+<tr>
+<td><code>linear</code></td>
+<td><code>{"team_id": "..."}</code></td>
+<td>A Linear API key</td>
+</tr>
+</tbody>
+</table>
+<p>Tokens are encrypted at rest; the Jira site URL is checked against the SSRF policy on every call.</p>
+<p>Create a ticket from a finding (<code>POST /api/tickets</code> with <code>integration_id</code>, <code>scan_id</code>, <code>finding_id</code>). There's at most one
+open ticket per finding per tracker. Ticket status syncs back every 15 minutes; <code>GET /api/findings/{fingerprint}/tickets</code>
+lists them. A ticket closed as done <strong>doesn't</strong> mark the finding fixed. Only a retest does.</p>
+<h2 id="alert-webhooks">Alert webhooks</h2>
+<p>Signed webhooks, Slack, Discord, Teams and e-mail channels are covered in
+<a href="/docs/attack-surface-and-monitoring#alert-channels">Monitoring → Alert channels</a>, including how to verify signatures.</p>
+<h2 id="single-sign-on-oidc">Single sign-on (OIDC)</h2>
+<p>Enterprise (<code>platform.sso</code>). Works with Okta, Microsoft Entra ID, Google, Auth0, Keycloak and other OIDC providers.</p>
+<ol>
+<li>Register Cataphract with your IdP as a confidential web client with redirect URI
+   <code>https://&lt;your Cataphract&gt;/auth/sso/callback</code>.</li>
+<li>Verify your e-mail domains under Attack surface. SSO can only admit users from domains your organization has
+   verified, and a domain can belong to one organization only.</li>
+<li>Configure <strong>Settings → Single sign-on</strong> (<code>PUT /api/org/sso</code>): <code>issuer</code>, <code>client_id</code>, <code>client_secret</code>, <code>domains</code>,
+   <code>default_role</code> (<code>viewer</code> or <code>member</code>), <code>enabled</code>, and optionally <code>enforce</code>.</li>
+</ol>
+<ul>
+<li>The flow is authorization code with PKCE (S256), a single-use nonce, and <code>state</code> bound to the browser. ID tokens are
+  verified against the IdP's keys with asymmetric algorithms only, and must carry the right issuer, audience, expiry and
+  <code>email_verified</code>.</li>
+<li>New users are created on first sign-in as <code>viewer</code> or <code>member</code>, never higher.</li>
+<li><strong>Enforce SSO:</strong> password sessions into the organization stop working immediately. Owners keep password access as a
+  break-glass. A sign-in through one organization's IdP never grants access to another organization.</li>
+<li>The client secret is encrypted and never returned to the browser.</li>
+</ul>
+<p>Users start SSO from the sign-in page with their work e-mail (<code>POST /api/auth/sso/start</code>).</p></article><aside class="doc-toc" aria-label="On this page"><h4>On this page</h4><a class="l2" href="#api-keys">API keys</a><a class="l2" href="#the-cicd-gate">The CI/CD gate</a><a class="l2" href="#ticketing">Ticketing</a><a class="l2" href="#alert-webhooks">Alert webhooks</a><a class="l2" href="#single-sign-on-oidc">Single sign-on (OIDC)</a></aside></div></main>
+<footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
+<div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>
+<div><h4>Learn</h4><a href="/features">How it works</a><a href="/docs">Documentation</a><a href="/features#safety">Safety model</a></div>
+<div><h4>Company</h4><a href="/about">About</a><a href="/contact">Contact</a><a href="/?login=1">Log in</a></div></div></footer>
+
+</body></html>

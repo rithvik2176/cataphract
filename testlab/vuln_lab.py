@@ -29,7 +29,8 @@ PAGE = """<!doctype html><html><head><title>{title}</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@3.3.7/dist/css/bootstrap.min.css">
 </head><body><nav><a href="/">Home</a> <a href="/search?q=hello">Search</a> <a href="/product?id=1">Product</a>
 <a href="/view?file=about.txt">About</a> <a href="/go?url=/">Go</a> <a href="/login">Login</a> <a href="/guestbook">Guestbook</a>
-<a href="/ping?host=example.com">Ping</a> <a href="/order?id=1001">My order</a> <a href="/avatar">Avatar</a></nav><div id="x"></div>{body}</body></html>"""
+<a href="/ping?host=example.com">Ping</a> <a href="/order?id=1001">My order</a> <a href="/avatar">Avatar</a>
+<a href="/catalog?category=tools">Catalog</a> <a href="/members?name=alice">Members</a> <a href="/import">Import</a></nav><div id="x"></div>{body}</body></html>"""
 
 
 def page(title, body, status=200):
@@ -49,6 +50,7 @@ def index():
     r = page("Lab Home", "<h1>Welcome to the lab</h1><p>Test target.</p>")
     r.set_cookie("PHPSESSID", "abc123", httponly=False)
     r.set_cookie("prefs", "rO0ABXNyABFqYXZhLnV0aWwuSGFzaE1hcA")
+    r.set_cookie("auth_token", _jwt({"sub": "guest", "role": "user"}), httponly=True)  # HS256 with the secret "secret"
     return r
 
 
@@ -196,3 +198,57 @@ def robots():
 @app.get("/secret-admin/")
 def secret_admin():
     return page("Admin", "<h1>Admin panel</h1><p>Users: 42</p><table><tr><td>alice</td><td>delete</td></tr></table>")
+
+
+# ---------------------------------------------------------------- weaknesses beyond the classic list
+def _jwt(claims, secret="secret"):
+    import base64, hashlib, hmac, json
+    enc = lambda d: base64.urlsafe_b64encode(json.dumps(d, separators=(",", ":")).encode()).rstrip(b"=").decode()
+    msg = enc({"alg": "HS256", "typ": "JWT"}) + "." + enc(claims)
+    sig = base64.urlsafe_b64encode(hmac.new(secret.encode(), msg.encode(), hashlib.sha256).digest()).rstrip(b"=").decode()
+    return msg + "." + sig
+
+
+PRODUCTS = [{"name": "Hammer", "category": "tools"}, {"name": "Saw", "category": "tools"},
+            {"name": "Rose", "category": "garden"}, {"name": "Hose", "category": "garden"}, {"name": "Lamp", "category": "home"}]
+
+
+@app.get("/catalog")
+def catalog(request: Request):
+    """Simulates Express + MongoDB: qs turns category[$ne]=x into {"$ne": "x"}, passed straight into find()."""
+    q = request.query_params
+    if "category[$ne]" in q:
+        rows = [p for p in PRODUCTS if p["category"] != q["category[$ne]"]]
+    elif "category[$eq]" in q:
+        rows = [p for p in PRODUCTS if p["category"] == q["category[$eq]"]]
+    else:
+        rows = [p for p in PRODUCTS if p["category"] == q.get("category", "")]
+    items = "".join(f"<li>{html.escape(r['name'])}</li>" for r in rows) or "<li>No products</li>"
+    return page("Catalog", f"<h1>Catalog</h1><ul>{items}</ul>")
+
+
+@app.get("/members")
+def members(name: str = ""):
+    """Simulates a $where query built from the input: a quote breaks the server-side JavaScript."""
+    if "'" in name or '"' in name:
+        return HTMLResponse("<pre>MongoServerError: SyntaxError: unterminated string literal in $where</pre>", 500)
+    return page("Members", f"<p>Members named {html.escape(name)}: 1</p>")
+
+
+@app.get("/import")
+def import_page():
+    return page("Import", '<form method="post" action="/import"><input name="q" value="items"><button>Import</button></form>')
+
+
+@app.post("/import")
+async def import_post(request: Request):
+    """Accepts XML with DTD entity expansion on (expat expands internal entities; external ones are never fetched)."""
+    body = await request.body()
+    if "xml" in request.headers.get("content-type", ""):
+        import xml.etree.ElementTree as ET
+        try:
+            root = ET.fromstring(body)
+        except ET.ParseError as e:
+            return PlainTextResponse(f"bad xml: {e}", 400)
+        return page("Import", "<p>Imported: " + html.escape(" ".join(t for t in root.itertext())) + "</p>")
+    return page("Import", "<p>Imported 0 rows</p>")

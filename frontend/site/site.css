@@ -157,3 +157,40 @@ footer h4 { margin: 0 0 8px; font: 700 12px var(--sans); letter-spacing: .14em; 
   table.cmp { display: block; overflow-x: auto; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+
+/* ---------- Documentation (rendered from docs/*.md) ---------- */
+.doc-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr) 200px; gap: 40px; padding-top: 36px; padding-bottom: 72px; align-items: start; }
+.doc-side, .doc-toc { position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow-y: auto; font-size: 14px; scrollbar-width: thin; }
+.doc-group + .doc-group { margin-top: 20px; }
+.doc-side h4, .doc-toc h4 { margin: 0 0 8px; font: 700 11px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.doc-side a, .doc-toc a { display: block; padding: 5px 10px; margin-left: -10px; color: var(--ink-2); text-decoration: none; border-radius: 2px; transition: background-color .15s ease, color .15s ease; }
+.doc-side a:hover, .doc-toc a:hover { background: var(--paper-2); color: var(--ink); }
+.doc-side a[aria-current] { background: var(--sheet); color: var(--intaglio); font-weight: 650; box-shadow: inset 0 0 0 1px var(--line); }
+.doc-toc a { font-size: 13px; color: var(--muted); }
+.doc { min-width: 0; max-width: 78ch; font-size: 16px; line-height: 1.65; }
+.doc h1 { font-size: clamp(30px, 3.6vw, 40px); line-height: 1.1; margin: 0 0 18px; }
+.doc h2 { font-size: 24px; margin: 44px 0 12px; padding-top: 14px; border-top: 1px solid var(--line); scroll-margin-top: 84px; }
+.doc h3 { font-size: 18px; margin: 30px 0 8px; scroll-margin-top: 84px; }
+.doc p, .doc ul, .doc ol { margin: 0 0 14px; color: var(--ink-2); }
+.doc li { margin: 4px 0; } .doc li > ul, .doc li > ol { margin: 4px 0 0; }
+.doc strong { color: var(--ink); }
+.doc a { color: var(--intaglio); text-underline-offset: 3px; }
+.doc code { font: 500 .86em var(--mono); background: var(--paper-2); border: 1px solid var(--line); border-radius: 2px; padding: 1px 5px; overflow-wrap: anywhere; }
+.doc pre { background: var(--sheet); border: 1px solid var(--line-2); border-radius: 3px; padding: 14px 16px; overflow-x: auto; margin: 0 0 18px; line-height: 1.55; }
+.doc pre code { background: none; border: 0; padding: 0; font-size: 13px; overflow-wrap: normal; }
+.doc table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 0 0 20px; font-size: 14px; }
+.doc th, .doc td { text-align: left; vertical-align: top; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.doc th { font: 700 11px var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--ink); white-space: nowrap; }
+.doc blockquote { margin: 0 0 16px; padding: 10px 16px; border: 1px solid var(--line-2); background: var(--sheet); border-radius: 3px; }
+.doc blockquote p { margin: 0; }
+@media (max-width: 1100px) { .doc-layout { grid-template-columns: 200px minmax(0, 1fr); } .doc-toc { display: none; } }
+@media (max-width: 760px) {
+  .doc-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; padding-top: 20px; }
+  .doc-side { position: static; max-height: none; display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  .doc-side .doc-group { display: contents; } .doc-side h4 { display: none; }
+  .doc-side a { flex: none; white-space: nowrap; margin-left: 0; }
+  .doc { font-size: 15.5px; }
+}
+.doc td code { white-space: nowrap; overflow-wrap: normal; }
+.doc td:first-child { white-space: nowrap; }
+.doc td:last-child { min-width: 240px; }

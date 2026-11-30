@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reports, agencies and white-label · Cataphract docs</title><meta name="description" content="GET /api/scans/{id}/report.{format} (add ?download=1 to get an attachment):"><meta name="theme-color" content="#0f3b33">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=5">
+</head><body>
+<header class="top"><div class="wrap"><a class="brand" href="/home"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<nav class="nav" aria-label="Main"><a href="/web-security">Web</a><a href="/cloud-security">Cloud</a><a href="/ai-security">AI</a><a href="/features">How it works</a><a href="/pricing">Pricing</a><a href="/docs" aria-current=page>Docs</a></nav><a class="btn" href="/?login=1">Log in</a><a class="btn primary" href="/?signup=1">Start free</a></div></header>
+<main><div class="wrap doc-layout"><nav class="doc-side" aria-label="Documentation"><div class="doc-group"><h4>Start here</h4><a href="/docs">Overview</a><a href="/docs/getting-started">Getting started</a><a href="/docs/concepts">Core concepts</a></div><div class="doc-group"><h4>Testing</h4><a href="/docs/web-and-api-security">Web and API security</a><a href="/docs/ai-security">AI application security</a><a href="/docs/cloud-security">Cloud security (AWS)</a><a href="/docs/autonomous-testing">Autonomous testing</a><a href="/docs/attack-surface-and-monitoring">Attack surface and monitoring</a></div><div class="doc-group"><h4>Acting on results</h4><a href="/docs/remediation">Remediation</a><a href="/docs/intelligence-posture-compliance">Prioritization, posture, compliance</a><a href="/docs/reports-and-agency" aria-current=page>Reports, agencies, white-label</a><a href="/docs/integrations">Integrations</a></div><div class="doc-group"><h4>Reference</h4><a href="/docs/api-reference">API reference</a><a href="/docs/plans">Plans and credits</a><a href="/docs/operations">Operations (self-hosting)</a></div></nav>
+<article class="doc"><h1 id="reports-agencies-and-white-label">Reports, agencies and white-label</h1>
+<h2 id="scan-reports">Scan reports</h2>
+<p><code>GET /api/scans/{id}/report.{format}</code> (add <code>?download=1</code> to get an attachment):</p>
+<table>
+<thead>
+<tr>
+<th>Format</th>
+<th>For</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>html</code></td>
+<td>People: a self-contained report with summary, findings, evidence and remediation. Served with a locked-down CSP</td>
+</tr>
+<tr>
+<td><code>json</code></td>
+<td>Machines: the full scan document</td>
+</tr>
+<tr>
+<td><code>csv</code></td>
+<td>Spreadsheets and trackers: one row per finding (ID, OWASP category, check, title, severity, CVSS, status, confidence, URL, parameter and more)</td>
+</tr>
+<tr>
+<td><code>sarif</code></td>
+<td>Code-scanning tools: SARIF 2.1.0, for example GitHub code scanning (see <a href="/docs/integrations">Integrations</a>)</td>
+</tr>
+</tbody>
+</table>
+<p>Reports include only your organization's own results. Evidence secrets are masked, and authentication headers you
+supplied are redacted.</p>
+<h2 id="executive-summary">Executive summary</h2>
+<p><code>GET /api/reports/executive</code> (Professional and above, <code>platform.executive_reports</code>), or <strong>Download executive summary</strong>
+on the Posture page, produces a management summary built only from your own results:</p>
+<ul>
+<li>the overall posture score, the per-lens scores and the trend;</li>
+<li>what needs attention: open criticals, confirmed high-impact issues, fixes verified on live systems, fixes in the last
+  30 days;</li>
+<li>the top business risks (confirmed critical and high findings from the latest assessment of each asset), with impact;</li>
+<li>how an attacker could combine them (attack paths);</li>
+<li>recommended next actions, derived from your actual state. For example, if you have no monitors it recommends
+  scheduling monitoring, and if you have proven paths it recommends breaking their first step.</li>
+</ul>
+<p><code>?fmt=html</code> returns a printable HTML file; the default is JSON. Every summary states that findings come from
+automated, authorized, non-destructive testing and that it is not a certification.</p>
+<h2 id="white-label-branding">White-label branding</h2>
+<p>With Enterprise (<code>platform.white_label</code>), an organization's reports carry its own brand instead of Cataphract's:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td>Brand name (required, up to 80 characters)</td>
+</tr>
+<tr>
+<td><code>color</code></td>
+<td>Accent colour as <code>#rrggbb</code></td>
+</tr>
+<tr>
+<td><code>footer</code></td>
+<td>Report footer, up to 300 characters, e.g. "Prepared by Acme Security · security@acme.example"</td>
+</tr>
+</tbody>
+</table>
+<p>Set it with <code>PUT /api/org/branding</code> (admin) or the Clients page. It appears on scan HTML reports and executive
+summaries. All three fields are HTML-escaped. <code>GET /api/org/branding</code> shows your own branding, the branding in effect
+and, for a client organization, its agency.</p>
+<h2 id="agency-mode">Agency mode</h2>
+<p>With Enterprise (<code>platform.agency</code>), a security consultancy or MSP can manage its clients from one place.</p>
+<ul>
+<li><strong>Create a client</strong> (<code>POST /api/agency/clients</code>, admin, or <strong>Clients → Add client</strong>). Each client is a normal,
+  fully separate organization with its own assets, scans, members and <strong>its own subscription and billing</strong>. Data never
+  mixes between clients.</li>
+<li><strong>You become the client's owner</strong>, so the organization switcher moves between clients, and you can invite the
+  client's own team as members.</li>
+<li><strong>The Clients page</strong> (<code>GET /api/agency/clients</code>) lists every client with posture score, open criticals, asset count,
+  plan and last scan. Clients you have no membership in show as "no access".</li>
+<li><strong>Branding is inherited:</strong> client organizations use the agency's branding on their reports while the agency holds
+  white-label.</li>
+<li>A client organization can't create clients of its own. An agency can have up to 200 clients.</li>
+</ul></article><aside class="doc-toc" aria-label="On this page"><h4>On this page</h4><a class="l2" href="#scan-reports">Scan reports</a><a class="l2" href="#executive-summary">Executive summary</a><a class="l2" href="#white-label-branding">White-label branding</a><a class="l2" href="#agency-mode">Agency mode</a></aside></div></main>
+<footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
+<div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>
+<div><h4>Learn</h4><a href="/features">How it works</a><a href="/docs">Documentation</a><a href="/features#safety">Safety model</a></div>
+<div><h4>Company</h4><a href="/about">About</a><a href="/contact">Contact</a><a href="/?login=1">Log in</a></div></div></footer>
+
+</body></html>

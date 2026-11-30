@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started · Cataphract docs</title><meta name="description" content="This walks through a first assessment in the web console, then shows the same steps over the HTTP API."><meta name="theme-color" content="#0f3b33">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=5">
+</head><body>
+<header class="top"><div class="wrap"><a class="brand" href="/home"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<nav class="nav" aria-label="Main"><a href="/web-security">Web</a><a href="/cloud-security">Cloud</a><a href="/ai-security">AI</a><a href="/features">How it works</a><a href="/pricing">Pricing</a><a href="/docs" aria-current=page>Docs</a></nav><a class="btn" href="/?login=1">Log in</a><a class="btn primary" href="/?signup=1">Start free</a></div></header>
+<main><div class="wrap doc-layout"><nav class="doc-side" aria-label="Documentation"><div class="doc-group"><h4>Start here</h4><a href="/docs">Overview</a><a href="/docs/getting-started" aria-current=page>Getting started</a><a href="/docs/concepts">Core concepts</a></div><div class="doc-group"><h4>Testing</h4><a href="/docs/web-and-api-security">Web and API security</a><a href="/docs/ai-security">AI application security</a><a href="/docs/cloud-security">Cloud security (AWS)</a><a href="/docs/autonomous-testing">Autonomous testing</a><a href="/docs/attack-surface-and-monitoring">Attack surface and monitoring</a></div><div class="doc-group"><h4>Acting on results</h4><a href="/docs/remediation">Remediation</a><a href="/docs/intelligence-posture-compliance">Prioritization, posture, compliance</a><a href="/docs/reports-and-agency">Reports, agencies, white-label</a><a href="/docs/integrations">Integrations</a></div><div class="doc-group"><h4>Reference</h4><a href="/docs/api-reference">API reference</a><a href="/docs/plans">Plans and credits</a><a href="/docs/operations">Operations (self-hosting)</a></div></nav>
+<article class="doc"><h1 id="getting-started">Getting started</h1>
+<p>This walks through a first assessment in the web console, then shows the same steps over the HTTP API.</p>
+<h2 id="1-create-an-account">1. Create an account</h2>
+<p>Open your Cataphract address and choose <strong>Create account</strong>. Registering creates an <strong>organization</strong> with you as its
+<strong>owner</strong>. (On a self-hosted instance, only the first account can self-register unless the operator sets
+<code>CATAPHRACT_OPEN_SIGNUP=1</code>; otherwise an admin adds you under <strong>Settings → Members</strong>.)</p>
+<p>New organizations start on the <strong>Free</strong> plan, or can start a <strong>14-day Professional trial</strong> from <strong>Settings → Plan &amp;
+usage</strong>. See <a href="/docs/plans">Plans</a>. Self-hosted instances with billing turned off include every capability.</p>
+<h2 id="2-run-a-first-scan">2. Run a first scan</h2>
+<ol>
+<li>Go to <strong>New scan</strong> and enter the URL of an application you own or are authorized to test.</li>
+<li>Pick the kind of scan: <strong>Web application</strong>, <strong>API</strong> or <strong>AI application</strong>.</li>
+<li>Pick a <strong>profile</strong>: Basic (passive), Advanced (active, safe payloads) or Authenticated (Advanced behind login).
+   Profiles your plan doesn't include are shown with the tier that adds them.</li>
+<li>Confirm the authorization checkbox and start.</li>
+</ol>
+<p>Cataphract checks the target first: it must resolve to a public address (private networks, localhost and cloud
+metadata addresses are refused). The scan's credit cost is shown before it starts.</p>
+<p>Progress streams live: crawling, then each test module, with counts as findings arrive. A typical Advanced
+scan of a small app takes a few minutes; the crawl depth, page and request budgets are adjustable under <strong>Scan
+configuration</strong>.</p>
+<h2 id="3-read-the-results">3. Read the results</h2>
+<p>Each finding shows:</p>
+<ul>
+<li><strong>Severity</strong> (critical to info) and a <strong>CVSS 3.1</strong> score and vector;</li>
+<li><strong>Status</strong>: <em>confirmed</em> (proven automatically, with evidence), <em>potential</em> (an indicator that needs a human to
+  verify), <em>not assessable</em> (a control that can't be checked from outside), or <em>informational</em>;</li>
+<li><strong>Confidence</strong> of the detection: certain, firm or tentative;</li>
+<li><strong>Evidence</strong>: the exact request and the part of the response that proves it;</li>
+<li>its <strong>vulnerability class</strong> (injection, access control, SSRF and so on) and CWE, with the OWASP mapping alongside;</li>
+<li><strong>Impact</strong> and <strong>remediation</strong> guidance, with references;</li>
+<li>a <strong>priority tier</strong> (P1–P4) from threat intelligence (see <a href="/docs/intelligence-posture-compliance">prioritization</a>).</li>
+</ul>
+<p>The <strong>Attack paths</strong> tab chains proven findings into end-to-end attacks; the <strong>Coverage</strong> view lists what was and wasn't
+tested. Reports download as HTML, JSON, CSV or SARIF.</p>
+<h2 id="4-fix-and-verify">4. Fix and verify</h2>
+<ul>
+<li><strong>Retest</strong> a finding after you deploy a fix: Cataphract re-runs the exact check against the live target and records
+  <em>fixed</em>, <em>still reproducible</em> or <em>inconclusive</em> (the check couldn't complete). Only a retest marks a finding fixed.</li>
+<li>With a repository connected, <strong>Investigate &amp; fix</strong> traces the finding to the code and prepares a verified patch for
+  your approval. See <a href="/docs/remediation">Remediation</a>.</li>
+<li><strong>Monitor</strong> the target to catch regressions. See <a href="/docs/attack-surface-and-monitoring">Monitoring</a>.</li>
+</ul>
+<h2 id="the-same-thing-over-the-api">The same thing over the API</h2>
+<p>Sessions are cookie-based. Every state-changing request also needs the header <code>X-Cataphract-CSRF: 1</code>.</p>
+<pre><code class="language-bash">BASE=https://cataphract.example.com
+# Sign in and keep the session cookie
+curl -sc jar -H 'X-Cataphract-CSRF: 1' -H 'Content-Type: application/json' \
+     -d '{&quot;email&quot;:&quot;you@example.com&quot;,&quot;password&quot;:&quot;...&quot;}' $BASE/api/auth/login
+
+# Start an Advanced web scan
+curl -sb jar -H 'X-Cataphract-CSRF: 1' -H 'Content-Type: application/json' \
+     -d '{&quot;target&quot;:&quot;https://staging.example.com&quot;,&quot;authorized&quot;:true,&quot;profile&quot;:&quot;advanced&quot;}' \
+     $BASE/api/scans
+# -&gt; {&quot;id&quot;:&quot;...&quot;,&quot;target&quot;:&quot;https://staging.example.com/&quot;,&quot;profile&quot;:&quot;advanced&quot;,&quot;asset_id&quot;:&quot;...&quot;,&quot;credits_charged&quot;:5}
+
+# Poll until status is completed / failed / cancelled
+curl -sb jar $BASE/api/scans/&lt;id&gt;
+
+# Download the report
+curl -sb jar -o report.html &quot;$BASE/api/scans/&lt;id&gt;/report.html?download=1&quot;
+</code></pre>
+<p>For pipelines, use an organization <strong>API key</strong> instead of a session. It works on a short allow-list of endpoints (start
+a scan, read scans and reports, the CI gate). See <a href="/docs/integrations">Integrations</a>.</p>
+<h2 id="next">Next</h2>
+<ul>
+<li><a href="/docs/concepts">Core concepts</a>: how organizations, assets, scans, findings and credits relate.</li>
+<li><a href="/docs/web-and-api-security">Web and API security</a>: everything a web or API scan does.</li>
+</ul></article><aside class="doc-toc" aria-label="On this page"><h4>On this page</h4><a class="l2" href="#1-create-an-account">1. Create an account</a><a class="l2" href="#2-run-a-first-scan">2. Run a first scan</a><a class="l2" href="#3-read-the-results">3. Read the results</a><a class="l2" href="#4-fix-and-verify">4. Fix and verify</a><a class="l2" href="#the-same-thing-over-the-api">The same thing over the API</a><a class="l2" href="#next">Next</a></aside></div></main>
+<footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
+<div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>
+<div><h4>Learn</h4><a href="/features">How it works</a><a href="/docs">Documentation</a><a href="/features#safety">Safety model</a></div>
+<div><h4>Company</h4><a href="/about">About</a><a href="/contact">Contact</a><a href="/?login=1">Log in</a></div></div></footer>
+
+</body></html>

@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud security (AWS) · Cataphract docs</title><meta name="description" content="The Cloud division assesses AWS accounts read-only: configuration checks, IAM privilege analysis and
+evidence-backed attack paths. Cataphract never stores your AWS credentials and "><meta name="theme-color" content="#0f3b33">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=5">
+</head><body>
+<header class="top"><div class="wrap"><a class="brand" href="/home"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<nav class="nav" aria-label="Main"><a href="/web-security">Web</a><a href="/cloud-security">Cloud</a><a href="/ai-security">AI</a><a href="/features">How it works</a><a href="/pricing">Pricing</a><a href="/docs" aria-current=page>Docs</a></nav><a class="btn" href="/?login=1">Log in</a><a class="btn primary" href="/?signup=1">Start free</a></div></header>
+<main><div class="wrap doc-layout"><nav class="doc-side" aria-label="Documentation"><div class="doc-group"><h4>Start here</h4><a href="/docs">Overview</a><a href="/docs/getting-started">Getting started</a><a href="/docs/concepts">Core concepts</a></div><div class="doc-group"><h4>Testing</h4><a href="/docs/web-and-api-security">Web and API security</a><a href="/docs/ai-security">AI application security</a><a href="/docs/cloud-security" aria-current=page>Cloud security (AWS)</a><a href="/docs/autonomous-testing">Autonomous testing</a><a href="/docs/attack-surface-and-monitoring">Attack surface and monitoring</a></div><div class="doc-group"><h4>Acting on results</h4><a href="/docs/remediation">Remediation</a><a href="/docs/intelligence-posture-compliance">Prioritization, posture, compliance</a><a href="/docs/reports-and-agency">Reports, agencies, white-label</a><a href="/docs/integrations">Integrations</a></div><div class="doc-group"><h4>Reference</h4><a href="/docs/api-reference">API reference</a><a href="/docs/plans">Plans and credits</a><a href="/docs/operations">Operations (self-hosting)</a></div></nav>
+<article class="doc"><h1 id="cloud-security-aws">Cloud security (AWS)</h1>
+<p>The Cloud division assesses AWS accounts <strong>read-only</strong>: configuration checks, IAM privilege analysis and
+evidence-backed attack paths. Cataphract never stores your AWS credentials and never changes anything in your account;
+every fix is a proposal you review and run yourself.</p>
+<h2 id="how-access-works">How access works</h2>
+<ol>
+<li><strong>Settings come from Cataphract:</strong> open <strong>Cloud security</strong> (or <code>GET /api/cloud/setup</code>). It shows your organization's
+   <strong>external ID</strong>, the trust policy and a ready-made <strong>CloudFormation template</strong>.</li>
+<li><strong>You create a role</strong> in your AWS account using that template. The role:
+   - trusts Cataphract's AWS principal (the operator's <code>CATAPHRACT_AWS_PRINCIPAL_ARN</code>);
+   - requires <code>sts:ExternalId</code> to equal your organization's external ID, which stops another Cataphract customer from
+     pointing Cataphract at your role (the confused-deputy problem);
+   - has only the AWS-managed <code>SecurityAudit</code> and <code>ViewOnlyAccess</code> policies.</li>
+<li><strong>You connect the account</strong> with the role ARN and the regions to assess (<code>POST /api/cloud/accounts</code>, admin, with
+   <code>"authorized": true</code>).</li>
+<li><strong>Each assessment</strong> calls <code>sts:AssumeRole</code> and gets 1-hour temporary credentials that live only in memory.</li>
+</ol>
+<h3 id="the-read-only-guard">The read-only guard</h3>
+<p>Every AWS API call goes through a guard before it is signed:</p>
+<ul>
+<li>only <code>Describe*</code>, <code>Get*</code>, <code>List*</code>, <code>Lookup*</code>, <code>Search*</code> and <code>Head*</code> operations (plus the STS calls needed to start the
+  session and the IAM credential report) are allowed;</li>
+<li>reads that would return secret material are refused even though they're reads: <code>s3:GetObject</code>,
+  <code>secretsmanager:GetSecretValue</code>, <code>ssm:GetParameter*</code>, <code>kms:Decrypt</code>, <code>lambda:GetFunction</code>,
+  <code>ecr:GetAuthorizationToken</code>, <code>sts:GetSessionToken</code> and <code>sts:GetFederationToken</code>.</li>
+</ul>
+<p>So even a role you accidentally over-privileged can't be used to change or read the contents of anything.</p>
+<h2 id="checks">Checks</h2>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Finds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AWS-IAM-ROOT-MFA</code></td>
+<td>Root account without MFA</td>
+</tr>
+<tr>
+<td><code>AWS-IAM-ROOT-KEYS</code></td>
+<td>Root account with access keys</td>
+</tr>
+<tr>
+<td><code>AWS-IAM-PASSWORD-POLICY</code></td>
+<td>Weak or missing IAM password policy</td>
+</tr>
+<tr>
+<td><code>AWS-IAM-USER-NO-MFA</code></td>
+<td>Console users without MFA</td>
+</tr>
+<tr>
+<td><code>AWS-IAM-OLD-KEY</code></td>
+<td>Access keys older than the rotation limit</td>
+</tr>
+<tr>
+<td><code>AWS-IAM-ADMIN-PRINCIPAL</code></td>
+<td>Principals with administrator access</td>
+</tr>
+<tr>
+<td><code>AWS-IAM-WILDCARD-POLICY</code></td>
+<td>Policies granting <code>*</code> actions on <code>*</code> resources</td>
+</tr>
+<tr>
+<td><code>AWS-IAM-PRIVESC</code></td>
+<td>Permission combinations that allow privilege escalation (for example <code>iam:PassRole</code> with a compute service)</td>
+</tr>
+<tr>
+<td><code>AWS-IAM-TRUST-PUBLIC</code></td>
+<td>Roles anyone can assume</td>
+</tr>
+<tr>
+<td><code>AWS-IAM-TRUST-EXTERNAL</code></td>
+<td>Roles trusting external accounts without an external ID</td>
+</tr>
+<tr>
+<td><code>AWS-S3-PUBLIC</code></td>
+<td>Publicly readable buckets</td>
+</tr>
+<tr>
+<td><code>AWS-S3-NO-BPA</code></td>
+<td>Buckets without Block Public Access</td>
+</tr>
+<tr>
+<td><code>AWS-EC2-SG-OPEN-ALL</code></td>
+<td>Security groups open to the internet on all ports</td>
+</tr>
+<tr>
+<td><code>AWS-EC2-SG-OPEN-ADMIN</code></td>
+<td>SSH, RDP and other admin ports open to the internet</td>
+</tr>
+<tr>
+<td><code>AWS-EC2-SG-OPEN-DB</code></td>
+<td>Database ports open to the internet</td>
+</tr>
+<tr>
+<td><code>AWS-EC2-IMDSV1</code></td>
+<td>Instances still allowing IMDSv1 (SSRF-reachable credentials)</td>
+</tr>
+<tr>
+<td><code>AWS-EBS-UNENCRYPTED</code>, <code>AWS-EBS-DEFAULT-OFF</code></td>
+<td>Unencrypted volumes; default encryption off</td>
+</tr>
+<tr>
+<td><code>AWS-RDS-PUBLIC</code>, <code>AWS-RDS-UNENCRYPTED</code></td>
+<td>Publicly accessible or unencrypted databases</td>
+</tr>
+<tr>
+<td><code>AWS-KMS-NO-ROTATION</code></td>
+<td>Customer keys without rotation</td>
+</tr>
+<tr>
+<td><code>AWS-CT-NO-MULTIREGION</code>, <code>AWS-CT-NO-VALIDATION</code></td>
+<td>No multi-region CloudTrail; log file validation off</td>
+</tr>
+</tbody>
+</table>
+<p>Each finding names the resource, carries the API evidence that established it, and proposes a fix as an AWS CLI
+command or policy JSON.</p>
+<h2 id="cloud-attack-paths">Cloud attack paths</h2>
+<p>Individually modest weaknesses often combine into a path to data or control of the account. Cataphract builds those
+paths from what it observed, for example:</p>
+<ul>
+<li>an internet-facing instance running with an administrator role;</li>
+<li>an internet-facing instance whose role can read a sensitive data store;</li>
+<li>an S3 bucket readable by anyone;</li>
+<li>a role anyone can assume that has administrator access, or can read data.</li>
+</ul>
+<p>Every edge carries its evidence. A step Cataphract didn't observe (such as "an attacker gets code execution on the
+instance") is included only as a labelled <strong>inferred</strong> precondition. Policies are evaluated conservatively: conditions
+on Allow statements aren't evaluated (those edges are marked conditional), and <code>NotAction</code>/<code>NotResource</code> aren't
+expanded. Each path names the step to <strong>fix first</strong> to break it.</p>
+<p>Cloud paths join web and AI findings in the <a href="/docs/intelligence-posture-compliance#the-attack-graph">unified attack graph</a>.
+For example, an SSRF on a web app hosted on one of your instances connects to that instance's role and what it can
+reach.</p>
+<h2 id="running-assessments">Running assessments</h2>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Endpoint</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Start an assessment (5 credits)</td>
+<td><code>POST /api/cloud/accounts/{asset_id}/assess</code></td>
+</tr>
+<tr>
+<td>List / view assessments</td>
+<td><code>GET /api/cloud/assessments</code>, <code>GET /api/cloud/assessments/{id}</code></td>
+</tr>
+<tr>
+<td>Every proposed fix as one script</td>
+<td><code>GET /api/cloud/assessments/{id}/changeset.sh</code>. Every command is commented out; uncomment what you accept after review</td>
+</tr>
+<tr>
+<td>Schedule</td>
+<td><code>PUT /api/cloud/accounts/{asset_id}/schedule</code> with <code>interval_minutes</code> (15–43200, at least your plan's minimum; <code>null</code> turns it off), alert <code>channel_ids</code> and <code>min_severity</code></td>
+</tr>
+</tbody>
+</table>
+<p>Scheduled assessments compare against the previous run and alert on new issues through your
+<a href="/docs/attack-surface-and-monitoring#alert-channels">alert channels</a>.</p></article><aside class="doc-toc" aria-label="On this page"><h4>On this page</h4><a class="l2" href="#how-access-works">How access works</a><a class="l2" href="#checks">Checks</a><a class="l2" href="#cloud-attack-paths">Cloud attack paths</a><a class="l2" href="#running-assessments">Running assessments</a></aside></div></main>
+<footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
+<div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>
+<div><h4>Learn</h4><a href="/features">How it works</a><a href="/docs">Documentation</a><a href="/features#safety">Safety model</a></div>
+<div><h4>Company</h4><a href="/about">About</a><a href="/contact">Contact</a><a href="/?login=1">Log in</a></div></div></footer>
+
+</body></html>

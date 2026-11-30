@@ -73,14 +73,16 @@ class A02(Check):
     tests = ["Security response headers (CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy)",
              "Content-Security-Policy weakness analysis", "Server / framework version disclosure headers",
              "Directory listing on discovered directories", "Exposed configuration, VCS, backup and credential files",
-             "Default server installation pages", "HTTP TRACE method (cross-site tracing)", "Exposed API documentation"]
+             "Default server installation pages", "HTTP TRACE method (cross-site tracing)", "Exposed API documentation",
+             "Email and domain security: SPF, DMARC, CAA and DNSSEC (passive DNS)"]
     not_assessable = ["Hardening of OS, database and cloud resources behind the web tier",
                       "Patch levels of components that do not disclose versions"]
 
     async def run(self, ctx):
         self.headers(ctx)
         self.disclosure(ctx)
-        await ctx.gather([self.exposed_files(ctx), self.dir_listing(ctx), self.trace(ctx), self.api_docs(ctx)])
+        from . import domain
+        await ctx.gather([self.exposed_files(ctx), self.dir_listing(ctx), self.trace(ctx), self.api_docs(ctx), domain.run(ctx)])
         self.default_pages(ctx)
 
     def headers(self, ctx):

@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Web and API security · Cataphract docs</title><meta name="description" content="Web scans crawl an application and test it for injection of every kind, broken access control, authentication and
+session flaws, SSRF, cryptography, misconfiguration and exposure, "><meta name="theme-color" content="#0f3b33">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=5">
+</head><body>
+<header class="top"><div class="wrap"><a class="brand" href="/home"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<nav class="nav" aria-label="Main"><a href="/web-security">Web</a><a href="/cloud-security">Cloud</a><a href="/ai-security">AI</a><a href="/features">How it works</a><a href="/pricing">Pricing</a><a href="/docs" aria-current=page>Docs</a></nav><a class="btn" href="/?login=1">Log in</a><a class="btn primary" href="/?signup=1">Start free</a></div></header>
+<main><div class="wrap doc-layout"><nav class="doc-side" aria-label="Documentation"><div class="doc-group"><h4>Start here</h4><a href="/docs">Overview</a><a href="/docs/getting-started">Getting started</a><a href="/docs/concepts">Core concepts</a></div><div class="doc-group"><h4>Testing</h4><a href="/docs/web-and-api-security" aria-current=page>Web and API security</a><a href="/docs/ai-security">AI application security</a><a href="/docs/cloud-security">Cloud security (AWS)</a><a href="/docs/autonomous-testing">Autonomous testing</a><a href="/docs/attack-surface-and-monitoring">Attack surface and monitoring</a></div><div class="doc-group"><h4>Acting on results</h4><a href="/docs/remediation">Remediation</a><a href="/docs/intelligence-posture-compliance">Prioritization, posture, compliance</a><a href="/docs/reports-and-agency">Reports, agencies, white-label</a><a href="/docs/integrations">Integrations</a></div><div class="doc-group"><h4>Reference</h4><a href="/docs/api-reference">API reference</a><a href="/docs/plans">Plans and credits</a><a href="/docs/operations">Operations (self-hosting)</a></div></nav>
+<article class="doc"><h1 id="web-and-api-security">Web and API security</h1>
+<p>Web scans crawl an application and test it for injection of every kind, broken access control, authentication and
+session flaws, SSRF, cryptography, misconfiguration and exposure, vulnerable components, business logic, error
+handling, and email and domain security. API scans work from an OpenAPI or Swagger specification and add
+cross-user authorization testing. Both run through the same engine and safety controls, and every finding is
+grouped by <a href="/docs/concepts#vulnerability-classes">vulnerability class</a>, with its OWASP Top 10 (web) or OWASP API Top 10
+mapping alongside.</p>
+<h2 id="before-a-scan-starts">Before a scan starts</h2>
+<ul>
+<li><strong>Authorization:</strong> the request must include <code>"authorized": true</code>, your attestation that you own or may test the
+  target. It is stored in the audit log with your user and IP.</li>
+<li><strong>Target validation:</strong> the hostname must resolve only to public addresses. Private ranges, loopback and cloud metadata
+  addresses are refused, and the resolved IP is pinned for the whole scan, so a DNS change mid-scan can't redirect
+  traffic. <code>POST /api/validate</code> runs this check without starting a scan.</li>
+<li><strong>Plan and credits:</strong> the profile must be in your plan, and the credit cost is reserved up front.</li>
+</ul>
+<h2 id="scan-profiles">Scan profiles</h2>
+<table>
+<thead>
+<tr>
+<th>Profile</th>
+<th>Plan</th>
+<th>Credits</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>basic</code></td>
+<td>Free</td>
+<td>1</td>
+<td>Passive analysis and safe foundational checks: headers, TLS and certificates, cookies, technology fingerprinting, vulnerable JavaScript libraries, exposed files, passive error disclosure. No attack payloads</td>
+</tr>
+<tr>
+<td><code>advanced</code></td>
+<td>Essential</td>
+<td>5</td>
+<td>Everything in Basic plus active testing with safe payloads: SQL injection, XSS, command injection, SSRF, path traversal, access control, CSRF, exception handling</td>
+</tr>
+<tr>
+<td><code>authenticated</code></td>
+<td>Professional</td>
+<td>8</td>
+<td>Advanced, run behind login with your test account's session</td>
+</tr>
+<tr>
+<td><code>autonomous</code></td>
+<td>Professional</td>
+<td>20</td>
+<td>Started from a completed scan: re-exploits proven findings into attack paths. See <a href="/docs/autonomous-testing">Autonomous testing</a></td>
+</tr>
+</tbody>
+</table>
+<p>Omit <code>profile</code> to get the deepest profile your plan allows. <code>GET /api/scan-profiles</code> lists the profiles and whether
+your plan includes each.</p>
+<h2 id="scan-configuration">Scan configuration</h2>
+<p>The <code>config</code> object of <code>POST /api/scans</code> (all fields optional):</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>Range</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>max_depth</code></td>
+<td>2</td>
+<td>0–6</td>
+<td>Crawl link depth</td>
+</tr>
+<tr>
+<td><code>max_pages</code></td>
+<td>40</td>
+<td>1–500</td>
+<td>Pages to crawl</td>
+</tr>
+<tr>
+<td><code>max_requests</code></td>
+<td>2000</td>
+<td>50–20000</td>
+<td>Total request budget</td>
+</tr>
+<tr>
+<td><code>concurrency</code></td>
+<td>5</td>
+<td>1–15</td>
+<td>Parallel requests</td>
+</tr>
+<tr>
+<td><code>delay_ms</code></td>
+<td>30</td>
+<td>0–5000</td>
+<td>Delay between requests</td>
+</tr>
+<tr>
+<td><code>timeout_s</code></td>
+<td>12</td>
+<td>2–60</td>
+<td>Per-request timeout</td>
+</tr>
+<tr>
+<td><code>max_injection_points</code></td>
+<td>40</td>
+<td>0–300</td>
+<td>Parameters to test with injection payloads</td>
+</tr>
+<tr>
+<td><code>modules</code></td>
+<td>all</td>
+<td><code>A01</code>–<code>A10</code></td>
+<td>Test modules to run (API scans: <code>API1</code>–<code>API10</code>, AI scans: <code>LLM01</code>–<code>LLM10</code>)</td>
+</tr>
+<tr>
+<td><code>submit_forms</code></td>
+<td>false</td>
+<td></td>
+<td>Opt-in: submit POST forms. Enables stored-XSS, file-upload and brute-force-protection tests, which may create data on the target</td>
+</tr>
+<tr>
+<td><code>respect_robots</code></td>
+<td>false</td>
+<td></td>
+<td>Skip paths disallowed by robots.txt</td>
+</tr>
+<tr>
+<td><code>check_vuln_db</code></td>
+<td>true</td>
+<td></td>
+<td>Look up fingerprinted components on OSV.dev</td>
+</tr>
+<tr>
+<td><code>custom_headers</code></td>
+<td>{}</td>
+<td></td>
+<td>Headers sent on every request, e.g. <code>Cookie</code> or <code>Authorization</code> for authenticated scans. Values are redacted from the stored config</td>
+</tr>
+<tr>
+<td><code>api</code></td>
+<td>–</td>
+<td></td>
+<td>Present: this is an API scan (see below)</td>
+</tr>
+<tr>
+<td><code>llm</code></td>
+<td>–</td>
+<td></td>
+<td>Present: this is an AI-application scan (see <a href="/docs/ai-security">AI security</a>)</td>
+</tr>
+</tbody>
+</table>
+<h2 id="what-a-web-scan-tests">What a web scan tests</h2>
+<p>The web engine is organized in ten modules; a module's code is also its OWASP Top 10:2025 mapping. Each module
+reports the tests it ran and the controls it <strong>can't</strong> assess from outside, so gaps are explicit.</p>
+<table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Tests</th>
+<th>Not externally assessable</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>A01 Broken Access Control</strong></td>
+<td>Admin and management endpoint exposure; robots.txt-disallowed paths; CORS origin reflection and credentialed wildcards; HTTP method exposure; path traversal through file-like parameters; open redirects; IDOR indicators; CSRF tokens on state-changing forms; SSRF through URL-taking parameters (cloud metadata and loopback); GraphQL checks (below)</td>
+<td>Privilege checks between distinct roles without test accounts; server-side object ownership</td>
+</tr>
+<tr>
+<td><strong>A02 Security Misconfiguration</strong></td>
+<td>Security headers (CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy); CSP weakness analysis; version disclosure; directory listing; exposed config, VCS, backup and credential files; default pages; TRACE; exposed API documentation; <strong>email and domain security</strong> (below)</td>
+<td>Hardening behind the web tier; patch levels of components that hide versions</td>
+</tr>
+<tr>
+<td><strong>A03 Software Supply Chain</strong></td>
+<td>JavaScript library fingerprinting with OSV.dev lookup; exposed manifests and lockfiles (and their vulnerable dependencies); end-of-life server software; CMS/generator versions; third-party script inventory and known-compromised CDN domains</td>
+<td>Server-side dependencies that hide versions; build and signing practices</td>
+</tr>
+<tr>
+<td><strong>A04 Cryptographic Failures</strong></td>
+<td>HTTPS and HTTP→HTTPS redirect; certificate validity, hostname and expiry; TLS 1.0/1.1; cipher strength; HSTS strength; cookie Secure flag; mixed content; forms posting over HTTP; sensitive data in URLs; secrets and API keys in pages and JavaScript</td>
+<td>Encryption at rest; server-side password hashing</td>
+</tr>
+<tr>
+<td><strong>A05 Injection</strong></td>
+<td>Reflected XSS (HTML context and attribute breakout); stored XSS (with <code>submit_forms</code>); SQL injection (error-based and boolean differential); <strong>NoSQL injection</strong> (operator injection and document-database errors); <strong>XXE</strong> (DTD entity expansion, with <code>submit_forms</code>); OS command injection (arithmetic echo canary); template injection (expression canary); CRLF/header injection; host-header injection; DOM-XSS source→sink patterns</td>
+<td>Blind/time-based injection in a normal scan (avoids load; attack-path validation can use a time oracle); second-order injection</td>
+</tr>
+<tr>
+<td><strong>A06 Insecure Design</strong></td>
+<td>Rate limiting (small bounded burst); CAPTCHA on abuse-prone flows; client-controlled business fields (price, role, isAdmin); sensitive data in GET forms; file upload surfaces, plus active upload testing with <code>submit_forms</code></td>
+<td>Threat modelling and business-rule correctness (use <a href="/docs/autonomous-testing#business-logic-workflows">business-logic workflows</a>)</td>
+</tr>
+<tr>
+<td><strong>A07 Authentication Failures</strong></td>
+<td>Login surface discovery; credentials over HTTP; password autocomplete; session cookie HttpOnly/SameSite/persistence; session ID length; session IDs in URLs; JWT <code>alg:none</code> and weak-token indicators; <strong>JWTs signed with a guessable secret</strong>; Basic auth over cleartext; brute-force protection (active, with <code>submit_forms</code>)</td>
+<td>Password policy and breached-password checks; MFA and session invalidation</td>
+</tr>
+<tr>
+<td><strong>A08 Integrity Failures</strong></td>
+<td>SRI on cross-origin scripts and stylesheets; mutable CDN URLs (<code>@latest</code>, branch refs); scripts and downloads over HTTP; serialized-object indicators in cookies, parameters and hidden fields; ViewState MAC indicators</td>
+<td>Pipeline and update signing; server-side deserialization (would need exploit payloads)</td>
+</tr>
+<tr>
+<td><strong>A09 Logging and Alerting Failures</strong></td>
+<td>Public log files; debug consoles and profilers (Werkzeug, Symfony, ELMAH, pprof, actuator); debug-mode pages; security.txt; CSP/Report-To/NEL reporting</td>
+<td>Whether failures are logged; alerting and log integrity</td>
+</tr>
+<tr>
+<td><strong>A10 Exceptional Conditions</strong></td>
+<td>Bad percent-encoding and null bytes; parameter type confusion; oversized values (bounded); unknown methods; malformed JSON; stack traces, internal paths and unhandled 5xx anywhere in the scan</td>
+<td>Fail-open behaviour of internal dependencies; cleanup on errors</td>
+</tr>
+</tbody>
+</table>
+<p><code>GET /api/checks</code> returns this catalog, including the API and LLM categories.</p>
+<h3 id="graphql">GraphQL</h3>
+<p>Every GraphQL endpoint found (common paths plus endpoints referenced in JavaScript) is tested read-only:</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>A01-GQL-INTROSPECTION</code></td>
+<td>The schema is exposed</td>
+</tr>
+<tr>
+<td><code>A01-GQL-SUGGESTIONS</code></td>
+<td>Introspection is off, but "Did you mean…" errors leak the schema</td>
+</tr>
+<tr>
+<td><code>A01-GQL-CSRF</code></td>
+<td>Mutations accepted over GET or form-encoded POST (proven with <code>mutation{__typename}</code>, which runs no resolver)</td>
+</tr>
+<tr>
+<td><code>A06-GQL-BATCHING</code></td>
+<td>Arrays of operations accepted, bypassing per-request rate limits</td>
+</tr>
+<tr>
+<td><code>A06-GQL-NO-DEPTH-LIMIT</code></td>
+<td>A 12-level query accepted (introspection types only, at no cost to the server)</td>
+</tr>
+<tr>
+<td><code>A01-GQL-UNAUTH-DATA</code></td>
+<td>User, account or order fields answer anonymously; critical when credential fields hold values. Samples are masked</td>
+</tr>
+</tbody>
+</table>
+<h3 id="nosql-injection">NoSQL injection</h3>
+<p>Two tests run on every injection point:</p>
+<ul>
+<li><strong>Operator injection:</strong> the parameter is sent as <code>param[$eq]=&lt;random&gt;</code> and <code>param[$ne]=&lt;random&gt;</code>. A server that passes
+  request objects into a MongoDB-style query answers "nothing matches" and "everything matches"; a server that ignores
+  the operator syntax answers both the same way. Each variant must be stable on repeat, so pages that change on every
+  load never trigger it. Reported as <em>potential</em> (<code>A05-NOSQLI-OPERATOR</code>).</li>
+<li><strong>Document-database errors:</strong> quote characters that produce a MongoDB error absent from the baseline
+  (<code>A05-NOSQLI-ERROR</code>, confirmed).</li>
+</ul>
+<h3 id="xml-external-entities-xxe">XML external entities (XXE)</h3>
+<p>With <code>submit_forms</code> on, POST endpoints receive an XML body declaring two harmless internal entities that are referenced
+side by side. Their joined value can only appear in the response if the parser expanded the DTD, so a match confirms
+entity processing (<code>A05-XXE-ENTITY</code>). No external entity, file path or URL is ever sent, so nothing is read or fetched.</p>
+<h3 id="guessable-jwt-secrets">Guessable JWT secrets</h3>
+<p>For every HS256/384/512 JWT the application issues (in cookies or pages), Cataphract recomputes the token's own
+signature <strong>offline</strong> with a list of well-known default and tutorial secrets. A match (<code>A07-JWT-WEAK-SECRET</code>, critical)
+means anyone can mint tokens for any user. Nothing is sent to the target and no forged token is used; the report shows
+only the secret's length and first two characters.</p>
+<h3 id="email-and-domain-security">Email and domain security</h3>
+<p>From public DNS only (nothing is sent to the target), for the target's registrable domain:</p>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Finds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>DOM-SPF-MISSING</code>, <code>DOM-SPF-MULTIPLE</code></td>
+<td>No SPF record, or several (which receivers treat as an error)</td>
+</tr>
+<tr>
+<td><code>DOM-SPF-PASS-ALL</code>, <code>DOM-SPF-NEUTRAL</code></td>
+<td>SPF ending in <code>+all</code> (anyone may send as you) or <code>?all</code></td>
+</tr>
+<tr>
+<td><code>DOM-DMARC-MISSING</code>, <code>DOM-DMARC-NONE</code></td>
+<td>No DMARC policy, or a monitor-only <code>p=none</code></td>
+</tr>
+<tr>
+<td><code>DOM-CAA-MISSING</code></td>
+<td>Any certificate authority may issue certificates for the domain</td>
+</tr>
+<tr>
+<td><code>DOM-DNSSEC-OFF</code></td>
+<td>DNS answers for the domain are unsigned (informational)</td>
+</tr>
+</tbody>
+</table>
+<p>IP-address targets and private or test names (<code>.local</code>, <code>.test</code>, <code>localhost</code>) are skipped.</p>
+<h3 id="file-uploads-opt-in">File uploads (opt-in)</h3>
+<p>With <code>submit_forms</code> on, each upload form receives three <strong>inert</strong> files carrying a unique marker: an HTML file, an SVG,
+and a <code>.php</code> file declared as an image whose body is an empty PHP comment plus the marker. Cataphract then looks for
+where the server serves them:</p>
+<ul>
+<li>HTML or SVG served inline from your origin: a stored-XSS vector (confirmed).</li>
+<li>The PHP file served back <strong>without</strong> its PHP tag but with the marker: the server executed it, which is remote code
+  execution (confirmed).</li>
+</ul>
+<p>None of the files contains script or executable instructions. Uploaded files can't be deleted by Cataphract, so each
+finding names the files to remove.</p>
+<h3 id="browser-based-testing-professional">Browser-based testing (Professional+)</h3>
+<p>On Advanced and Authenticated scans, headless Chromium adds:</p>
+<ul>
+<li><strong>Proven DOM XSS:</strong> pages load with inert payloads in the fragment and query. The payload's only action is calling a
+  function Cataphract injected (<code>window.__ctph(token)</code>), so a finding is confirmed only when attacker input actually
+  executed.</li>
+<li><strong>JavaScript-rendered surface:</strong> links and same-origin XHR/fetch endpoints that appear only after scripts run are fed
+  back into testing.</li>
+<li><strong>Tokens in web storage:</strong> JWT-like or session-like values in localStorage/sessionStorage, which any XSS can read.</li>
+</ul>
+<p>Every browser request is intercepted; anything not on the scanned origin is aborted (third-party CDNs, internal hosts,
+off-origin redirects). Downloads, service workers and permissions are disabled, and pages and time are bounded. Your
+test session headers go only to same-origin requests.</p>
+<h3 id="known-exposure-templates-nuclei">Known-exposure templates (Nuclei)</h3>
+<p>Where the operator has installed Nuclei and the plan includes <code>web.nuclei</code>, Advanced and Authenticated scans also run a
+curated, non-intrusive template set (exposures, misconfigurations, CVEs, panels, takeovers). Intrusive, DoS, fuzzing,
+brute-force and out-of-band templates are excluded. Results are third-party signature matches, so they're always
+<em>potential</em>, never confirmed. This capability is currently marked not yet available in the catalog until it has been
+verified with the real Nuclei binary.</p>
+<h2 id="authenticated-scans">Authenticated scans</h2>
+<p>Give the scanner a session for a <strong>test account</strong>: a cookie (<code>"custom_headers": {"Cookie": "session=..."}</code>) or a token
+(<code>{"Authorization": "Bearer ..."}</code>). Use a dedicated low-privilege account and test data, not a real user's session.
+Header values are redacted from everything stored and displayed.</p>
+<h2 id="api-scans">API scans</h2>
+<p>Add an <code>api</code> object to the scan config. The target is the API's base URL.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>spec_url</code></td>
+<td>Where to fetch the OpenAPI 3 / Swagger 2 spec (JSON or YAML). Omit both this and <code>spec_text</code> to auto-discover common spec paths</td>
+</tr>
+<tr>
+<td><code>spec_text</code></td>
+<td>The spec itself, up to 5 MB</td>
+</tr>
+<tr>
+<td><code>identities</code></td>
+<td>Up to 5 test accounts: <code>{"name", "role", "headers"}</code>. Two or more enable cross-user tests. More than one identity needs Professional (<code>web.api_advanced</code>)</td>
+</tr>
+<tr>
+<td><code>allow_write_tests</code></td>
+<td>Replay PATCH/PUT/POST for mass-assignment and body tests (reverted afterwards where possible). DELETE is never sent</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-json">{&quot;target&quot;: &quot;https://api.example.com&quot;, &quot;authorized&quot;: true,
+ &quot;config&quot;: {&quot;api&quot;: {&quot;spec_url&quot;: &quot;https://api.example.com/openapi.json&quot;,
+   &quot;identities&quot;: [{&quot;name&quot;: &quot;alice&quot;, &quot;role&quot;: &quot;user&quot;,  &quot;headers&quot;: {&quot;Authorization&quot;: &quot;Bearer A...&quot;}},
+                  {&quot;name&quot;: &quot;bob&quot;,   &quot;role&quot;: &quot;user&quot;,  &quot;headers&quot;: {&quot;Authorization&quot;: &quot;Bearer B...&quot;}},
+                  {&quot;name&quot;: &quot;admin&quot;, &quot;role&quot;: &quot;admin&quot;, &quot;headers&quot;: {&quot;Authorization&quot;: &quot;Bearer C...&quot;}}]}}}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Category</th>
+<th>Tests</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>API1 BOLA</strong></td>
+<td>Learns which object IDs each identity owns from its own responses (IDs everyone sees are shared data, not ownership), then requests A's objects as B. Identical data confirms BOLA. With one identity: sequential ID enumeration</td>
+</tr>
+<tr>
+<td><strong>API2 Broken Authentication</strong></td>
+<td>Operations that declare security but answer without credentials; JWT <code>alg:none</code>; tampered signatures accepted</td>
+</tr>
+<tr>
+<td><strong>API3 Property-level authorization</strong></td>
+<td>Sensitive properties in responses; mass assignment of privileged properties (write tests)</td>
+</tr>
+<tr>
+<td><strong>API4 Resource consumption</strong></td>
+<td>Rate limiting on a burst; unbounded page-size parameters</td>
+</tr>
+<tr>
+<td><strong>API5 BFLA</strong></td>
+<td>Admin operations invoked by non-admin identities, compared against an admin identity</td>
+</tr>
+<tr>
+<td><strong>API7 SSRF</strong></td>
+<td>URL-like parameters probed with loopback and metadata targets</td>
+</tr>
+<tr>
+<td><strong>API8 Misconfiguration</strong></td>
+<td>SQL injection in path and query parameters; CORS reflection; verbose errors; cleartext transport</td>
+</tr>
+<tr>
+<td><strong>API9 Inventory</strong></td>
+<td>Undocumented older versions (<code>/v1</code> when <code>/v2</code> is documented); non-production hosts in the spec; deprecated operations still live; public spec exposure</td>
+</tr>
+<tr>
+<td><strong>API6, API10</strong></td>
+<td>Listed as not externally assessable</td>
+</tr>
+</tbody>
+</table>
+<p>Only the base URL you give is contacted. The spec's <code>servers</code> entries are reported, never called. The <strong>API
+inventory</strong> tab shows every operation with its unauthenticated and cross-identity status codes.</p>
+<h2 id="retesting-a-finding">Retesting a finding</h2>
+<p><code>POST /api/scans/{scan_id}/findings/{finding_id}/retest</code> re-runs the check that produced the finding against the live
+target (pass <code>headers</code> again for authenticated checks). The verdict is recorded against the finding's fingerprint:</p>
+<table>
+<thead>
+<tr>
+<th>Result</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fixed</code></td>
+<td>The module completed and the issue wasn't found. This is the only thing that marks a finding fixed</td>
+</tr>
+<tr>
+<td><code>still_reproducible</code></td>
+<td>Found again, as confirmed or potential</td>
+</tr>
+<tr>
+<td><code>inconclusive</code></td>
+<td>The module didn't complete (budget, error, cancellation) or the target was unreachable. Nothing is concluded</td>
+</tr>
+</tbody>
+</table>
+<p><code>GET /api/findings/{fingerprint}/verifications</code> lists every retest of that issue. A retest can be linked to a
+remediation job, which closes the loop from patch to proof.</p>
+<h2 id="managing-scans">Managing scans</h2>
+<table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Endpoint</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>List scans</td>
+<td><code>GET /api/scans</code></td>
+</tr>
+<tr>
+<td>Scan status, events and findings</td>
+<td><code>GET /api/scans/{id}</code> (pass <code>since</code> to fetch only newer events while polling)</td>
+</tr>
+<tr>
+<td>Cancel</td>
+<td><code>POST /api/scans/{id}/cancel</code> (a queued scan stops immediately; a running one at its next checkpoint)</td>
+</tr>
+<tr>
+<td>Delete</td>
+<td><code>DELETE /api/scans/{id}</code> (admin)</td>
+</tr>
+<tr>
+<td>Report</td>
+<td><code>GET /api/scans/{id}/report.{html,json,csv,sarif}</code> (add <code>?download=1</code> for an attachment). See <a href="/docs/reports-and-agency">Reports</a></td>
+</tr>
+</tbody>
+</table>
+<p>Scan history is kept for the number of days your plan includes.</p></article><aside class="doc-toc" aria-label="On this page"><h4>On this page</h4><a class="l2" href="#before-a-scan-starts">Before a scan starts</a><a class="l2" href="#scan-profiles">Scan profiles</a><a class="l2" href="#scan-configuration">Scan configuration</a><a class="l2" href="#what-a-web-scan-tests">What a web scan tests</a><a class="l2" href="#authenticated-scans">Authenticated scans</a><a class="l2" href="#api-scans">API scans</a><a class="l2" href="#retesting-a-finding">Retesting a finding</a><a class="l2" href="#managing-scans">Managing scans</a></aside></div></main>
+<footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
+<div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>
+<div><h4>Learn</h4><a href="/features">How it works</a><a href="/docs">Documentation</a><a href="/features#safety">Safety model</a></div>
+<div><h4>Company</h4><a href="/about">About</a><a href="/contact">Contact</a><a href="/?login=1">Log in</a></div></div></footer>
+
+</body></html>

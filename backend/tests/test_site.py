@@ -19,7 +19,7 @@ def test_pages_served_and_links_resolve():
         r = tc.get(f"/{slug}")
         assert r.status_code == 200 and "<title>" in r.text and "Content-Security-Policy" in r.headers, slug
         for href in set(re.findall(r'href="(/[^"#?]*)', r.text)):
-            if href in ("/", "/static/favicon.svg") or href.startswith("/static/"):
+            if href in ("/", "/static/favicon.svg") or href.startswith(("/static/", "/docs/")):
                 assert tc.get(href).status_code == 200, (slug, href)
             else:
                 assert href.strip("/") in SITE_PAGES, (slug, href)
@@ -60,3 +60,19 @@ def test_hsts_only_in_production_over_https(monkeypatch):
     assert tc.get("/").headers["strict-transport-security"].startswith("max-age=31536000")
     monkeypatch.setattr(config, "PUBLIC_URL", "http://app.example.test")
     assert "strict-transport-security" not in tc.get("/").headers
+
+
+def test_docs_pages_are_current_and_served():
+    """The published /docs pages are rendered from docs/*.md; they must match what build.py produces now."""
+    sys.path.insert(0, str(SITE))
+    import importlib
+    build = importlib.import_module("build")
+    tc = TestClient(app)
+    for _, items in build.DOC_GROUPS:
+        for src, slug, _ in items:
+            out = SITE / ("docs.html" if not slug else f"docs/{slug}.html")
+            assert out.read_text(encoding="utf-8") == build.doc_page(src, slug), f"{out.name} is stale: run frontend/site/build.py"
+            r = tc.get("/docs" + (f"/{slug}" if slug else ""))
+            assert r.status_code == 200 and "<article class=\"doc\">" in r.text
+    assert tc.get("/docs/not-a-guide").status_code == 404
+    assert tc.get("/docs/API-REFERENCE").status_code == 404

@@ -6,16 +6,21 @@
   data-modifying payloads.
 * OS command / template injection: arithmetic echo canaries whose evaluated
   result never appears literally in the payload.
+* NoSQL operator injection: param[$eq] vs param[$ne] with a random value; a server that passes request objects to
+  a document database answers "nothing" and "everything". Plus Mongo-specific errors from quote characters.
+* XXE: two harmless internal entities whose concatenated expansion never appears literally in the payload. No
+  external entity, file or network reference is ever sent.
 """
 import html as htmlmod
 import re
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from .base import CONFIRMED, NOT_ASSESSABLE, POTENTIAL, Check, V, rand_token, similarity
 from .signatures import SQL_ERRORS
 
 OW = "A05"
 REF = ["https://owasp.org/Top10/2025/A05_2025-Injection/"]
+NOSQL_ERRORS = re.compile(r"MongoServerError|MongoError|MongoNetworkError|BSONError|BSONTypeError|CastError: Cast to|\$where|unknown operator: \$|Unrecognized expression '\$|E11000 duplicate key|SyntaxError: .{0,40}(?:\$where|mapReduce)", re.I)
 DOM_SOURCES = r"(?:location\.(?:hash|search|href)|document\.(?:URL|documentURI|referrer|cookie)|window\.name)"
 DOM_SINKS = re.compile(
     rf"(?:\.innerHTML\s*=|\.outerHTML\s*=|document\.write(?:ln)?\s*\(|eval\s*\(|setTimeout\s*\(\s*['\"]?|insertAdjacentHTML\s*\(|\$\([^)]*\)\.html\s*\()[^;\n]{{0,120}}{DOM_SOURCES}")
@@ -25,10 +30,12 @@ class A05(Check):
     id = OW
     name = "Injection"
     title = "A05:2025 – Injection"
-    description = "Reflected & stored XSS (inert markers), error- and boolean-based SQL injection, OS command and template injection canaries, CRLF/header injection, host-header injection and DOM-XSS sink analysis."
+    description = "Reflected & stored XSS (inert markers), error- and boolean-based SQL injection, NoSQL operator injection, XML entity expansion (XXE), OS command and template injection canaries, CRLF/header injection, host-header injection and DOM-XSS sink analysis."
     tests = ["Reflected XSS – HTML context tag injection", "Reflected XSS – attribute breakout",
              "Stored XSS – canary persistence across pages (requires form submission)",
              "SQL injection – error-based (DB error signatures)", "SQL injection – boolean-based differential",
+             "NoSQL injection – operator injection differential and document-database errors",
+             "XML external entity (XXE) – DTD entity expansion on POST endpoints (requires form submission)",
              "OS command injection – arithmetic echo canary", "Server-side template injection – expression canary",
              "CRLF / HTTP response header injection", "Host header injection", "DOM-based XSS source→sink patterns"]
     not_assessable = ["Blind / time-based injection (skipped to avoid load on the target)",
@@ -46,6 +53,7 @@ class A05(Check):
         for i in range(0, len(pts), 4):
             await ctx.gather([self.test_point(ctx, p) for p in pts[i:i + 4]])
         await self.host_header(ctx)
+        await self.xxe(ctx, pts)
         self.dom(ctx)
         if ctx.cfg.submit_forms and ctx.canaries:
             await self.stored(ctx)
@@ -57,6 +65,7 @@ class A05(Check):
             return
         await self.xss(ctx, pt, base)
         await self.sqli(ctx, pt, base, base_val)
+        await self.nosqli(ctx, pt, base, base_val)
         await self.cmd_ssti(ctx, pt, base, base_val)
         await self.crlf(ctx, pt)
 
@@ -143,6 +152,81 @@ class A05(Check):
                             cwe="CWE-89", references=REF, evidence={**rf.evidence(), "true_payload": t, "false_payload": f,
                                                                        "true_similarity": round(st, 3), "false_similarity": round(sf, 3)})
                     return
+
+    async def _send_params(self, ctx, pt, params):
+        if pt.method == "GET":
+            return await ctx.get(pt.url + "?" + urlencode(params))
+        return await ctx.req("POST", pt.url, content=urlencode(params), headers={"Content-Type": "application/x-www-form-urlencoded"})
+
+    async def nosqli(self, ctx, pt, base, base_val):
+        # error-based: a document-database error that the quote characters caused (absent from the baseline)
+        if not NOSQL_ERRORS.search(base.text):
+            for payload in ("'", "\"", "';", "{\"$gt\": \"\"}"):
+                r = await ctx.send(pt, base_val + payload)
+                m = r and NOSQL_ERRORS.search(r.text)
+                if m:
+                    ctx.add(check_id="A05-NOSQLI-ERROR", owasp=OW, url=pt.url, parameter=pt.param, status=CONFIRMED,
+                            confidence="firm", vector=V["nosqli"], title="NoSQL injection (document-database error)",
+                            description=f"Appending {payload!r} to parameter '{pt.param}' produced a document-database error "
+                                        f"({m.group(0)!r}) that is not in the baseline response, so the input reaches a query or "
+                                        "server-side JavaScript ($where) without being treated as plain data.",
+                            impact="Attackers can change query logic: bypass logins, read other users' documents or run server-side JavaScript.",
+                            remediation="Cast inputs to the expected type (string, number) before building queries, reject objects and "
+                                        "keys starting with $ (e.g. express-mongo-sanitize), and never use $where with user input.",
+                            cwe="CWE-943", references=REF + ["https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html"],
+                            evidence={**r.evidence(m.group(0)), "payload": base_val + payload})
+                    return
+        # operator injection: param[$eq]=<random> must look like "no match", param[$ne]=<random> like "everything"
+        nm = "owzn" + rand_token(8)
+        rest = {k: v for k, v in pt.params.items() if k != pt.param}
+        r_eq = await self._send_params(ctx, pt, {**rest, f"{pt.param}[$eq]": nm})
+        r_ne = await self._send_params(ctx, pt, {**rest, f"{pt.param}[$ne]": nm})
+        # template-heavy pages differ only in their data, so compare against each variant's own stability, not a fixed cut-off
+        if not r_eq or not r_ne or r_ne.status >= 500 or similarity(r_eq.text, r_ne.text) > 0.98:
+            return
+        r_eq2 = await self._send_params(ctx, pt, {**rest, f"{pt.param}[$eq]": nm})
+        r_ne2 = await self._send_params(ctx, pt, {**rest, f"{pt.param}[$ne]": nm})
+        if not r_eq2 or not r_ne2 or similarity(r_eq.text, r_eq2.text) < 0.995 or similarity(r_ne.text, r_ne2.text) < 0.995:
+            return
+        ctx.add(check_id="A05-NOSQLI-OPERATOR", owasp=OW, url=pt.url, parameter=pt.param, status=POTENTIAL, confidence="firm",
+                vector=V["nosqli"], severity="high", title="NoSQL operator injection (inferred)",
+                description=f"Sending parameter '{pt.param}' as an object changed the result consistently: {pt.param}[$ne]={nm} "
+                            f"(\"not equal to a random value\") returned a different page from {pt.param}[$eq]={nm}, while a server "
+                            "that ignored the operator would have answered both the same way. The request object appears to be "
+                            "passed to a document-database query.",
+                impact="Operators like $ne, $gt and $regex let attackers match records they shouldn't: log in without a password, "
+                       "enumerate users or read other users' data.",
+                remediation="Validate and cast every query input to its expected scalar type; strip keys beginning with $ from "
+                            "request bodies and query strings; use schema validation (e.g. Mongoose strictQuery).",
+                cwe="CWE-943", references=REF + ["https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Input_Validation_Testing/05.6-Testing_for_NoSQL_Injection"],
+                evidence={**r_ne.evidence(), "eq_payload": f"{pt.param}[$eq]={nm}", "ne_payload": f"{pt.param}[$ne]={nm}",
+                          "eq_vs_ne_similarity": round(similarity(r_eq.text, r_ne.text), 3)})
+
+    async def xxe(self, ctx, pts):
+        urls = []
+        for p in pts:
+            if p.method == "POST" and p.url not in urls:
+                urls.append(p.url)
+        for url in urls[:6]:
+            a, b = "owzxe", rand_token(8)
+            body = (f'<?xml version="1.0"?><!DOCTYPE r [<!ENTITY ea "{a}"><!ENTITY eb "{b}">]>'
+                    f"<r><q>&ea;&eb;</q><name>&ea;&eb;</name><search>&ea;&eb;</search></r>")
+            for ctype in ("application/xml", "text/xml"):
+                r = await ctx.req("POST", url, content=body, headers={"Content-Type": ctype})
+                if r and (a + b) in r.text:
+                    ctx.add(check_id="A05-XXE-ENTITY", owasp=OW, url=url, status=CONFIRMED, confidence="firm", vector=V["xxe"],
+                            title="XML entity expansion enabled (XXE)",
+                            description=f"The endpoint parsed an XML body ({ctype}) and expanded entities declared in its DTD: two "
+                                        f"internal entities defined as {a!r} and {b!r} came back joined as {a + b!r}, which never "
+                                        "appears literally in the request. Cataphract sends no external entities, so file and "
+                                        "network access were not attempted.",
+                            impact="A parser that expands DTD entities usually also resolves external ones: attackers can read "
+                                   "server files, reach internal services (SSRF) or exhaust memory with nested entities.",
+                            remediation="Disable DTDs and external entity resolution in the XML parser (e.g. defusedxml in Python, "
+                                        "XMLConstants.FEATURE_SECURE_PROCESSING plus disallow-doctype-decl in Java), or accept JSON only.",
+                            cwe="CWE-611", references=REF + ["https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html"],
+                            evidence={**r.evidence(a + b), "request_body": body, "content_type": ctype})
+                    break
 
     async def cmd_ssti(self, ctx, pt, base, base_val):
         tok = rand_token(4)

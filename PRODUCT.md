@@ -19,7 +19,10 @@ The core job is to go from "something is exposed" to "it is fixed and verified",
 
 The product is a multi-tenant security platform for organizations' own, authorized web applications, APIs and AI applications. It:
 
-- finds vulnerabilities (OWASP Top 10:2025, OWASP API Top 10, OWASP LLM Top 10, GraphQL);
+- finds vulnerabilities across 17 classes organized by CWE: injection (SQL, NoSQL, command, template, XXE), XSS, access
+  control, SSRF, authentication and JWTs, cryptography, secrets, misconfiguration, vulnerable components, business logic,
+  AI/LLM, cloud IAM and network exposure, and email and domain security. The OWASP lists and compliance frameworks are
+  mappings of these results, not the limit of what is tested;
 - proves them;
 - ranks them by real-world threat (CISA KEV, EPSS);
 - chains them into demonstrated attack paths;

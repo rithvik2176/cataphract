@@ -22,7 +22,7 @@ usage**. See [Plans](reference/plans.md). Self-hosted instances with billing tur
 Cataphract checks the target first: it must resolve to a public address (private networks, localhost and cloud
 metadata addresses are refused). The scan's credit cost is shown before it starts.
 
-Progress streams live: crawling, then each OWASP category module, with counts as findings arrive. A typical Advanced
+Progress streams live: crawling, then each test module, with counts as findings arrive. A typical Advanced
 scan of a small app takes a few minutes; the crawl depth, page and request budgets are adjustable under **Scan
 configuration**.
 
@@ -35,7 +35,8 @@ Each finding shows:
   verify), *not assessable* (a control that can't be checked from outside), or *informational*;
 - **Confidence** of the detection: certain, firm or tentative;
 - **Evidence**: the exact request and the part of the response that proves it;
-- **Impact** and **remediation** guidance, with CWE and OWASP references;
+- its **vulnerability class** (injection, access control, SSRF and so on) and CWE, with the OWASP mapping alongside;
+- **Impact** and **remediation** guidance, with references;
 - a **priority tier** (P1–P4) from threat intelligence (see [prioritization](intelligence-posture-compliance.md)).
 
 The **Attack paths** tab chains proven findings into end-to-end attacks; the **Coverage** view lists what was and wasn't

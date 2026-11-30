@@ -193,7 +193,9 @@ async def api_validate(req: ValidateReq, request: Request):
 def api_checks(request: Request):
     from .aisec import LLM_CATALOG
     from .apisec import API_CATALOG
-    return {"categories": catalog(), "api_categories": API_CATALOG, "llm_categories": LLM_CATALOG, "allow_private": config.ALLOW_PRIVATE}
+    from .taxonomy import public as classes
+    return {"categories": catalog(), "api_categories": API_CATALOG, "llm_categories": LLM_CATALOG, "classes": classes(),
+            "allow_private": config.ALLOW_PRIVATE}
 
 
 @app.post("/api/scans", status_code=201)
@@ -372,6 +374,18 @@ def contact(body: ContactIn, request: Request):
             (store.new_id("msg"), body.name.strip(), body.email.strip().lower(), body.company.strip(), body.topic.strip(),
              body.message.strip(), ip, _t.time()))
     return {"ok": True}
+
+
+@app.get("/docs/{guide}")
+def doc_page(guide: str):
+    """Rendered documentation pages (frontend/site/docs/<guide>.html, built from docs/*.md)."""
+    import re as _re
+    if not _re.fullmatch(r"[a-z0-9-]{1,60}", guide):
+        raise HTTPException(404)
+    f = config.FRONTEND_DIR / "site" / "docs" / f"{guide}.html"
+    if not f.is_file():
+        raise HTTPException(404)
+    return FileResponse(str(f))
 
 
 @app.get("/{slug}")

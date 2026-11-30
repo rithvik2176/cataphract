@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cataphract operations runbook · Cataphract docs</title><meta name="description" content="The production deployment is docker-compose.yml: Caddy (TLS) → cataphract (API) → PostgreSQL, plus worker replicas."><meta name="theme-color" content="#0f3b33">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=5">
+</head><body>
+<header class="top"><div class="wrap"><a class="brand" href="/home"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<nav class="nav" aria-label="Main"><a href="/web-security">Web</a><a href="/cloud-security">Cloud</a><a href="/ai-security">AI</a><a href="/features">How it works</a><a href="/pricing">Pricing</a><a href="/docs" aria-current=page>Docs</a></nav><a class="btn" href="/?login=1">Log in</a><a class="btn primary" href="/?signup=1">Start free</a></div></header>
+<main><div class="wrap doc-layout"><nav class="doc-side" aria-label="Documentation"><div class="doc-group"><h4>Start here</h4><a href="/docs">Overview</a><a href="/docs/getting-started">Getting started</a><a href="/docs/concepts">Core concepts</a></div><div class="doc-group"><h4>Testing</h4><a href="/docs/web-and-api-security">Web and API security</a><a href="/docs/ai-security">AI application security</a><a href="/docs/cloud-security">Cloud security (AWS)</a><a href="/docs/autonomous-testing">Autonomous testing</a><a href="/docs/attack-surface-and-monitoring">Attack surface and monitoring</a></div><div class="doc-group"><h4>Acting on results</h4><a href="/docs/remediation">Remediation</a><a href="/docs/intelligence-posture-compliance">Prioritization, posture, compliance</a><a href="/docs/reports-and-agency">Reports, agencies, white-label</a><a href="/docs/integrations">Integrations</a></div><div class="doc-group"><h4>Reference</h4><a href="/docs/api-reference">API reference</a><a href="/docs/plans">Plans and credits</a><a href="/docs/operations" aria-current=page>Operations (self-hosting)</a></div></nav>
+<article class="doc"><h1 id="cataphract-operations-runbook">Cataphract operations runbook</h1>
+<h2 id="deploy">Deploy</h2>
+<p>The production deployment is <code>docker-compose.yml</code>: Caddy (TLS) → <code>cataphract</code> (API) → PostgreSQL, plus <code>worker</code> replicas.</p>
+<ol>
+<li><code>cp .env.example .env</code> and set at least these:
+   - <code>CATAPHRACT_DOMAIN</code>, <code>CATAPHRACT_MASTER_KEY</code> and <code>POSTGRES_PASSWORD</code>;
+   - <code>CATAPHRACT_PLATFORM_ADMINS</code>, for operator access to <code>/#/admin</code>.</li>
+<li>Optional integrations, each listed in <code>.env.example</code>:
+   - billing: <code>CATAPHRACT_BILLING=1</code> plus the Razorpay and/or Stripe keys;
+   - SMTP;
+   - the GitHub App;
+   - <code>CATAPHRACT_AWS_PRINCIPAL_ARN</code> and AWS credentials for the Cloud division;
+   - <code>ANTHROPIC_API_KEY</code> for AI-assisted remediation;
+   - <code>CATAPHRACT_NUCLEI_BIN</code>;
+   - <code>CATAPHRACT_NVD=1</code>.</li>
+<li><code>docker compose up -d --build</code>. The app refuses to start in production if the master key or HTTPS public URL is missing, or if lab-only flags such as <code>ALLOW_PRIVATE</code> are set (<code>deploy.enforce_production_safety</code>).</li>
+<li>Webhooks to register with providers:
+   - Stripe: <code>https://&lt;domain&gt;/api/billing/stripe/webhook</code>;
+   - Razorpay: <code>https://&lt;domain&gt;/api/billing/razorpay/webhook</code>.</li>
+</ol>
+<p>Events and plan IDs are listed in <code>PRODUCT_CATALOG.md</code> and <code>billing_razorpay.py</code>.</p>
+<p>Behind Caddy, compose sets <code>CATAPHRACT_TRUST_PROXY=1</code> and <code>CATAPHRACT_PROXY_HOPS=1</code>, so per-IP limits see real client addresses. If you add a load balancer in front of Caddy, set <code>CATAPHRACT_PROXY_HOPS=2</code>. Never enable proxy trust when clients can reach the app directly.</p>
+<h2 id="back-up">Back up</h2>
+<p>Back up three things, all of them encrypted and off-host:</p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>How</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PostgreSQL</td>
+<td><code>docker compose exec db pg_dump -U cataphract -Fc cataphract &gt; cataphract-$(date +%F).dump</code> (daily; keep 30 days)</td>
+<td>All tenants' data, the subscriptions and the audit log</td>
+</tr>
+<tr>
+<td>Master key</td>
+<td>Copy <code>CATAPHRACT_MASTER_KEY</code> into your secret manager once</td>
+<td>Without it, stored repository tokens, alert URLs, test sessions and ticketing tokens can't be decrypted. Losing it can't be undone.</td>
+</tr>
+<tr>
+<td><code>/data</code> volume</td>
+<td>Snapshot the <code>cataphract-data</code> volume</td>
+<td>Repository clones and worktrees. These can be rebuilt by reconnecting repositories, so this is optional.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="restore">Restore</h2>
+<ol>
+<li>Provision the same version with the <strong>same</strong> <code>CATAPHRACT_MASTER_KEY</code>.</li>
+<li><code>docker compose up -d db</code>, then <code>docker compose exec -T db pg_restore -U cataphract -d cataphract --clean --if-exists &lt; cataphract-YYYY-MM-DD.dump</code>.</li>
+<li><code>docker compose up -d</code>.</li>
+<li>Check <code>/readyz</code> (database, scheduler and secrets must all be <code>ok</code>), then sign in as a platform admin and open <code>/#/admin</code>. Check the integration status and that the org count matches.</li>
+<li>Runs that were in flight at backup time show as failed or interrupted. Assessments, agent runs, retests and pentests are never resumed half-way; users start them again.</li>
+</ol>
+<p>Test a restore every quarter. A backup you haven't restored isn't a backup. <code>deploy/restore_drill.py</code> automates this:</p>
+<ul>
+<li>It dumps the live database and restores it into a new scratch database on the same server. The source is only read.</li>
+<li>It fails if a table is missing, if any table has more rows than the source, if any stored secret doesn't decrypt with <code>CATAPHRACT_MASTER_KEY</code>, or if the app can't initialise against the copy.</li>
+<li>The scratch database is dropped at the end; <code>--keep</code> keeps it. Exit code 0 means pass.</li>
+</ul>
+<pre><code>CATAPHRACT_DATABASE_URL=... CATAPHRACT_MASTER_KEY=... python deploy/restore_drill.py --pg-bin /usr/lib/postgresql/16/bin
+</code></pre>
+<p>Run it from any host with the PostgreSQL 16 client tools that can reach the database. Development result (2026-11-30): 44 tables and 4,171 rows restored in 4 s, PASS. The same database with a wrong master key: FAIL, as intended.</p>
+<h2 id="scale">Scale</h2>
+<ul>
+<li><strong>Web nodes</strong> (<code>CATAPHRACT_ROLE=api</code>) are stateless:</li>
+<li>sessions, rate-limit counters and queues all live in PostgreSQL;</li>
+<li>add replicas behind Caddy as needed.</li>
+<li><strong>Workers</strong> (<code>CATAPHRACT_ROLE=worker</code>):</li>
+<li>claim tasks with leases and heartbeats; one worker holds the scheduler lease;</li>
+<li><code>CATAPHRACT_WORKER_CONCURRENCY</code> sets parallel jobs per worker;</li>
+<li>use the <code>worker</code> image target, which adds headless Chromium for browser testing. Compose builds it with <code>shm_size: 256m</code>.</li>
+<li>Chromium runs with its own sandbox off (Playwright's default), so the container is the isolation boundary: non-root, read-only root filesystem, all capabilities dropped, <code>no-new-privileges</code>.</li>
+<li>Nuclei is optional. Build with <code>--build-arg NUCLEI_VERSION=&lt;x.y.z&gt; --build-arg NUCLEI_SHA256=&lt;sha256 of nuclei_&lt;x.y.z&gt;_linux_amd64.zip&gt;</code>. The build fails if the checksum doesn't match. Templates are fetched at build time, so rebuild to update them.</li>
+<li><strong>Egress:</strong> run workers on a network that only allows outbound internet. The SSRF guard blocks private and metadata ranges in code, but network policy is the second layer. Nuclei and Chromium make their own connections; Chromium is origin-pinned in code, Nuclei is not.</li>
+</ul>
+<h2 id="load-test-baseline">Load-test baseline</h2>
+<p>Measured 2026-11-30 against a single development worker (SQLite, Windows laptop) with 400 requests at 40 concurrent:</p>
+<table>
+<thead>
+<tr>
+<th>Path</th>
+<th>Throughput</th>
+<th>p50</th>
+<th>p95</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/healthz</code></td>
+<td>360 req/s</td>
+<td>100 ms</td>
+<td>121 ms</td>
+</tr>
+<tr>
+<td><code>/pricing</code> (static)</td>
+<td>183 req/s</td>
+<td>212 ms</td>
+<td>302 ms</td>
+</tr>
+</tbody>
+</table>
+<p><code>/api/catalog</code> and <code>/api/auth/state</code> returned 429 after the anonymous limit of 120 per minute per IP, as designed. This is a development baseline, not a capacity plan. Repeat the test on production hardware with PostgreSQL before sizing.</p>
+<h2 id="monitor">Monitor</h2>
+<ul>
+<li><code>/healthz</code> is liveness and <code>/readyz</code> is readiness. Caddy blocks both externally; probe them from the orchestrator.</li>
+<li>Platform admin → Overview shows scans failed in the last 24 hours, the task queue by status, payment events and integration status.</li>
+<li>Logs are structured per module, such as <code>cataphract.agents</code>, <code>cataphract.cloud</code> and <code>cataphract.pentest</code>. Alert on repeated <code>subscription expiry sweep failed</code>, <code>cloud schedule tick failed</code>, <code>ticket status sync failed</code> and <code>posture snapshot failed</code>.</li>
+</ul>
+<h2 id="incidents">Incidents</h2>
+<ul>
+<li><strong>Suspected key exposure:</strong>
+  1. rotate the provider keys, the webhook secrets and the API keys (revoke them under Settings → API keys);
+  2. rotating <code>CATAPHRACT_MASTER_KEY</code> requires re-entering every stored secret, so treat it as the last resort.</li>
+<li><strong>Abuse report against a target:</strong> look up <code>scan.start</code>, <code>agent.run_started</code> and <code>cloud.assessment_started</code> in the audit log. Each records the user, the attestation and the IP.</li>
+<li><strong>A customer can't sign in after SSO enforcement:</strong> owners keep password break-glass access by design.</li>
+</ul></article><aside class="doc-toc" aria-label="On this page"><h4>On this page</h4><a class="l2" href="#deploy">Deploy</a><a class="l2" href="#back-up">Back up</a><a class="l2" href="#restore">Restore</a><a class="l2" href="#scale">Scale</a><a class="l2" href="#load-test-baseline">Load-test baseline</a><a class="l2" href="#monitor">Monitor</a><a class="l2" href="#incidents">Incidents</a></aside></div></main>
+<footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
+<div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>
+<div><h4>Learn</h4><a href="/features">How it works</a><a href="/docs">Documentation</a><a href="/features#safety">Safety model</a></div>
+<div><h4>Company</h4><a href="/about">About</a><a href="/contact">Contact</a><a href="/?login=1">Log in</a></div></div></footer>
+
+</body></html>

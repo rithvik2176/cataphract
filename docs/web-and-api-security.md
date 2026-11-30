@@ -1,8 +1,11 @@
 # Web and API security
 
-Web scans crawl an application and test it against the **OWASP Top 10:2025**. API scans work from an OpenAPI or
-Swagger specification and test against the **OWASP API Security Top 10:2023**. Both run through the same engine and
-the same safety controls.
+Web scans crawl an application and test it for injection of every kind, broken access control, authentication and
+session flaws, SSRF, cryptography, misconfiguration and exposure, vulnerable components, business logic, error
+handling, and email and domain security. API scans work from an OpenAPI or Swagger specification and add
+cross-user authorization testing. Both run through the same engine and safety controls, and every finding is
+grouped by [vulnerability class](concepts.md#vulnerability-classes), with its OWASP Top 10 (web) or OWASP API Top 10
+mapping alongside.
 
 ## Before a scan starts
 
@@ -38,7 +41,7 @@ The `config` object of `POST /api/scans` (all fields optional):
 | `delay_ms` | 30 | 0–5000 | Delay between requests |
 | `timeout_s` | 12 | 2–60 | Per-request timeout |
 | `max_injection_points` | 40 | 0–300 | Parameters to test with injection payloads |
-| `modules` | all | `A01`–`A10` | OWASP categories to run (API scans: `API1`–`API10`, AI scans: `LLM01`–`LLM10`) |
+| `modules` | all | `A01`–`A10` | Test modules to run (API scans: `API1`–`API10`, AI scans: `LLM01`–`LLM10`) |
 | `submit_forms` | false | | Opt-in: submit POST forms. Enables stored-XSS, file-upload and brute-force-protection tests, which may create data on the target |
 | `respect_robots` | false | | Skip paths disallowed by robots.txt |
 | `check_vuln_db` | true | | Look up fingerprinted components on OSV.dev |
@@ -48,17 +51,18 @@ The `config` object of `POST /api/scans` (all fields optional):
 
 ## What a web scan tests
 
-Each module reports the tests it ran and the controls it **can't** assess from outside, so gaps are explicit.
+The web engine is organized in ten modules; a module's code is also its OWASP Top 10:2025 mapping. Each module
+reports the tests it ran and the controls it **can't** assess from outside, so gaps are explicit.
 
 | Module | Tests | Not externally assessable |
 |---|---|---|
 | **A01 Broken Access Control** | Admin and management endpoint exposure; robots.txt-disallowed paths; CORS origin reflection and credentialed wildcards; HTTP method exposure; path traversal through file-like parameters; open redirects; IDOR indicators; CSRF tokens on state-changing forms; SSRF through URL-taking parameters (cloud metadata and loopback); GraphQL checks (below) | Privilege checks between distinct roles without test accounts; server-side object ownership |
-| **A02 Security Misconfiguration** | Security headers (CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy); CSP weakness analysis; version disclosure; directory listing; exposed config, VCS, backup and credential files; default pages; TRACE; exposed API documentation | Hardening behind the web tier; patch levels of components that hide versions |
+| **A02 Security Misconfiguration** | Security headers (CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy); CSP weakness analysis; version disclosure; directory listing; exposed config, VCS, backup and credential files; default pages; TRACE; exposed API documentation; **email and domain security** (below) | Hardening behind the web tier; patch levels of components that hide versions |
 | **A03 Software Supply Chain** | JavaScript library fingerprinting with OSV.dev lookup; exposed manifests and lockfiles (and their vulnerable dependencies); end-of-life server software; CMS/generator versions; third-party script inventory and known-compromised CDN domains | Server-side dependencies that hide versions; build and signing practices |
 | **A04 Cryptographic Failures** | HTTPS and HTTP→HTTPS redirect; certificate validity, hostname and expiry; TLS 1.0/1.1; cipher strength; HSTS strength; cookie Secure flag; mixed content; forms posting over HTTP; sensitive data in URLs; secrets and API keys in pages and JavaScript | Encryption at rest; server-side password hashing |
-| **A05 Injection** | Reflected XSS (HTML context and attribute breakout); stored XSS (with `submit_forms`); SQL injection (error-based and boolean differential); OS command injection (arithmetic echo canary); template injection (expression canary); CRLF/header injection; host-header injection; DOM-XSS source→sink patterns | Blind/time-based injection in a normal scan (avoids load; attack-path validation can use a time oracle); second-order injection |
+| **A05 Injection** | Reflected XSS (HTML context and attribute breakout); stored XSS (with `submit_forms`); SQL injection (error-based and boolean differential); **NoSQL injection** (operator injection and document-database errors); **XXE** (DTD entity expansion, with `submit_forms`); OS command injection (arithmetic echo canary); template injection (expression canary); CRLF/header injection; host-header injection; DOM-XSS source→sink patterns | Blind/time-based injection in a normal scan (avoids load; attack-path validation can use a time oracle); second-order injection |
 | **A06 Insecure Design** | Rate limiting (small bounded burst); CAPTCHA on abuse-prone flows; client-controlled business fields (price, role, isAdmin); sensitive data in GET forms; file upload surfaces, plus active upload testing with `submit_forms` | Threat modelling and business-rule correctness (use [business-logic workflows](autonomous-testing.md#business-logic-workflows)) |
-| **A07 Authentication Failures** | Login surface discovery; credentials over HTTP; password autocomplete; session cookie HttpOnly/SameSite/persistence; session ID length; session IDs in URLs; JWT `alg:none` and weak-token indicators; Basic auth over cleartext; brute-force protection (active, with `submit_forms`) | Password policy and breached-password checks; MFA and session invalidation |
+| **A07 Authentication Failures** | Login surface discovery; credentials over HTTP; password autocomplete; session cookie HttpOnly/SameSite/persistence; session ID length; session IDs in URLs; JWT `alg:none` and weak-token indicators; **JWTs signed with a guessable secret**; Basic auth over cleartext; brute-force protection (active, with `submit_forms`) | Password policy and breached-password checks; MFA and session invalidation |
 | **A08 Integrity Failures** | SRI on cross-origin scripts and stylesheets; mutable CDN URLs (`@latest`, branch refs); scripts and downloads over HTTP; serialized-object indicators in cookies, parameters and hidden fields; ViewState MAC indicators | Pipeline and update signing; server-side deserialization (would need exploit payloads) |
 | **A09 Logging and Alerting Failures** | Public log files; debug consoles and profilers (Werkzeug, Symfony, ELMAH, pprof, actuator); debug-mode pages; security.txt; CSP/Report-To/NEL reporting | Whether failures are logged; alerting and log integrity |
 | **A10 Exceptional Conditions** | Bad percent-encoding and null bytes; parameter type confusion; oversized values (bounded); unknown methods; malformed JSON; stack traces, internal paths and unhandled 5xx anywhere in the scan | Fail-open behaviour of internal dependencies; cleanup on errors |
@@ -77,6 +81,44 @@ Every GraphQL endpoint found (common paths plus endpoints referenced in JavaScri
 | `A06-GQL-BATCHING` | Arrays of operations accepted, bypassing per-request rate limits |
 | `A06-GQL-NO-DEPTH-LIMIT` | A 12-level query accepted (introspection types only, at no cost to the server) |
 | `A01-GQL-UNAUTH-DATA` | User, account or order fields answer anonymously; critical when credential fields hold values. Samples are masked |
+
+### NoSQL injection
+
+Two tests run on every injection point:
+
+- **Operator injection:** the parameter is sent as `param[$eq]=<random>` and `param[$ne]=<random>`. A server that passes
+  request objects into a MongoDB-style query answers "nothing matches" and "everything matches"; a server that ignores
+  the operator syntax answers both the same way. Each variant must be stable on repeat, so pages that change on every
+  load never trigger it. Reported as *potential* (`A05-NOSQLI-OPERATOR`).
+- **Document-database errors:** quote characters that produce a MongoDB error absent from the baseline
+  (`A05-NOSQLI-ERROR`, confirmed).
+
+### XML external entities (XXE)
+
+With `submit_forms` on, POST endpoints receive an XML body declaring two harmless internal entities that are referenced
+side by side. Their joined value can only appear in the response if the parser expanded the DTD, so a match confirms
+entity processing (`A05-XXE-ENTITY`). No external entity, file path or URL is ever sent, so nothing is read or fetched.
+
+### Guessable JWT secrets
+
+For every HS256/384/512 JWT the application issues (in cookies or pages), Cataphract recomputes the token's own
+signature **offline** with a list of well-known default and tutorial secrets. A match (`A07-JWT-WEAK-SECRET`, critical)
+means anyone can mint tokens for any user. Nothing is sent to the target and no forged token is used; the report shows
+only the secret's length and first two characters.
+
+### Email and domain security
+
+From public DNS only (nothing is sent to the target), for the target's registrable domain:
+
+| Check | Finds |
+|---|---|
+| `DOM-SPF-MISSING`, `DOM-SPF-MULTIPLE` | No SPF record, or several (which receivers treat as an error) |
+| `DOM-SPF-PASS-ALL`, `DOM-SPF-NEUTRAL` | SPF ending in `+all` (anyone may send as you) or `?all` |
+| `DOM-DMARC-MISSING`, `DOM-DMARC-NONE` | No DMARC policy, or a monitor-only `p=none` |
+| `DOM-CAA-MISSING` | Any certificate authority may issue certificates for the domain |
+| `DOM-DNSSEC-OFF` | DNS answers for the domain are unsigned (informational) |
+
+IP-address targets and private or test names (`.local`, `.test`, `localhost`) are skipped.
 
 ### File uploads (opt-in)
 

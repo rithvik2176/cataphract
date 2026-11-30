@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Autonomous testing · Cataphract docs</title><meta name="description" content="Two features go beyond a single scan:"><meta name="theme-color" content="#0f3b33">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=5">
+</head><body>
+<header class="top"><div class="wrap"><a class="brand" href="/home"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<nav class="nav" aria-label="Main"><a href="/web-security">Web</a><a href="/cloud-security">Cloud</a><a href="/ai-security">AI</a><a href="/features">How it works</a><a href="/pricing">Pricing</a><a href="/docs" aria-current=page>Docs</a></nav><a class="btn" href="/?login=1">Log in</a><a class="btn primary" href="/?signup=1">Start free</a></div></header>
+<main><div class="wrap doc-layout"><nav class="doc-side" aria-label="Documentation"><div class="doc-group"><h4>Start here</h4><a href="/docs">Overview</a><a href="/docs/getting-started">Getting started</a><a href="/docs/concepts">Core concepts</a></div><div class="doc-group"><h4>Testing</h4><a href="/docs/web-and-api-security">Web and API security</a><a href="/docs/ai-security">AI application security</a><a href="/docs/cloud-security">Cloud security (AWS)</a><a href="/docs/autonomous-testing" aria-current=page>Autonomous testing</a><a href="/docs/attack-surface-and-monitoring">Attack surface and monitoring</a></div><div class="doc-group"><h4>Acting on results</h4><a href="/docs/remediation">Remediation</a><a href="/docs/intelligence-posture-compliance">Prioritization, posture, compliance</a><a href="/docs/reports-and-agency">Reports, agencies, white-label</a><a href="/docs/integrations">Integrations</a></div><div class="doc-group"><h4>Reference</h4><a href="/docs/api-reference">API reference</a><a href="/docs/plans">Plans and credits</a><a href="/docs/operations">Operations (self-hosting)</a></div></nav>
+<article class="doc"><h1 id="autonomous-testing">Autonomous testing</h1>
+<p>Two features go beyond a single scan:</p>
+<ul>
+<li><strong>Agent runs</strong>: a team of specialised agents assesses a target end to end, sharing one map of the application, with
+  budgets and human approval checkpoints.</li>
+<li><strong>Attack-path validation</strong>: starting from a completed scan, Cataphract re-exploits proven findings and chains them
+  into end-to-end attacks with evidence.</li>
+</ul>
+<p>Both need Professional (<code>web.autonomous_pentest</code>, 20 credits per run). The high-impact opt-ins below need Enterprise
+(<code>web.pentest_high_impact</code>).</p>
+<h2 id="agent-runs">Agent runs</h2>
+<p><code>POST /api/agent-runs</code> (member) starts a run. Only one run per asset at a time.</p>
+<table>
+<thead>
+<tr>
+<th>Agent</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Reconnaissance</td>
+<td>Validates scope, fingerprints the stack, runs configuration checks and looks for API specifications</td>
+</tr>
+<tr>
+<td>Application Mapping</td>
+<td>Builds the shared inventory of pages, forms, parameters and endpoints (including JavaScript-rendered ones with browser testing)</td>
+</tr>
+<tr>
+<td>Authentication Testing</td>
+<td>Tests login, session handling and access control on the mapped application</td>
+</tr>
+<tr>
+<td>API Testing</td>
+<td>Tests API authorization across users (BOLA/BFLA), authentication, injection, SSRF and inventory, with the identities you supply</td>
+</tr>
+<tr>
+<td>Injection Testing</td>
+<td>Tests mapped parameters for SQL, command, template and script injection</td>
+</tr>
+<tr>
+<td>Business Logic Testing</td>
+<td>Checks design controls and replays your workflows for step skipping and value tampering</td>
+</tr>
+<tr>
+<td>Exploitation Validation</td>
+<td>Re-exploits proven findings and chains them into evidence-backed attack paths</td>
+</tr>
+<tr>
+<td>Vulnerability Analyst</td>
+<td>De-duplicates and correlates findings across engines and assigns evidence-based confidence</td>
+</tr>
+<tr>
+<td>Reporting</td>
+<td>Produces the report, including coverage and what was <strong>not</strong> tested</td>
+</tr>
+</tbody>
+</table>
+<p><code>GET /api/agents</code> lists them.</p>
+<h3 id="request">Request</h3>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>target</code></td>
+<td>required</td>
+<td>URL in scope</td>
+</tr>
+<tr>
+<td><code>authorized</code></td>
+<td>false</td>
+<td>Must be <code>true</code></td>
+</tr>
+<tr>
+<td><code>headers</code></td>
+<td>{}</td>
+<td>Test session for the main identity (encrypted at rest, never returned)</td>
+</tr>
+<tr>
+<td><code>identities</code></td>
+<td>[]</td>
+<td>Up to 5 test accounts <code>{name, role, headers}</code> for cross-user tests</td>
+</tr>
+<tr>
+<td><code>api_spec_url</code></td>
+<td>–</td>
+<td>OpenAPI spec for the API agent</td>
+</tr>
+<tr>
+<td><code>workflows</code></td>
+<td>[]</td>
+<td>Business-logic workflows (below). Require <code>allow_writes</code></td>
+</tr>
+<tr>
+<td><code>allow_writes</code></td>
+<td>false</td>
+<td>Permit tests that change data (still approval-gated)</td>
+</tr>
+<tr>
+<td><code>allow_token_forgery</code></td>
+<td>false</td>
+<td>High-impact: forge session tokens with a harvested signing key (Enterprise)</td>
+</tr>
+<tr>
+<td><code>allow_command_execution</code></td>
+<td>false</td>
+<td>High-impact: run read-only OS commands through command injection (Enterprise)</td>
+</tr>
+<tr>
+<td><code>allow_cloud_credential_access</code></td>
+<td>false</td>
+<td>High-impact: read cloud credentials through SSRF (Enterprise)</td>
+</tr>
+<tr>
+<td><code>max_minutes</code></td>
+<td>30</td>
+<td>5–120. Time budget. Time spent waiting for approval doesn't count</td>
+</tr>
+<tr>
+<td><code>max_requests</code></td>
+<td>3000</td>
+<td>200–10000. Request budget across all agents</td>
+</tr>
+</tbody>
+</table>
+<h3 id="approvals">Approvals</h3>
+<p>Steps that write data or are high-impact pause the run at a <strong>checkpoint</strong> (status <code>awaiting_approval</code>). They're
+requested together, so one admin decision unblocks the run:</p>
+<ul>
+<li><strong>Business-logic writes</strong>: replaying your workflows with tampered values.</li>
+<li><strong>High-impact validation</strong>: the opt-ins you enabled.</li>
+</ul>
+<p>An <code>admin</code> decides with <code>POST /api/agent-runs/{run_id}/approvals/{approval_id}</code> and <code>{"approve": true|false}</code>. A
+declined or unanswered checkpoint (expired after one hour) skips those steps, and the report says so. Approvals are
+always a person's decision; the platform never approves its own steps.</p>
+<h3 id="following-a-run">Following a run</h3>
+<p><code>GET /api/agent-runs/{id}</code> returns the run with its <strong>trace</strong>: every agent step, what it did, the evidence, and the
+budget used. Runs end <code>completed</code>, <code>failed</code> or <code>cancelled</code> (<code>POST /api/agent-runs/{id}/cancel</code>). Runs are never
+resumed half-way. On a multi-node deployment, a run whose worker dies is handed to another worker and started again
+(at most 2 attempts). On a single-node deployment, a restart marks the run failed with "Interrupted by a server
+restart; start the assessment again".</p>
+<h3 id="business-logic-workflows">Business-logic workflows</h3>
+<p>Scanners can't know what a workflow is supposed to enforce, so you describe the flows that matter (checkout, approval,
+transfer) as ordered requests made with a test account:</p>
+<pre><code class="language-json">&quot;workflows&quot;: [{&quot;name&quot;: &quot;checkout&quot;,
+  &quot;steps&quot;: [{&quot;method&quot;: &quot;POST&quot;, &quot;path&quot;: &quot;/cart/add&quot;,     &quot;body&quot;: {&quot;sku&quot;: &quot;A1&quot;, &quot;quantity&quot;: 1}},
+            {&quot;method&quot;: &quot;POST&quot;, &quot;path&quot;: &quot;/checkout/pay&quot;, &quot;body&quot;: {&quot;card&quot;: &quot;test&quot;}},
+            {&quot;method&quot;: &quot;POST&quot;, &quot;path&quot;: &quot;/checkout/confirm&quot;, &quot;body&quot;: {&quot;order&quot;: &quot;current&quot;, &quot;total&quot;: 499}}]}]
+</code></pre>
+<p>Up to 5 workflows of up to 8 steps; methods GET, POST, PUT or PATCH (never DELETE); every step must stay on the target
+origin. After approval, the agent:</p>
+<ol>
+<li>replays the full flow to get a baseline for the final step;</li>
+<li><strong>step skipping</strong>: sends the final step alone. If it succeeds as the full flow did, the server doesn't enforce the
+   sequence (for example, confirming an order without paying);</li>
+<li><strong>value tampering</strong>: sets numeric business fields of the final step (price, amount, quantity, discount, total and
+   similar) to 0 and to a negative value. If the server accepts and echoes them, it trusts client values.</li>
+</ol>
+<p>Use test accounts and synthetic data.</p>
+<h2 id="attack-path-validation">Attack-path validation</h2>
+<p>After a web or API scan completes, an <code>admin</code> can open <strong>Attack paths</strong> on the scan, or call
+<code>POST /api/scans/{scan_id}/pentest</code>, to chain the proven findings. Each step is shown with evidence and its MITRE
+ATT&amp;CK technique.</p>
+<table>
+<thead>
+<tr>
+<th>Starting point</th>
+<th>What Cataphract tries</th>
+<th>Opt-in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Path traversal</td>
+<td>Reads application files (<code>.env</code>, <code>config.py</code>, <code>settings.py</code>, <code>wp-config.php</code> and more, also via <code>/proc/self/cwd</code>), then harvests secrets</td>
+<td>–</td>
+</tr>
+<tr>
+<td>Exposed file or client-side secret</td>
+<td>Downloads it and harvests working credentials</td>
+<td>–</td>
+</tr>
+<tr>
+<td>SQL injection</td>
+<td>Builds a boolean oracle (or a time-based one for blind cases), fingerprints SQLite, MySQL or PostgreSQL, lists tables and counts rows in sensitive ones. <strong>Row values are never extracted</strong></td>
+<td>–</td>
+</tr>
+<tr>
+<td>Command injection</td>
+<td>Runs exactly <code>id</code>, <code>whoami</code> and <code>uname -a</code></td>
+<td><code>allow_command_execution</code></td>
+</tr>
+<tr>
+<td>SSRF reaching cloud metadata</td>
+<td>Reads the instance role name and its temporary credentials, masked</td>
+<td><code>allow_cloud_credential_access</code></td>
+</tr>
+<tr>
+<td>Harvested signing key + a low-privilege session you supply</td>
+<td>Checks the key signs your session, forges an admin token, and shows a privileged endpoint going from 403 to 200</td>
+<td><code>allow_token_forgery</code></td>
+</tr>
+<tr>
+<td>XSS + session cookie without HttpOnly; CORS reflecting any origin with credentials</td>
+<td>Correlated into an <em>inferred</em> session-hijack or data-theft path (no requests)</td>
+<td>–</td>
+</tr>
+</tbody>
+</table>
+<p>Request fields: <code>authorized</code>, <code>max_requests</code> (default 1500), <code>headers</code> (a low-privilege session), and the three opt-ins.</p>
+<p>Paths are <strong>proven</strong> (every step demonstrated) or <strong>inferred</strong> (a step wasn't attempted, for example because its
+opt-in was off). An inferred path names the missing step and why.</p>
+<h3 id="rules-of-engagement-enforced-in-code">Rules of engagement (enforced in code)</h3>
+<ul>
+<li><strong>Scope:</strong> the scan's own origin only. Redirects are never followed; every URL is checked before it's sent.</li>
+<li><strong>Read-only:</strong> GET requests, plus replaying the exact form a finding was proven on. Nothing is created, changed or
+  deleted.</li>
+<li><strong>Loot stays in memory:</strong> harvested secrets, forged tokens and cloud keys are never stored or shown unmasked, and are
+  never used against any other service.</li>
+<li><strong>Controls:</strong> a request budget, cancellation (<code>POST /api/pentests/{id}/cancel</code>), admin-only access, and an audit
+  entry recording which opt-ins were used.</li>
+</ul></article><aside class="doc-toc" aria-label="On this page"><h4>On this page</h4><a class="l2" href="#agent-runs">Agent runs</a><a class="l2" href="#attack-path-validation">Attack-path validation</a></aside></div></main>
+<footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
+<div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>
+<div><h4>Learn</h4><a href="/features">How it works</a><a href="/docs">Documentation</a><a href="/features#safety">Safety model</a></div>
+<div><h4>Company</h4><a href="/about">About</a><a href="/contact">Contact</a><a href="/?login=1">Log in</a></div></div></footer>
+
+</body></html>
