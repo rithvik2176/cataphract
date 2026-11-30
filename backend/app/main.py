@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import assets, config, db, entitlements, report, security, store
 from .scan_gate import plan_scan
@@ -16,7 +16,9 @@ from .net import TargetError, normalize_target, validate_url
 from .orchestrator import get_manager
 
 PUBLIC_API = {"/api/auth/state", "/api/auth/login", "/api/auth/register", "/api/auth/sso/start", "/api/billing/stripe/webhook",
-              "/api/catalog", "/api/billing/razorpay/webhook"}
+              "/api/catalog", "/api/billing/razorpay/webhook", "/api/contact"}
+SITE_PAGES = {"home": "index", "pricing": "pricing", "web-security": "web-security", "cloud-security": "cloud-security",
+              "ai-security": "ai-security", "features": "features", "docs": "docs", "about": "about", "contact": "contact"}
 SIGNED_WEBHOOKS = {"/api/billing/stripe/webhook", "/api/billing/razorpay/webhook"}  # authenticated by signature, not session/CSRF
 
 
@@ -319,6 +321,40 @@ def api_report(scan_id: str, fmt: str, request: Request, download: int = 0):
 
 
 app.mount("/static", StaticFiles(directory=str(config.FRONTEND_DIR)), name="static")
+
+
+class ContactIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    email: str = Field(max_length=200)
+    company: str = Field("", max_length=120)
+    topic: str = Field("Other", max_length=60)
+    message: str = Field(min_length=1, max_length=4000)
+
+
+@app.post("/api/contact", status_code=201)
+def contact(body: ContactIn, request: Request):
+    """Public contact form. Stored for platform admins (no outbound e-mail is triggered by visitors); rate-limited per IP
+    by the guard middleware and capped per IP per day here."""
+    import time as _t
+    ip = security.client_ip(request)
+    if not security.EMAIL_RX.match(body.email.strip().lower()):
+        raise HTTPException(400, "Enter a valid e-mail address")
+    if store.q("SELECT COUNT(*) AS n FROM contact_requests WHERE ip=? AND created>?", (ip, _t.time() - 86400), one=True)["n"] >= 5:
+        raise HTTPException(429, "Too many messages today; please try again tomorrow")
+    store.x("INSERT INTO contact_requests (id, name, email, company, topic, message, ip, created) VALUES (?,?,?,?,?,?,?,?)",
+            (store.new_id("msg"), body.name.strip(), body.email.strip().lower(), body.company.strip(), body.topic.strip(),
+             body.message.strip(), ip, _t.time()))
+    return {"ok": True}
+
+
+@app.get("/{slug}")
+def site_page(slug: str):
+    """Public marketing pages at clean URLs; anything else falls through to the console SPA."""
+    if slug in SITE_PAGES:
+        return FileResponse(str(config.FRONTEND_DIR / "site" / f"{SITE_PAGES[slug]}.html"))
+    if slug.startswith("api"):
+        raise HTTPException(404)
+    return FileResponse(str(config.FRONTEND_DIR / "index.html"))
 
 
 @app.get("/{path:path}")

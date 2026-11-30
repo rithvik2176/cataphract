@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud security (AWS) · Cataphract</title><meta name="description" content="Read-only AWS configuration, IAM and attack-path analysis."><meta name="theme-color" content="#0f3b33">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=3">
+</head><body>
+<header class="top"><div class="wrap"><a class="brand" href="/home"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<nav class="nav" aria-label="Main"><a href="/web-security">Web</a><a href="/cloud-security" aria-current=page>Cloud</a><a href="/ai-security">AI</a><a href="/features">How it works</a><a href="/pricing">Pricing</a><a href="/docs">Docs</a></nav><a class="btn" href="/?login=1">Log in</a><a class="btn primary" href="/?signup=1">Start free</a></div></header>
+<main><section class="hero"><div class="wrap"><div class="eyebrow">Cloud security · AWS</div>
+<h1 style="margin-top:14px;max-width:900px">Read-only access. Real attack paths.</h1><p class="lede" style="margin-top:22px">Connect an account with a CloudFormation role that uses AWS's own SecurityAudit and ViewOnlyAccess policies. Cataphract refuses every API call that is not a read, and never reads object contents or secret values.</p>
+<div class="cta" style="display:flex;gap:12px;margin-top:28px"><a class="btn primary lg" href="/?signup=1">Start free</a><a class="btn lg" href="/pricing">Plans</a></div></div></section>
+<div class="micro"></div>
+<section><div class="wrap split"><div><h2>What it tests</h2><p class="lede" style="margin-top:14px">Temporary credentials for each assessment, scoped by an external ID unique to your organization. Services the role cannot read are reported as unknown, never as secure.</p></div><dl class="ledger"><div><dt>Configuration</dt><dd>Root and user MFA, old keys, public S3, internet-open security groups, IMDSv1, public or unencrypted databases and volumes, CloudTrail, KMS rotation.</dd></div><div><dt>IAM analysis</dt><dd>Administrator principals, privilege-escalation primitives, roles anyone can assume, cross-account trust without an external ID.</dd></div><div><dt>Attack paths</dt><dd>Internet → exposed instance → instance role → data store, with the policy statement behind every step.</dd></div><div><dt>Fixes</dt><dd>Every finding includes a proposed CLI command or policy, collected into a review script. Nothing is applied for you.</dd></div><div><dt>Monitoring</dt><dd>Scheduled assessments with alerts on new findings to e-mail, Slack, Discord, Teams or a signed webhook.</dd></div></dl></div></section>
+<section style="padding-top:0"><div class="wrap"><h2 style="margin-bottom:20px">By plan</h2><div data-division="cloud">Loading…</div></div></section></main>
+<footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
+<div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>
+<div><h4>Learn</h4><a href="/features">How it works</a><a href="/docs">Documentation</a><a href="/features#safety">Safety model</a></div>
+<div><h4>Company</h4><a href="/about">About</a><a href="/contact">Contact</a><a href="/?login=1">Log in</a></div></div></footer>
+<script src="/static/site/site.js?v=2"></script>
+</body></html>

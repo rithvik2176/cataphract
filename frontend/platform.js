@@ -50,7 +50,8 @@
     const el = document.getElementById("auth-screen");
     if (!el.hidden) return;
     el.hidden = false;
-    let mode = signupOpen ? "register" : "login";
+    const qs = new URLSearchParams(location.search);
+    let mode = qs.has("login") ? "login" : qs.has("signup") && signupOpen ? "register" : signupOpen ? "register" : "login";
     const ssoErr = new URLSearchParams(location.search).get("sso_error");
     if (ssoErr) { mode = "sso"; history.replaceState(null, "", "/"); }
     const draw = () => {

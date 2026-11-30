@@ -78,6 +78,13 @@ CREATE TABLE IF NOT EXISTS audit (
 """
 
 
+CONTACT_SCHEMA = """
+CREATE TABLE IF NOT EXISTS contact_requests (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, company TEXT, topic TEXT, message TEXT NOT NULL, ip TEXT,
+  created {FLOAT} NOT NULL, handled INTEGER NOT NULL DEFAULT 0)
+"""
+
+
 def init():
     d = db.database()
     d.script(SCHEMA)
@@ -104,6 +111,7 @@ def init():
     nvd.init()
     from . import billing_razorpay
     billing_razorpay.init()
+    d.script(CONTACT_SCHEMA)
 
 
 def new_id(prefix: str) -> str:

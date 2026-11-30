@@ -170,6 +170,13 @@ def jobs(request: Request, status: str = "failed", limit: int = 100):
     return {"tasks": rows, "scans": scans}
 
 
+@router.get("/contact-requests")
+def contact_requests(request: Request, limit: int = 100):
+    require_admin(request)
+    return store.q("SELECT id, name, email, company, topic, message, created, handled FROM contact_requests ORDER BY created DESC LIMIT ?",
+                   (max(1, min(limit, 500)),))
+
+
 @router.get("/billing-events")
 def billing_events(request: Request, limit: int = 100):
     require_admin(request)
