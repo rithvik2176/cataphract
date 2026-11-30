@@ -77,7 +77,7 @@
           ${can("admin") ? `<button class="btn primary" data-approve="${esc(a.id)}">Approve</button><button class="btn" data-reject="${esc(a.id)}">Reject</button>` : '<span class="small dim">An admin must decide</span>'}</div>`).join("")}
         <div class="hint">Unapproved steps are skipped after one hour; the rest of the assessment continues.</div></div></div>` : ""}
       ${rep.headline ? `<div class="card" style="margin-bottom:16px"><div class="card-b"><div class="ftitle" style="font-size:16px">${esc(rep.headline)}</div>
-        <div class="row small" style="margin-top:8px;gap:14px">${["critical", "high", "medium", "low"].map((k) => `<span>${sev(k)} ${rep.counts[k] || 0}</span>`).join("")}
+        <div class="row small" style="margin-top:8px;gap:8px 14px;flex-wrap:wrap">${["critical", "high", "medium", "low"].map((k) => `<span>${sev(k)} ${rep.counts[k] || 0}</span>`).join("")}
           <span>${rep.counts.validated || 0} validated</span><span>${rep.counts.attack_paths || 0} attack path(s)</span></div></div></div>` : ""}
       <div class="grid g-2" style="align-items:start">
         <div class="card"><div class="card-h"><h2>Execution trace</h2><div class="grow"></div><span class="small muted">${(r.steps || []).length} steps</span></div>

@@ -522,9 +522,9 @@
           ${members.map((m) => `<div class="row" style="padding:5px 0"><span class="grow">${esc(m.email)}</span>
             ${admin && m.id !== me.user.id ? `<select class="inp" style="width:110px;height:30px" data-role="${esc(m.id)}">${["viewer", "member", "admin", "owner"].map((r) => `<option ${r === m.role ? "selected" : ""}>${r}</option>`).join("")}</select>
             <button class="btn ghost danger" data-rm="${esc(m.id)}">Remove</button>` : `<span class="tag">${esc(m.role)}</span>`}</div>`).join("")}
-          ${admin ? `<form id="add-member" class="row" style="margin-top:12px;flex-wrap:wrap"><input class="inp" name="email" type="email" placeholder="email" required style="flex:1;min-width:160px">
+          ${admin ? `<form id="add-member" class="row" style="margin-top:12px;flex-wrap:wrap"><input class="inp" name="email" type="email" placeholder="email" required style="flex:1 1 220px;min-width:0">
             <select class="inp" name="role" style="width:110px"><option>member</option><option>viewer</option><option>admin</option></select>
-            <input class="inp" name="password" type="password" placeholder="initial password (new users)" autocomplete="new-password" style="flex:1;min-width:160px"><button class="btn">Add</button></form>` : ""}
+            <input class="inp" name="password" type="password" placeholder="initial password (new users)" autocomplete="new-password" style="flex:1 1 220px;min-width:0"><button class="btn">Add</button></form>` : ""}
         </div></div>
       </div>
       <div class="card" style="margin-top:16px" id="billing-card"><div class="card-h"><h2>Plan &amp; usage</h2></div><div class="card-b small muted">Loading…</div></div>

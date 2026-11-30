@@ -12,7 +12,7 @@ colors:
   ink: "#13201c"
   ink-2: "#33433d"
   muted: "#56655e"
-  dim: "#74817a"
+  dim: "#616d66"
   intaglio: "#0f3b33"
   intaglio-2: "#18504a"
   intaglio-tint: "#dfe8e2"

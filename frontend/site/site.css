@@ -4,7 +4,7 @@
 @font-face { font-family: "Red Hat Mono"; font-weight: 300 700; font-display: swap; src: url("../fonts/red-hat-mono-latin.woff2") format("woff2"); }
 :root {
   --paper: #eef1ea; --paper-2: #e6eae2; --sheet: #f8f9f5; --sheet-2: #f1f4ee; --line: #cfd6cc; --line-2: #b6c1b7;
-  --ink: #13201c; --ink-2: #33433d; --muted: #56655e; --dim: #74817a;
+  --ink: #13201c; --ink-2: #33433d; --muted: #56655e; --dim: #616d66;
   --intaglio: #0f3b33; --intaglio-2: #18504a; --tint: #dfe8e2; --seal: #7a1f3d; --serial: #c8102e; --steel: #2c4f6e; --ok: #2f6b47;
   --sans: "Libre Franklin", "Segoe UI", system-ui, sans-serif; --mono: "Red Hat Mono", ui-monospace, Consolas, monospace;
   --wrap: 1160px;

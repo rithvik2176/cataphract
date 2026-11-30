@@ -28,7 +28,7 @@
         ${r.controls.map((c) => `<tr><td><b class="mono">${esc(c.control)}</b><div class="small">${esc(c.name)}</div></td>
           <td><span class="${LABEL[c.status][1]}">${esc(LABEL[c.status][0])}</span></td>
           <td class="mono">${c.open_issues}</td>
-          <td class="small">${c.examples.map((x) => `${sev(x.severity)} ${esc(x.title)}`).join("<br>") || (c.status === "not_assessed" ? '<span class="dim">No assessment covered this control yet.</span>' : "")}</td></tr>`).join("")}
+          <td class="small cmp-ex">${c.examples.map((x) => `${sev(x.severity)} ${esc(x.title)}`).join("<br>") || (c.status === "not_assessed" ? '<span class="dim">No assessment covered this control yet.</span>' : "")}</td></tr>`).join("")}
         </tbody></table></div>`;
     view.onclick = (e) => { const b = e.target.closest("[data-fw]"); if (b) viewCompliance(b.dataset.fw); };
   }

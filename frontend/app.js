@@ -72,6 +72,8 @@
     $("#view").onclick = null;
     $("#view").onchange = null;
     closeDrawer();
+    const v = $("#view");  // restart the short view-enter fade on every navigation
+    v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter");
     const h = location.hash.replace(/^#/, "") || "/";
     const parts = h.split("/").filter(Boolean);
     $$(".nav a[data-nav]").forEach((a) => a.classList.remove("active"));
