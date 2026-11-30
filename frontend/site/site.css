@@ -38,7 +38,7 @@ a { color: var(--steel); }
 h1, h2, h3 { color: var(--intaglio); margin: 0; letter-spacing: -.02em; }
 h1 { font-size: clamp(40px, 6vw, 72px); line-height: 1.02; font-weight: 800; }
 h2 { font-size: clamp(28px, 3.4vw, 40px); line-height: 1.1; font-weight: 800; }
-h3 { font-size: 19px; line-height: 1.25; font-weight: 750; letter-spacing: -.01em; }
+h3, h2.h3 { font-size: 19px; line-height: 1.25; font-weight: 750; letter-spacing: -.01em; }
 .lede { font-size: clamp(17px, 1.6vw, 20px); color: var(--ink-2); max-width: 680px; }
 section { padding: 88px 0; }
 section.tight { padding: 56px 0; }
@@ -66,7 +66,7 @@ section.tight { padding: 56px 0; }
 .cert li small { color: var(--muted); font-size: 13px; }
 .cert .tag { display: inline-block; font: 700 11px var(--sans); letter-spacing: .08em; text-transform: uppercase; padding: 2px 8px; border: 1px solid var(--seal); color: var(--seal); border-radius: 2px; }
 .cert .foot { border-top: 1px dashed var(--line-2); margin-top: 6px; padding-top: 12px; font-size: 13px; color: var(--ink-2); }
-.example { font: 600 11px var(--mono); color: var(--dim); letter-spacing: .08em; text-transform: uppercase; margin-top: 10px; text-align: right; }
+.example { font: 600 11px var(--mono); color: var(--muted); letter-spacing: .08em; text-transform: uppercase; margin-top: 10px; text-align: right; }
 
 /* blocks */
 .cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border: 1px solid var(--line-2); background: var(--sheet); }
@@ -117,7 +117,7 @@ table.cmp th, table.cmp td { padding: 10px 14px; border-bottom: 1px solid var(--
 table.cmp thead th { font: 700 11px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); border-bottom: 2px solid var(--intaglio); }
 table.cmp td.c { text-align: center; color: var(--intaglio); font-weight: 800; }
 table.cmp td small { display: block; color: var(--muted); font-size: 12px; }
-table.cmp tr.soonrow td { color: var(--dim); }
+table.cmp tr.soonrow td { color: var(--muted); }
 .faq details { border-bottom: 1px solid var(--line); padding: 16px 0; }
 .faq summary { font-weight: 700; cursor: pointer; color: var(--ink); }
 .faq p { color: var(--ink-2); margin: 10px 0 0; max-width: 760px; }

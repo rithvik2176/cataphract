@@ -12,7 +12,7 @@ def page(slug, title, desc, body, scripts=False):
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title><meta name="description" content="{desc}"><meta name="theme-color" content="#0f3b33">
-<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=3">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=4">
 </head><body>
 <header class="top"><div class="wrap"><a class="brand" href="/home"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
 <nav class="nav" aria-label="Main">{nav}</nav><a class="btn" href="/?login=1">Log in</a><a class="btn primary" href="/?signup=1">Start free</a></div></header>
@@ -22,14 +22,14 @@ def page(slug, title, desc, body, scripts=False):
 <div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>
 <div><h4>Learn</h4><a href="/features">How it works</a><a href="/docs">Documentation</a><a href="/features#safety">Safety model</a></div>
 <div><h4>Company</h4><a href="/about">About</a><a href="/contact">Contact</a><a href="/?login=1">Log in</a></div></div></footer>
-{'<script src="/static/site/site.js?v=2"></script>' if scripts else ""}
+{'<script src="/static/site/site.js?v=3"></script>' if scripts else ""}
 </body></html>
 """
 
 
 SEAL = '<img class="seal" src="/static/brand/seal.svg" alt="Proven">'
 CERT = f"""<div class="cert"><div class="head"><span class="serial">F·4E21C9</span><span class="tag">Proven</span>{SEAL}</div>
-<h3 style="margin-bottom:16px">SQL injection reaches the customer database</h3>
+<h2 class="h3" style="margin-bottom:16px">SQL injection reaches the customer database</h2>
 <ol><li><b>Injection confirmed</b><small>Error-based SQL injection in <span class="mono">GET /product?id</span></small></li>
 <li><b>Re-exploited in isolation</b><small>Database engine and table names read through the same parameter</small></li>
 <li><b>Sensitive tables reachable</b><small><span class="mono">users</span>, <span class="mono">api_keys</span>: names and row counts only, never row values</small></li></ol>

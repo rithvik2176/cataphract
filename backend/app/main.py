@@ -89,6 +89,9 @@ async def guard(request: Request, call_next):
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["Referrer-Policy"] = "no-referrer"
     resp.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    if config.PRODUCTION and config.PUBLIC_URL.startswith("https://"):
+        # Also set by the bundled Caddy config; repeated here so deployments behind any other proxy keep it.
+        resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     if path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-store"
     if path.endswith("report.html"):

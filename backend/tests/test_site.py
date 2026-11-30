@@ -49,3 +49,14 @@ def test_pricing_data_marks_unimplemented():
                 assert "implemented" in pub["capabilities"][cap]
     js = (SITE / "site.js").read_text(encoding="utf-8")
     assert "capOk" in js and "Not available yet" in js            # unimplemented capabilities are never listed as included
+
+
+def test_hsts_only_in_production_over_https(monkeypatch):
+    from app import config
+    tc = TestClient(app)
+    assert "strict-transport-security" not in tc.get("/").headers          # development: never pin HSTS on localhost
+    monkeypatch.setattr(config, "PRODUCTION", True)
+    monkeypatch.setattr(config, "PUBLIC_URL", "https://app.example.test")
+    assert tc.get("/").headers["strict-transport-security"].startswith("max-age=31536000")
+    monkeypatch.setattr(config, "PUBLIC_URL", "http://app.example.test")
+    assert "strict-transport-security" not in tc.get("/").headers

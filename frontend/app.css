@@ -389,7 +389,7 @@ details.adv[open] summary svg { transform: rotate(90deg); }
 .auth-card .brand { padding: 0 0 20px; }
 .auth-card .brand .mark { width: 46px; height: 46px; color: var(--intaglio); }
 .auth-card .brand b { color: var(--intaglio); font-size: 17px; }
-.auth-card .brand span { color: var(--muted); }
+.auth-card .brand span { color: var(--muted); font-size: 12px; }
 .auth-card h2 { margin: 0 0 16px; font-size: 19px; letter-spacing: -.01em; color: var(--fg); }
 .auth-card .lbl { margin-top: 12px; }
 .auth-err { color: var(--err); font-size: 13px; min-height: 18px; margin-top: 8px; }

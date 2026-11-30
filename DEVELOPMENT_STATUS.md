@@ -411,3 +411,33 @@ This file records what exists and how complete it is. Status labels:
   - a load test on production hardware.
 
   Both need a running Docker host. The development load-test baseline is in `docs/OPERATIONS.md`.
+
+## 16. Pre-deployment rehearsal (2026-11-30)
+
+Everything that can be checked without Docker or real third-party accounts:
+
+- **Agency flows, live:**
+  - create a client; it is listed with the owner role;
+  - an invalid colour is rejected (400), and HTML in a brand name is escaped on scan and executive reports;
+  - switching into a client works, and the client inherits the agency brand;
+  - a client creating its own client is refused (400).
+- **Billing on, as a new customer:**
+  - Free orgs get 402s that name the required tier (executive reports, agency, white-label). Free credits: 13.
+  - The 14-day Professional trial unlocks executive reports but not agency (Enterprise). A second trial is refused (409).
+  - Checkout without payment keys returns "not configured" instead of a fake success, and unconfigured webhooks return 404.
+  - The pricing page renders ₹ prices and the trial from the live catalog, with no console errors.
+- **Production mode on PostgreSQL** (one API node and one worker, behind a simulated single proxy hop):
+  - It refuses to start with dev flags, without a master key, or with an http public URL.
+  - With a valid configuration, `/readyz` is ready (database, scheduler, secrets). The worker holds the scheduler lease.
+  - Session cookies are Secure, HttpOnly and SameSite.
+  - Scans of localhost and the cloud metadata address are blocked by the SSRF guard.
+  - The per-account login lockout triggers after 8 failures. The per-IP limit (40 per 15 minutes) follows the real client: other IPs are unaffected, and a spoofed left-most `X-Forwarded-For` doesn't escape it.
+  - The queued-scan path wasn't exercised here: production mode correctly blocks local targets, and scanning third-party sites needs authorization. The queue was verified earlier in the PostgreSQL distributed-mode run.
+- **Fixed:**
+  - The app now sends HSTS itself in production over https, in case it's deployed behind a proxy other than the bundled Caddy. Tested.
+  - Marketing site accessibility:
+    - tertiary text moves from the `dim` grey (3.6:1) to `muted` (5.0:1 or better);
+    - skipped heading levels fixed on the home and pricing pages;
+    - the sign-in caption goes from 10.5px to 12px.
+
+  The design-hook "flat type hierarchy" findings were false positives: the detector couldn't resolve the served stylesheet path. The eyebrow labels and band text are recorded as sanctioned exceptions in `.impeccable/config.json`.

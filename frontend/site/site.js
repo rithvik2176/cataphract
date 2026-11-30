@@ -75,7 +75,7 @@
     const box = $("#pricing");
     if (!box) return;
     const body = tab === "bundles" ? bundles() : `<div class="tiers">${TIERS.map((t) => tierCard(tab, t)).join("")}</div>
-      <h3 style="margin:40px 0 14px">Compare ${esc(DIV[tab].toLowerCase())} plans</h3>${comparison(tab)}`;
+      <h2 class="h3" style="margin:40px 0 14px">Compare ${esc(DIV[tab].toLowerCase())} plans</h2>${comparison(tab)}`;
     box.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap">
         <div class="toggle" role="group" aria-label="Billing period"><button aria-pressed="${!annual}" data-annual="0">Monthly</button>
