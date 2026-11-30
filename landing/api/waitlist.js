@@ -32,11 +32,18 @@ async function handler(req, res) {
   }
 
   // Names set by hand, or by the Supabase <-> Vercel integration (which may use the newer "secret key").
+  // The integration can add a custom prefix (e.g. STORAGE_SUPABASE_URL), so match on the name's ending too.
   const env = process.env;
-  const url = env.SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SECRET_KEY;
+  const find = (...ends) => {
+    for (const e of ends) if (env[e]) return env[e];
+    const name = Object.keys(env).find((k) => ends.some((e) => k.endsWith("_" + e)) && env[k]);
+    return name ? env[name] : undefined;
+  };
+  const url = find("SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL");
+  const key = find("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEY");
   if (!url || !key) {
-    console.error("waitlist: set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_SECRET_KEY)");
+    const seen = Object.keys(env).filter((k) => k.includes("SUPABASE")).join(", ") || "none";
+    console.error(`waitlist: no Supabase URL/secret key found. Supabase variables present: ${seen}`);
     return reply(req, res, 500, { ok: false, error: "The waitlist isn't configured yet." });
   }
 
