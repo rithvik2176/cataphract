@@ -13,26 +13,27 @@ Plans are bought per **division** (Web, Cloud, AI) or as a **bundle**. Platform 
 |---|---|---|---|---|
 | Price | Free | ₹1,999 | ₹5,999 | ₹17,999 |
 | Assets | 1 | 1 | 3 | 10 |
-| Scans per month | 3 | 30 | 150 | 600 |
-| History days | 7 | 90 | 365 | 730 |
+| Scans per month | 10 | 30 | 150 | 600 |
+| History days | 30 | 90 | 365 | 730 |
 | Concurrent scans | 1 | 1 | 3 | 6 |
-| Monitor min interval minutes | — | 7 days | 60 min | 15 min |
+| Monitor min interval minutes | 7 days | 7 days | 60 min | 15 min |
 | Api max identities | 0 | 1 | 5 | 5 |
-| Repositories | 0 | 1 | 5 | 25 |
-| Credits monthly | 5 | 100 | 400 | 1500 |
+| Repositories | 1 | 1 | 5 | 25 |
+| Credits monthly | 10 | 100 | 400 | 1500 |
 
 | Capability | Free | Essential | Professional | Enterprise |
 |---|---|---|---|---|
 | **Basic scan profile**<br>`web.passive_scan`: Security headers, TLS and certificate, cookies, technology fingerprinting, exposed files, vulnerable JavaScript libraries and passive error/debug disclosure. No attack payloads. | ✓ | ✓ | ✓ | ✓ |
 | **Remediation recommendations**<br>`web.remediation_suggest`: Per-finding fix guidance and framework-specific playbooks. | ✓ | ✓ | ✓ | ✓ |
-| **Advanced scan profile**<br>`web.active_scan`: Active testing: SQL injection, XSS, command injection, SSRF, path traversal, access control, CSRF and error-handling probes with safe, non-destructive payloads. |  | ✓ | ✓ | ✓ |
+| **Advanced scan profile**<br>`web.active_scan`: Active testing: SQL injection, XSS, command injection, SSRF, path traversal, access control, CSRF and error-handling probes with safe, non-destructive payloads. | ✓ | ✓ | ✓ | ✓ |
+| **Dependency vulnerability detection**<br>`web.dependency_scan`: Repository manifests and lockfiles checked against OSV, with CISA KEV and EPSS context and an SBOM. | ✓ | ✓ | ✓ | ✓ |
+| **Licence risk**<br>`web.license_risk`: Every dependency's licence, flagging network copyleft (AGPL, SSPL), GPL, non-commercial and unlicensed packages, with licences in the CycloneDX SBOM. | ✓ | ✓ | ✓ | ✓ |
+| **Infrastructure-as-code scanning**<br>`web.iac_scan`: Terraform, CloudFormation, Kubernetes manifests, Dockerfiles and docker-compose checked for public storage, open ports, unencrypted data, wildcard IAM, privileged containers and hard-coded secrets. | ✓ | ✓ | ✓ | ✓ |
+| **Container image scanning**<br>`web.container_scan`: Public container images pulled layer by layer from their registry; Debian, Ubuntu and Alpine packages plus Python and npm packages inside the image matched against OSV, with KEV and EPSS context. | ✓ | ✓ | ✓ | ✓ |
+| **Scheduled scans**<br>`web.scheduled_scans`: Recurring scans with new/fixed/regressed finding tracking. Minimum interval set by plan. | ✓ | ✓ | ✓ | ✓ |
 | **API security testing**<br>`web.api_basic`: OpenAPI/Swagger import and OWASP API Top 10 checks with a single identity: auth enforcement, data exposure, rate limiting, security misconfiguration. |  | ✓ | ✓ | ✓ |
-| **Dependency vulnerability detection**<br>`web.dependency_scan`: Repository manifests and lockfiles checked against OSV, with CISA KEV and EPSS context and an SBOM. |  | ✓ | ✓ | ✓ |
-| **Scheduled scans**<br>`web.scheduled_scans`: Recurring scans with new/fixed/regressed finding tracking. Minimum interval set by plan. |  | ✓ | ✓ | ✓ |
 | **Attack surface discovery**<br>`web.asm_discovery`: Verified-domain subdomain discovery (certificate transparency, DNS), DNS and TLS analysis, exposed services and forgotten staging/dev hosts. |  | ✓ | ✓ | ✓ |
 | **Known-exposure template checks (Nuclei)** *(not yet available)*<br>`web.nuclei`: Curated, non-intrusive Nuclei templates (exposures, misconfigurations, CVEs, panels, takeovers) on Advanced and Authenticated scans; results are reported as unverified signature matches. |  | ✓ | ✓ | ✓ |
-| **Licence risk**<br>`web.license_risk`: Every dependency's licence, flagging network copyleft (AGPL, SSPL), GPL, non-commercial and unlicensed packages, with licences in the CycloneDX SBOM. |  | ✓ | ✓ | ✓ |
-| **Infrastructure-as-code scanning**<br>`web.iac_scan`: Terraform, CloudFormation, Kubernetes manifests, Dockerfiles and docker-compose checked for public storage, open ports, unencrypted data, wildcard IAM, privileged containers and hard-coded secrets. |  | ✓ | ✓ | ✓ |
 | **Authenticated testing**<br>`web.authenticated_scan`: Crawl and test behind login with a customer-supplied test session (cookie or bearer token). |  |  | ✓ | ✓ |
 | **Advanced API authorization testing**<br>`web.api_advanced`: Cross-user BOLA and BFLA testing with two to five identities, mass assignment and opt-in write-method replay. |  |  | ✓ | ✓ |
 | **Attack-path validation**<br>`web.autonomous_pentest`: Re-exploits proven findings and chains them into end-to-end attack paths with evidence (file read, database access, secret harvesting), within the scanned origin. |  |  | ✓ | ✓ |
@@ -94,7 +95,7 @@ Plans are bought per **division** (Web, Cloud, AI) or as a **bundle**. Platform 
 | **CI/CD security gates**<br>`platform.cicd`: Organization API keys, a GitHub Action and a GitLab CI template that scan on deploy, fail the pipeline at a severity threshold and upload SARIF. |  |  |  | ✓ |
 | **Agency mode**<br>`platform.agency`: Create and manage client organizations, each with separate assets, history and billing, from one agency dashboard. |  |  |  | ✓ |
 
-Seats included: Free 1, Essential 3, Professional 10, Enterprise 50.
+Seats included: Free 2, Essential 3, Professional 10, Enterprise 50.
 
 ## Bundles
 

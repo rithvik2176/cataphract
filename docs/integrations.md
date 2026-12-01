@@ -45,7 +45,7 @@ as a secret, and scan a deployed environment:
 jobs:
   security:
     runs-on: ubuntu-latest
-    permissions: { contents: read, security-events: write }
+    permissions: { contents: read, security-events: write, pull-requests: write }
     steps:
       - uses: actions/checkout@v4
       - id: cataphract
@@ -64,6 +64,36 @@ jobs:
 
 Outputs: `scan-id` and `passed`. Blocking findings appear as error annotations; the SARIF file feeds GitHub code
 scanning.
+
+**Pull-request comments.** When the workflow runs on a pull request, the action posts the result as a comment, and
+edits that same comment on later runs instead of adding new ones. The comment shows the open findings by severity
+and what's **new since the previous scan** of the same environment (and how many are no longer found), so reviewers
+see what this change introduced. It needs `pull-requests: write`; set `pr-comment: false` to turn it off. Finding
+titles come from the scanned site, so the comment escapes them: they can't add links or formatting, or @mention
+anyone. The gate response carries the comment as `comment_markdown`, plus `new`, `resolved` and
+`baseline_scan_id`, if you want to post it from another CI system.
+
+## Pre-commit hook and CLI
+
+`integrations/cli/cataphract_check.py` is a single-file tool (Python 3.8+, no dependencies) that catches problems
+before they're committed:
+
+- **Secrets:** AWS, Google, GitHub, GitLab, npm, Stripe, Slack, SendGrid, Twilio, Anthropic and OpenAI keys, private
+  keys and credentials assigned in code. It checks the staged version of each file, and samples are masked in the
+  output. Add `cataphract:allow` to a line to accept it.
+- **Vulnerable dependencies:** `requirements*.txt`, `package-lock.json`, `poetry.lock`, `Pipfile.lock` and
+  `Cargo.lock` are checked against OSV, with the version to upgrade to. Only package names and versions are sent;
+  if OSV can't be reached, the commit isn't blocked.
+
+```
+python cataphract_check.py install-hook      # git pre-commit hook (won't replace an existing hook without --force)
+python cataphract_check.py secrets --all-files
+python cataphract_check.py deps requirements.txt
+```
+
+A non-zero exit blocks the commit; `git commit --no-verify` skips the hook once. For the pre-commit framework, see
+`integrations/cli/pre-commit-config.example.yaml`. The tool runs entirely on your machine and needs no Cataphract
+account.
 
 ### GitLab CI
 

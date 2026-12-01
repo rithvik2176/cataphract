@@ -99,23 +99,84 @@ def revoke_key(kid: str, request: Request):
     return {"ok": True}
 
 
-def evaluate(doc: Dict, fail_on: str) -> Dict:
+COMMENT_MARKER = "<!-- cataphract-gate -->"
+_MD_SPECIAL = re.compile(r"([\\`*_{}\[\]()#+!|~])")
+ZWSP = "​"
+
+
+def _md(text: str, limit: int = 140) -> str:
+    """Finding text comes from the scanned site: neutralise HTML, escape Markdown, and break @mentions so it can't
+    format, link or ping anyone."""
+    t = re.sub(r"\s+", " ", str(text or ""))[:limit]
+    t = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return _MD_SPECIAL.sub(r"\\\1", t).replace("@", "@" + ZWSP)
+
+
+def comment_markdown(r: Dict, scan_link: str) -> str:
+    """A pull-request comment for the gate result (posted by the GitHub Action, updated in place on re-runs)."""
+    icon = "✅" if r["passed"] else ("⏳" if not r["done"] else "❌")
+    head = ("Passed" if r["passed"] else "Still running" if not r["done"]
+            else f"Failed: findings at {r['fail_on']} or above" if r["blocking"] else f"Failed: scan {r['status']}")
+    counts = " · ".join(f"{r['counts'][s]} {s}" for s in SEV if r["counts"][s]) or "no open findings"
+    lines = [COMMENT_MARKER, f"### {icon} Cataphract security gate: {head}", "",
+             f"**Open findings:** {counts}  ", f"**Fails on:** {r['fail_on']} and above"]
+    if r.get("baseline_scan_id"):
+        lines.append(f"**Compared with the previous scan:** {len(r['new'])} new · {r['resolved']} no longer found")
+    show = r["new"] if r.get("baseline_scan_id") else r["blocking"]
+    if show:
+        lines += ["", "| Severity | Finding | Where |", "|---|---|---|"]
+        lines += [f"| {f['severity']} | {_md(f['title'])}{' (unconfirmed)' if f.get('status') == 'potential' else ''} | "
+                  f"{_md(f.get('url') or '', 90)} |" for f in show[:15]]
+        if len(show) > 15:
+            lines.append(f"\n…and {len(show) - 15} more.")
+    lines += ["", f"[Open the full results in Cataphract]({scan_link})"]
+    return "\n".join(lines)
+
+
+def baseline(org_id: str, doc: Dict) -> Optional[Dict]:
+    """The previous completed scan of the same asset (single-finding retests excluded), for 'new since last time'."""
+    from . import db
+    if not doc.get("asset_id"):
+        return None
+    retests = {r["retest_scan_id"] for r in store.q(
+        "SELECT retest_scan_id FROM finding_verifications WHERE org_id=? AND retest_scan_id IS NOT NULL", (org_id,))}
+    for r in db.database().query("SELECT id FROM scans WHERE org_id=? AND asset_id=? AND created<? ORDER BY created DESC LIMIT 30",
+                                 (org_id, doc["asset_id"], doc.get("created") or time.time())):
+        if r["id"] == doc["id"] or r["id"] in retests:
+            continue
+        prev = db.get(r["id"], org_id)
+        if prev and prev.get("status") == "completed":
+            return prev
+    return None
+
+
+def evaluate(doc: Dict, fail_on: str, base: Optional[Dict] = None) -> Dict:
     if fail_on not in SEV:
         raise HTTPException(400, f"fail_on must be one of {', '.join(SEV)}")
     floor = SEV.index(fail_on)
     open_f = [f for f in doc.get("findings") or [] if f.get("status") in ("confirmed", "potential")]
     blocking = [f for f in open_f if SEV.index(f.get("severity", "info")) <= floor]
     done = doc.get("status") in ("completed", "failed", "cancelled")
-    return {"scan_id": doc["id"], "status": doc.get("status"), "done": done,
-            "passed": done and doc.get("status") == "completed" and not blocking,
-            "counts": {s: sum(1 for f in open_f if f.get("severity") == s) for s in SEV}, "fail_on": fail_on,
-            "blocking": [{"id": f["id"], "severity": f["severity"], "title": f["title"], "url": f.get("url"),
-                          "status": f["status"]} for f in blocking[:50]],
-            "sarif_url": f"/api/scans/{doc['id']}/report.sarif"}
+    brief = lambda f: {"id": f["id"], "severity": f["severity"], "title": f["title"], "url": f.get("url"), "status": f["status"]}  # noqa: E731
+    out = {"scan_id": doc["id"], "status": doc.get("status"), "done": done,
+           "passed": done and doc.get("status") == "completed" and not blocking,
+           "counts": {s: sum(1 for f in open_f if f.get("severity") == s) for s in SEV}, "fail_on": fail_on,
+           "blocking": [brief(f) for f in blocking[:50]],
+           "sarif_url": f"/api/scans/{doc['id']}/report.sarif", "baseline_scan_id": None, "new": [], "resolved": 0}
+    if base:
+        before = {f.get("fingerprint") for f in base.get("findings") or [] if f.get("status") in ("confirmed", "potential")}
+        now = {f.get("fingerprint") for f in open_f}
+        new = sorted((f for f in open_f if f.get("fingerprint") not in before), key=lambda f: SEV.index(f.get("severity", "info")))
+        out.update(baseline_scan_id=base["id"], new=[brief(f) for f in new[:50]], resolved=len(before - now))
+    return out
 
 
 @router.get("/ci/scans/{scan_id}/gate")
 def gate(scan_id: str, request: Request, fail_on: str = "high"):
+    from . import config
     from .main import scan_doc
     p = security.require(request)
-    return evaluate(scan_doc(p.org_id, scan_id), fail_on)
+    doc = scan_doc(p.org_id, scan_id)
+    r = evaluate(doc, fail_on, baseline(p.org_id, doc) if doc.get("status") in ("completed", "failed", "cancelled") else None)
+    r["comment_markdown"] = comment_markdown(r, f"{config.PUBLIC_URL.rstrip('/')}/#/scan/{scan_id}")
+    return r

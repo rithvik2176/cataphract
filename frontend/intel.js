@@ -109,11 +109,11 @@
       </div>`;
   }
 
-  function depRows(findings) {
+  function depRows(findings, image) {
     const { esc } = S();
     return findings.map((f, n) => { const e = f.evidence, i = f.intel || {};
       return `<tr class="click" data-dep="${n}"><td>${tierBadge(i)}</td><td>${S().sev(f.severity)}</td>
-        <td><div class="ftitle mono">${esc(f.parameter)}</div><div class="furl">${esc(e.ecosystem)} · ${e.direct ? "direct" : "transitive"} · ${e.advisories.length} advisor${e.advisories.length === 1 ? "y" : "ies"}</div></td>
+        <td><div class="ftitle mono">${esc(f.parameter)}</div><div class="furl">${esc(e.ecosystem)} · ${image ? "installed" : e.direct ? "direct" : "transitive"} · ${e.advisories.length} advisor${e.advisories.length === 1 ? "y" : "ies"}</div></td>
         <td class="mono small">${esc(e.file)}${e.line ? ":" + esc(e.line) : ""}</td><td class="mono small">${e.fixed_version ? esc(e.fixed_version) : '<span class="dim">no fix</span>'}</td>
         <td>${threatChips(i)}</td></tr>
         <tr class="dep-x" id="dep-x-${n}" hidden><td colspan="6"><div class="grid g-2"><div>${priorityBlock(f)}</div><div class="sec"><h3>Advisories</h3>
@@ -199,5 +199,66 @@
     load();
   }
 
-  window.CataphractIntel = { viewIntel, viewCve, viewDeps, repoCard, priorityBlock, tierBadge, threatChips, stop };
+  /** Container images: scan a public image, list past scans. */
+  async function viewImages() {
+    stop();
+    const { api, esc, crumbs, ago, pill, toast } = S();
+    const view = document.getElementById("view");
+    crumbs("<b>Container images</b>");
+    let list = [];
+    try { list = await api("/api/intel/image-scans"); } catch (err) { view.innerHTML = `<div class="empty">${esc(err.message)}</div>`; return; }
+    const busy = list.some((x) => ["queued", "running"].includes(x.status));
+    view.innerHTML = `<div class="row" style="margin-bottom:18px"><div><h1 class="page">Container images</h1>
+        <div class="sub">Public images pulled layer by layer from their registry. Debian, Ubuntu and Alpine packages, plus Python and npm packages inside the image, are matched against OSV and ranked by KEV and EPSS. Nothing in the image is run.</div></div></div>
+      ${can("member") ? `<div class="card" style="margin-bottom:16px"><form id="img-form" class="card-b row" style="gap:10px;flex-wrap:wrap">
+          <input id="img-ref" class="inp mono" style="flex:1;min-width:240px;width:auto" placeholder="nginx:1.25 · ghcr.io/owner/app:v1.2" maxlength="300" required aria-label="Image reference">
+          <button class="btn primary" type="submit">Scan image</button></form>
+        <div class="card-b small dim" style="padding-top:0">Docker Hub, GitHub Container Registry and other registries that allow anonymous pulls. Private images aren't supported yet.</div></div>` : ""}
+      <div class="card">${list.length ? `<table class="tbl"><thead><tr><th>Status</th><th>Image</th><th>Result</th><th>When</th></tr></thead><tbody>
+        ${list.map((x) => `<tr class="click" data-href="#/images/${esc(x.id)}"><td>${pill(x.status)}</td><td class="mono">${esc(x.image)}</td>
+          <td class="small">${x.status === "completed" ? `${x.summary.vulnerable_packages} vulnerable of ${x.summary.packages} packages${x.summary.os ? ` · ${esc(x.summary.os)}` : ""}` : esc(x.error || "")}</td>
+          <td class="small muted">${ago(x.created)}</td></tr>`).join("")}</tbody></table>` : '<div class="empty">No images scanned yet.</div>'}</div>`;
+    view.onclick = (e) => { const tr = e.target.closest("tr[data-href]"); if (tr) location.hash = tr.dataset.href; };
+    document.getElementById("img-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector("button");
+      btn.disabled = true;
+      try {
+        const r = await api("/api/intel/image-scans", { method: "POST", body: JSON.stringify({ image: document.getElementById("img-ref").value }) });
+        toast(`Scanning ${r.image}`); location.hash = `#/images/${r.id}`;
+      } catch (err) { toast(err.message); btn.disabled = false; }
+    });
+    if (busy) poll = setTimeout(viewImages, 3000);
+  }
+
+  async function viewImage(sid) {
+    stop();
+    const { api, esc, crumbs, ago, pill } = S();
+    const view = document.getElementById("view");
+    const d = await api(`/api/intel/image-scans/${encodeURIComponent(sid)}`);
+    crumbs(`<a href="#/images">Container images</a> / <b class="mono">${esc(d.image)}</b>`);
+    if (["queued", "running"].includes(d.status)) {
+      view.innerHTML = `<div class="empty">${pill(d.status)} Pulling layers and reading package databases…</div>`;
+      poll = setTimeout(() => viewImage(sid), 2000);
+      return;
+    }
+    if (d.status !== "completed") { view.innerHTML = `<div class="empty"><div style="color:var(--err)">Image scan failed: ${esc(d.error || "unknown error")}</div></div>`; return; }
+    const s = d.summary, fs = d.doc.findings || [];
+    const ecos = Object.entries(s.ecosystems || {}).map(([k, n]) => `${esc(k)} ${n}`).join(" · ");
+    view.innerHTML = `<div class="row" style="margin-bottom:18px"><div><h1 class="page mono" style="font-size:24px">${esc(d.image)}</h1>
+        <div class="sub">${esc(s.os || "Unknown OS")} · ${s.layers} layer${s.layers === 1 ? "" : "s"} · ${Math.round((s.size_bytes || 0) / 1e6)} MB · ${ago(d.finished)}${d.digest ? ` · <span class="mono">${esc(d.digest.slice(0, 19))}</span>` : ""}</div></div></div>
+      <div class="kpis" style="grid-template-columns:repeat(6,1fr)">
+        <div class="card kpi"><div class="l">Packages</div><div class="v">${s.packages}</div></div>
+        <div class="card kpi"><div class="l">Vulnerable</div><div class="v">${s.vulnerable_packages}</div></div>
+        ${["P1", "P2", "P3"].map((t) => `<div class="card kpi"><div class="l"><span class="tier ${t}" style="padding:0 6px">${t}</span>${TIER_LABEL[t]}</div><div class="v">${s.priority?.tiers?.[t] ?? 0}</div></div>`).join("")}
+        <div class="card kpi"><div class="l"><span class="tchip kev">KEV</span>Exploited</div><div class="v">${s.priority?.kev_findings ?? 0}</div></div>
+      </div>
+      ${d.doc.os_note ? `<div class="card" style="margin-bottom:16px"><div class="card-b small" style="color:var(--warn)">${esc(d.doc.os_note)}</div></div>` : ""}
+      <div class="card">${fs.length ? `<table class="tbl"><thead><tr><th>Priority</th><th>Severity</th><th>Package</th><th>Found at</th><th>Fixed in</th><th>Threat</th></tr></thead>
+        <tbody>${depRows(fs, true)}</tbody></table>` : '<div class="empty">No known-vulnerable package versions found.</div>'}</div>
+      <div class="small muted" style="margin-top:12px">Packages by source: ${ecos || "none found"}${d.doc.truncated ? " · results truncated" : ""}</div>`;
+    view.onclick = (e) => { const tr = e.target.closest("tr[data-dep]"); if (tr) { const x = document.getElementById(`dep-x-${tr.dataset.dep}`); x.hidden = !x.hidden; } };
+  }
+
+  window.CataphractIntel = { viewIntel, viewCve, viewDeps, viewImages, viewImage, repoCard, priorityBlock, tierBadge, threatChips, stop };
 })();

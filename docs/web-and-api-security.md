@@ -21,11 +21,12 @@ mapping alongside.
 | Profile | Plan | Credits | What it does |
 |---|---|---|---|
 | `basic` | Free | 1 | Passive analysis and safe foundational checks: headers, TLS and certificates, cookies, technology fingerprinting, vulnerable JavaScript libraries, exposed files, passive error disclosure. No attack payloads |
-| `advanced` | Essential | 5 | Everything in Basic plus active testing with safe payloads: SQL injection, XSS, command injection, SSRF, path traversal, access control, CSRF, exception handling |
+| `advanced` | Free (opt-in), Essential | 5 | Everything in Basic plus active testing with safe payloads: SQL injection, XSS, command injection, SSRF, path traversal, access control, CSRF, exception handling |
 | `authenticated` | Professional | 8 | Advanced, run behind login with your test account's session |
 | `autonomous` | Professional | 20 | Started from a completed scan: re-exploits proven findings into attack paths. See [Autonomous testing](autonomous-testing.md) |
 
-Omit `profile` to get the deepest profile your plan allows. `GET /api/scan-profiles` lists the profiles and whether
+Free includes Advanced as an opt-in: its monthly credits cover about one Advanced scan, so Free scans default to
+Basic. On paid plans, omit `profile` to get the deepest profile your plan allows. `GET /api/scan-profiles` lists the profiles and whether
 your plan includes each.
 
 ## Scan configuration
@@ -221,3 +222,17 @@ remediation job, which closes the loop from patch to proof.
 | Report | `GET /api/scans/{id}/report.{html,json,csv,sarif}` (add `?download=1` for an attachment). See [Reports](reports-and-agency.md) |
 
 Scan history is kept for the number of days your plan includes.
+
+## Public trust page and badge
+
+Settings → **Trust page & badge** lets an admin publish, for each website or API, a public page at `/trust/<token>`
+and an embeddable badge at `/trust/<token>/badge.svg`. It's free on every plan.
+
+- **Verified** means the latest full scan (not a single-finding retest) finished within 30 days and left no
+  critical- or high-severity finding open, confirmed or unconfirmed. Findings closed by a retest that verified the
+  fix don't count.
+- Anything else shows **Not currently verified**, with a plain reason: not tested yet, test too old, test didn't
+  complete, or issues being worked on.
+- The page names the site it covers, its owner, the date and depth of the latest test, and says plainly that it
+  isn't a certification or a guarantee. It never shows findings, counts or details.
+- Unpublishing breaks the link; publishing again creates a new one. Both are recorded in the audit log.

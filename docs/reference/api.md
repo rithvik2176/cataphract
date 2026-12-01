@@ -570,6 +570,22 @@ Access: `viewer` or above
 
 Access: `viewer` or above
 
+### `POST /api/intel/image-scans`
+
+Access: `member` or above · Plan: `web.container_scan`
+
+| Body field | Type | Default |
+|---|---|---|
+| `image` | `str` | **required** |
+
+### `GET /api/intel/image-scans`
+
+Access: `viewer` or above
+
+### `GET /api/intel/image-scans/{sid}`
+
+Access: `viewer` or above
+
 ### `GET /api/intel/dependency-scans/{sid}/sbom.json`
 
 CycloneDX 1.5 JSON: every package found (with its licence, for scans that recorded licences), plus the vulnerabilities affecting each. Older scans without licence data list the vulnerable packages only.

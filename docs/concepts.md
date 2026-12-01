@@ -117,7 +117,7 @@ Expensive operations spend **credits** from a monthly allowance: a Basic scan co
 autonomous pentest 20, and so on. The cost is shown before anything starts, nothing runs past the balance, and failed
 starts are refunded. Full tables: [Plans, capabilities and credits](reference/plans.md).
 
-Each plan also has a **history window** (7 days on Free, up to 2 years on Enterprise). Scans and cloud assessments
+Each plan also has a **history window** (30 days on Free, up to 2 years on Enterprise). Scans and cloud assessments
 older than the window are hidden from lists, and opening one returns 402. They aren't deleted: upgrading makes them
 visible again. The posture score and attack graph always use each asset's latest assessment.
 

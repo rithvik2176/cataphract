@@ -169,7 +169,10 @@ def web_profile(cfg, requested: Optional[str], org_id: str) -> str:
         if cfg.custom_headers:
             requested = "authenticated"
         else:
-            requested = "advanced" if entitlements.has(org_id, "web.active_scan") else "basic"
+            # Free includes Advanced only as an opt-in (its credits cover about one a month), so it defaults to Basic.
+            ent = entitlements.entitlements(org_id)
+            requested = ("advanced" if "web.active_scan" in ent["capabilities"] and ent["divisions"]["web"]["tier"] != "free"
+                         else "basic")
     if requested == "authenticated" and not cfg.custom_headers:
         raise HTTPException(400, "The authenticated profile needs a test session (cookie or authorization header)")
     if requested != "authenticated" and cfg.custom_headers:

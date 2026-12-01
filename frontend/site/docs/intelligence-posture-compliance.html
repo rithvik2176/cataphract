@@ -73,7 +73,7 @@ never fails a scan; cached data is used and the error shows on the Threat intel 
 </tbody>
 </table>
 <h2 id="dependency-scanning">Dependency scanning</h2>
-<p>Repositories → <strong>Dependencies</strong> (<code>POST /api/repos/{id}/dependencies</code>, Essential and above) scans lockfiles and
+<p>Repositories → <strong>Dependencies</strong> (<code>POST /api/repos/{id}/dependencies</code>, every plan including Free) scans lockfiles and
 manifests: <code>requirements*.txt</code>, <code>poetry.lock</code>, <code>Pipfile.lock</code>, <code>package-lock.json</code>, <code>yarn.lock</code>, <code>go.mod</code>,
 <code>Cargo.lock</code>, <code>Gemfile.lock</code> and <code>composer.lock</code>.</p>
 <ul>
@@ -85,8 +85,22 @@ manifests: <code>requirements*.txt</code>, <code>poetry.lock</code>, <code>Pipfi
 <li>Export as CycloneDX 1.5 JSON: <code>GET /api/intel/dependency-scans/{id}/sbom.json</code>. It lists every package found, with its
   licence, and the advisories affecting each.</li>
 </ul>
+<h2 id="container-images">Container images</h2>
+<p><strong>Containers</strong> (<code>POST /api/intel/image-scans</code> with <code>{"image": "nginx:1.25"}</code>, every plan including Free) scans a
+public container image without running it:</p>
+<ul>
+<li>The image is pulled layer by layer straight from its registry (Docker Hub, GitHub Container Registry, or any
+  registry that allows anonymous pulls). Layers are applied in order, so a package removed in a later layer isn't
+  reported. Multi-platform images use the linux/amd64 variant.</li>
+<li><strong>OS packages:</strong> Debian and Ubuntu (dpkg, matched by source package) and Alpine (apk, matched by origin).
+  RPM-based images (RHEL, Fedora, Amazon Linux) are reported as "OS packages not assessed", never as clean.</li>
+<li><strong>Language packages inside the image:</strong> Python (<code>site-packages</code>) and npm (<code>node_modules</code>).</li>
+<li>Matches use OSV with the same KEV/EPSS priority as dependency scans, and each finding shows the version to upgrade to.</li>
+<li><strong>Limits:</strong> public images only; the compressed image must be under <code>CATAPHRACT_IMAGE_MAX_MB</code> (1500 by default);
+  the registry must pass the same network policy as scan targets. Each image scan counts as one web scan.</li>
+</ul>
 <h2 id="licence-risk">Licence risk</h2>
-<p>Every dependency scan (Essential and above, <code>web.license_risk</code>) also records each package's licence and flags the ones
+<p>Every dependency scan (every plan including Free, <code>web.license_risk</code>) also records each package's licence and flags the ones
 that need a decision:</p>
 <table>
 <thead>
@@ -228,7 +242,7 @@ controls:</p>
 <p>Each control is <strong>issues found</strong> (with the findings), <strong>tested, no open issues</strong> (with the tests that ran), or <strong>not
 assessed</strong>. A control is never shown as passing without a test that ran. <code>?fmt=html</code> exports the evidence pack.</p>
 <p>This is technical evidence for an auditor, not a certification or an attestation of compliance, and every view says
-so.</p></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#threat-intelligence-prioritization">Threat-intelligence prioritization</a><a class="l2" href="#dependency-scanning">Dependency scanning</a><a class="l2" href="#licence-risk">Licence risk</a><a class="l2" href="#the-posture-score">The posture score</a><a class="l2" href="#the-attack-graph">The attack graph</a><a class="l2" href="#compliance-evidence">Compliance evidence</a></aside></div></main>
+so.</p></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#threat-intelligence-prioritization">Threat-intelligence prioritization</a><a class="l2" href="#dependency-scanning">Dependency scanning</a><a class="l2" href="#container-images">Container images</a><a class="l2" href="#licence-risk">Licence risk</a><a class="l2" href="#the-posture-score">The posture score</a><a class="l2" href="#the-attack-graph">The attack graph</a><a class="l2" href="#compliance-evidence">Compliance evidence</a></aside></div></main>
 <footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
 <p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
 <div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>

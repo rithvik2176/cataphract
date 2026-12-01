@@ -535,3 +535,35 @@ Run on Docker 29.9 (Docker Desktop, linux/amd64):
 - **Found and fixed:** the dependency scanner silently skipped every package whose name starts with "http" (`httpx`, `httpcore`, `httplib2`). It treated those lines as URL requirements, so the packages were never checked for advisories.
 - **End to end on testrepos/acme-shop** (now with a Dockerfile, a Kubernetes manifest and Terraform): all 12 planted IaC issues found, a variable-supplied password correctly not flagged, and all 7 packages with licences and a complete SBOM.
 - **Tests:** 247, passing.
+
+## 23. Free tier, container images, trust badge, PR comments, pre-commit CLI (2026-12-01)
+
+- **Free tier upgraded** (catalog only; every limit is still enforced server-side).
+  - Added to Free: Advanced scans as an opt-in, dependency scanning, licence risk, IaC, container images and weekly scheduled scans.
+  - Limits: 10 web scans and 10 credits a month (about one Advanced scan), 30-day history, 1 repository, 2 seats.
+  - Free scans still default to Basic; paid plans default to their deepest profile.
+  - Essential keeps API testing, attack surface discovery and Nuclei.
+- **Container image scanning** (`intel/images.py`, `web.container_scan`, the **Containers** page).
+  - Pulls public images over the Registry v2 API with no Docker daemon, applying layers in order with whiteouts.
+  - Reads dpkg (by source package), apk (by origin), Python `site-packages` and npm `node_modules`, and matches against OSV with KEV/EPSS.
+  - RPM images are reported as "not assessed", never as clean.
+  - **Safety:** registry, token-server and redirect hosts pass the SSRF policy; downloads are capped (`CATAPHRACT_IMAGE_MAX_MB`); nothing in the image is run.
+  - **Verified live:** alpine:3.18.0, debian:12.0-slim, python:3.9.0-slim and node:16-alpine3.15 all scanned; a Red Hat image was reported as not assessed and a private ghcr image was refused.
+- **Public trust page and badge** (`trust.py`, Settings → Trust page & badge, every plan).
+  - `/trust/<token>` and `/trust/<token>/badge.svg`. "Verified" needs the latest full scan (retests excluded) within 30 days, with no critical/high finding open, confirmed or unconfirmed; fixes proven by retest count as closed.
+  - The page never shows findings. It's opt-in, admin-only and audited, and unpublishing revokes the link.
+  - The first version counted only confirmed findings; the live check showed a badge saying "verified" over two unconfirmed high findings, so the rule was tightened.
+- **Pull-request comments** (GitHub Action + gate API).
+  - The gate now returns `new` and `resolved` against the previous full scan of the same asset, plus a ready `comment_markdown`.
+  - The action posts one comment per PR and edits it on re-runs.
+  - Finding text is HTML-entity-encoded and Markdown-escaped, and @mentions are broken, so a scanned site can't inject links or ping anyone (tested).
+- **Pre-commit hook / CLI** (`integrations/cli/cataphract_check.py`, standard library only).
+  - Checks staged files for secrets (masked in output, with a `cataphract:allow` escape) and lockfiles against OSV.
+  - `install-hook` won't replace an existing hook without `--force`.
+  - **Verified in a real git repo:** blocked a commit with an AWS key and vulnerable requests/flask, then allowed the fixed commit.
+- **Found and fixed:**
+  - **Upgrade targets could be commit hashes:** OSV's PyPI advisories include GIT ranges, so dependency scanning could suggest "upgrade to <commit hash>". GIT ranges are now skipped (tested).
+  - **Image scans never started:** the start endpoint ran outside the event loop (sync handler), so scans were queued and never ran. It's async now; caught in the live UI test.
+  - **Unsafe image references were accepted:** `../etc/passwd` parsed as a registry. Registry names must now be valid hostnames.
+  - **The CLI crashed on Windows consoles:** its ✓/✗ symbols can't be printed in the cp1252 encoding, so it falls back to plain text.
+- **Tests:** 271, passing (24 new).

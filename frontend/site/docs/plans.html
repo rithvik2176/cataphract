@@ -41,14 +41,14 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 </tr>
 <tr>
 <td>Scans per month</td>
-<td>3</td>
+<td>10</td>
 <td>30</td>
 <td>150</td>
 <td>600</td>
 </tr>
 <tr>
 <td>History days</td>
-<td>7</td>
+<td>30</td>
 <td>90</td>
 <td>365</td>
 <td>730</td>
@@ -62,7 +62,7 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 </tr>
 <tr>
 <td>Monitor min interval minutes</td>
-<td>—</td>
+<td>7 days</td>
 <td>7 days</td>
 <td>60 min</td>
 <td>15 min</td>
@@ -76,14 +76,14 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 </tr>
 <tr>
 <td>Repositories</td>
-<td>0</td>
+<td>1</td>
 <td>1</td>
 <td>5</td>
 <td>25</td>
 </tr>
 <tr>
 <td>Credits monthly</td>
-<td>5</td>
+<td>10</td>
 <td>100</td>
 <td>400</td>
 <td>1500</td>
@@ -117,27 +117,48 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 </tr>
 <tr>
 <td><strong>Advanced scan profile</strong><br><code>web.active_scan</code>: Active testing: SQL injection, XSS, command injection, SSRF, path traversal, access control, CSRF and error-handling probes with safe, non-destructive payloads.</td>
-<td></td>
 <td>✓</td>
-<td>✓</td>
-<td>✓</td>
-</tr>
-<tr>
-<td><strong>API security testing</strong><br><code>web.api_basic</code>: OpenAPI/Swagger import and OWASP API Top 10 checks with a single identity: auth enforcement, data exposure, rate limiting, security misconfiguration.</td>
-<td></td>
 <td>✓</td>
 <td>✓</td>
 <td>✓</td>
 </tr>
 <tr>
 <td><strong>Dependency vulnerability detection</strong><br><code>web.dependency_scan</code>: Repository manifests and lockfiles checked against OSV, with CISA KEV and EPSS context and an SBOM.</td>
-<td></td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Licence risk</strong><br><code>web.license_risk</code>: Every dependency's licence, flagging network copyleft (AGPL, SSPL), GPL, non-commercial and unlicensed packages, with licences in the CycloneDX SBOM.</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Infrastructure-as-code scanning</strong><br><code>web.iac_scan</code>: Terraform, CloudFormation, Kubernetes manifests, Dockerfiles and docker-compose checked for public storage, open ports, unencrypted data, wildcard IAM, privileged containers and hard-coded secrets.</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Container image scanning</strong><br><code>web.container_scan</code>: Public container images pulled layer by layer from their registry; Debian, Ubuntu and Alpine packages plus Python and npm packages inside the image matched against OSV, with KEV and EPSS context.</td>
+<td>✓</td>
 <td>✓</td>
 <td>✓</td>
 <td>✓</td>
 </tr>
 <tr>
 <td><strong>Scheduled scans</strong><br><code>web.scheduled_scans</code>: Recurring scans with new/fixed/regressed finding tracking. Minimum interval set by plan.</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>API security testing</strong><br><code>web.api_basic</code>: OpenAPI/Swagger import and OWASP API Top 10 checks with a single identity: auth enforcement, data exposure, rate limiting, security misconfiguration.</td>
 <td></td>
 <td>✓</td>
 <td>✓</td>
@@ -152,20 +173,6 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 </tr>
 <tr>
 <td><strong>Known-exposure template checks (Nuclei)</strong> <em>(not yet available)</em><br><code>web.nuclei</code>: Curated, non-intrusive Nuclei templates (exposures, misconfigurations, CVEs, panels, takeovers) on Advanced and Authenticated scans; results are reported as unverified signature matches.</td>
-<td></td>
-<td>✓</td>
-<td>✓</td>
-<td>✓</td>
-</tr>
-<tr>
-<td><strong>Licence risk</strong><br><code>web.license_risk</code>: Every dependency's licence, flagging network copyleft (AGPL, SSPL), GPL, non-commercial and unlicensed packages, with licences in the CycloneDX SBOM.</td>
-<td></td>
-<td>✓</td>
-<td>✓</td>
-<td>✓</td>
-</tr>
-<tr>
-<td><strong>Infrastructure-as-code scanning</strong><br><code>web.iac_scan</code>: Terraform, CloudFormation, Kubernetes manifests, Dockerfiles and docker-compose checked for public storage, open ports, unencrypted data, wildcard IAM, privileged containers and hard-coded secrets.</td>
 <td></td>
 <td>✓</td>
 <td>✓</td>
@@ -514,7 +521,7 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 </tr>
 </tbody>
 </table>
-<p>Seats included: Free 1, Essential 3, Professional 10, Enterprise 50.</p>
+<p>Seats included: Free 2, Essential 3, Professional 10, Enterprise 50.</p>
 <h2 id="bundles">Bundles</h2>
 <table>
 <thead>

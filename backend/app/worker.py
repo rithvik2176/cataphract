@@ -52,6 +52,10 @@ async def execute(t: dict):
         from .cloud import service as cloud_service
         await cloud_service.run(org, ref)
         return "done"
+    if kind == "image_scan":
+        from .intel import service as intel_service
+        await intel_service.run_image_scan(org, ref)
+        return "done"
     if kind == "dep_scan":
         from .intel import service as intel_service
         await intel_service.run_dep_scan(org, ref, p["repo_id"])

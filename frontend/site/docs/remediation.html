@@ -73,7 +73,7 @@ proves it on the live system.</p>
 <p><code>POST /api/repos</code> adds a repository. Give it <code>targets</code>: the URLs it serves, so findings on those hosts suggest this
 repository. <code>POST /api/repos/{id}/analyze</code> clones the chosen branch and builds the code-intelligence inventory: routes,
 an AST index, the module dependency graph and Semgrep results.</p>
-<p><strong>Infrastructure as code</strong> (Essential and above, <code>web.iac_scan</code>): the same analysis checks the repository's Terraform,
+<p><strong>Infrastructure as code</strong> (every plan including Free, <code>web.iac_scan</code>): the same analysis checks the repository's Terraform,
 CloudFormation (YAML or JSON), Kubernetes manifests, Dockerfiles and docker-compose files. Nothing is applied or run.</p>
 <table>
 <thead>

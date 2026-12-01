@@ -9,6 +9,8 @@ inputs:
   fail-on:      { description: "critical | high | medium | low | info", required: false, default: "high" }
   timeout-minutes: { description: "Maximum time to wait for the scan", required: false, default: "30" }
   sarif-file:   { description: "Where to write SARIF", required: false, default: "cataphract.sarif" }
+  pr-comment:   { description: "On pull requests, post the result as a comment (updated in place on re-runs). Needs permissions: pull-requests: write", required: false, default: "true" }
+  github-token: { description: "Token used to comment on the pull request", required: false, default: "${{ github.token }}" }
 outputs:
   scan-id: { description: "Cataphract scan id", value: "${{ steps.scan.outputs.scan_id }}" }
   passed:  { description: "true when no finding at or above fail-on", value: "${{ steps.scan.outputs.passed }}" }
@@ -25,6 +27,9 @@ runs:
         CTPH_FAIL_ON: ${{ inputs.fail-on }}
         CTPH_TIMEOUT: ${{ inputs.timeout-minutes }}
         CTPH_SARIF: ${{ inputs.sarif-file }}
+        CTPH_PR_COMMENT: ${{ inputs.pr-comment }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
       run: |
         set -euo pipefail
         auth=(-H "Authorization: Bearer ${CTPH_KEY}" -H "Content-Type: application/json")
@@ -44,4 +49,19 @@ runs:
         echo "$gate" | jq -r '.blocking[] | "::error title=\(.severity | ascii_upcase)::\(.title) \(.url // "")"'
         passed=$(echo "$gate" | jq -r .passed)
         echo "passed=$passed" >> "$GITHUB_OUTPUT"
+        # Pull-request comment: one per PR, found by its hidden marker and edited on later runs. Never fails the job.
+        if [ "$CTPH_PR_COMMENT" = "true" ] && [ -n "${PR_NUMBER:-}" ] && [ -n "${GH_TOKEN:-}" ]; then
+          api="${GITHUB_API_URL:-https://api.github.com}/repos/${GITHUB_REPOSITORY}"
+          gh_auth=(-H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
+          comment=$(echo "$gate" | jq '{body: .comment_markdown}')
+          existing=$(curl -fsS "${gh_auth[@]}" "${api}/issues/${PR_NUMBER}/comments?per_page=100" \
+            | jq -r '[.[] | select((.body // "") | startswith("<!-- cataphract-gate -->"))][0].id // empty' || true)
+          if [ -n "$existing" ]; then
+            curl -fsS "${gh_auth[@]}" -X PATCH "${api}/issues/comments/${existing}" -d "$comment" >/dev/null \
+              || echo "::warning::Could not update the pull request comment (does the job have pull-requests: write?)"
+          else
+            curl -fsS "${gh_auth[@]}" -X POST "${api}/issues/${PR_NUMBER}/comments" -d "$comment" >/dev/null \
+              || echo "::warning::Could not comment on the pull request (does the job have pull-requests: write?)"
+          fi
+        fi
         [ "$passed" = "true" ] || { echo "::error::Cataphract gate failed ($(echo "$gate" | jq -r .status))"; exit 1; }

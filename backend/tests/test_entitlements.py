@@ -80,8 +80,11 @@ TIER_PLANS = {"free": None, "essential": "web:essential", "professional": "web:p
 
 def test_tiers_unlock_different_testing_methods(billing_on):
     caps = {t: set(entitlements.entitlements(new_org(p))["capabilities"]) for t, p in TIER_PLANS.items()}
-    assert "web.passive_scan" in caps["free"] and "web.active_scan" not in caps["free"]
-    assert {"web.active_scan", "web.api_basic", "web.dependency_scan", "web.scheduled_scans"} <= caps["essential"]
+    # Free matches the basics (one active scan a month via credits, dependencies, licences, IaC, images, weekly rescans)
+    assert {"web.passive_scan", "web.active_scan", "web.dependency_scan", "web.license_risk", "web.iac_scan",
+            "web.container_scan", "web.scheduled_scans"} <= caps["free"]
+    assert not ({"web.api_basic", "web.asm_discovery", "web.authenticated_scan", "web.autonomous_pentest"} & caps["free"])
+    assert {"web.active_scan", "web.api_basic", "web.dependency_scan", "web.scheduled_scans", "web.asm_discovery"} <= caps["essential"]
     assert not ({"web.authenticated_scan", "web.autonomous_pentest", "web.api_advanced", "web.remediation_assisted"} & caps["essential"])
     assert {"web.authenticated_scan", "web.api_advanced", "web.autonomous_pentest", "web.remediation_assisted",
             "web.source_correlation", "web.continuous_monitoring"} <= caps["professional"]
@@ -92,13 +95,15 @@ def test_tiers_unlock_different_testing_methods(billing_on):
         assert caps[hi] > caps[lo], (lo, hi)
 
 
-def test_free_scan_is_basic_profile_and_advanced_is_refused(billing_on):
+def test_free_defaults_to_basic_with_advanced_opt_in_and_api_refused(billing_on):
     org = new_org()
     cfg = ScanConfig()
     out = plan_scan(org, cfg)
     assert out["profile"] == "basic" and set(cfg.modules) <= set(assets.PASSIVE_MODULES) and cfg.max_injection_points == 0
-    with pytest.raises(HTTPException) as e:
-        plan_scan(org, ScanConfig(), "advanced")
+    assert plan_scan(org, ScanConfig(), "advanced")["profile"] == "advanced"   # opt-in; credits cover about one a month
+    assert plan_scan(new_org("web:essential"), ScanConfig())["profile"] == "advanced"   # paid plans default to Advanced
+    with pytest.raises(HTTPException) as e:          # API testing starts at Essential
+        plan_scan(org, ScanConfig(api=ApiOptions(spec_url="https://x.test/openapi.json")))
     assert e.value.status_code == 402 and "Essential" in e.value.detail
     with pytest.raises(HTTPException):   # credentials = authenticated profile, a Professional capability
         plan_scan(org, ScanConfig(custom_headers={"Cookie": "s=1"}))
@@ -124,7 +129,7 @@ def test_api_and_ai_depth_gates(billing_on):
 
 def test_monthly_quota_and_concurrency(billing_on):
     org = new_org()
-    for _ in range(3):
+    for _ in range(10):                   # free: 10 web scans a month
         plan_scan(org, ScanConfig())
         entitlements.count_scan(org, "web")
     with pytest.raises(HTTPException) as e:
@@ -151,7 +156,7 @@ def test_credits_spend_refund_grant_and_exhaustion(billing_on):
 
 
 def test_concurrent_spends_never_overdraw(billing_on):
-    org = new_org()                       # free: 5 + 2 + 6 = 13 credits
+    org = new_org()                       # free: 10 + 2 + 6 = 18 credits
     ok, refused = [], []
 
     def worker():
@@ -163,7 +168,7 @@ def test_concurrent_spends_never_overdraw(billing_on):
     ts = [threading.Thread(target=worker) for _ in range(8)]
     [t.start() for t in ts]
     [t.join() for t in ts]
-    assert len(ok) == 2 and entitlements.credits(org)["used"] == 10   # 13 // 5 = 2 spends, never more
+    assert len(ok) == 3 and entitlements.credits(org)["used"] == 15   # 18 // 5 = 3 spends, never more
 
 
 # ------------------------------------------------------------------ trial
@@ -244,14 +249,14 @@ def test_api_scan_start_is_gated_and_metered(billing_on, monkeypatch):
         start=lambda url, cfg, org, uid, meta=None: started.append((cfg, meta)) or SimpleNamespace(id="scan_x", target=url)))
     org = new_org()
     tc = client_for(org)
-    r = tc.post("/api/scans", json={"target": "https://shop.example.test", "authorized": True, "profile": "advanced"})
-    assert r.status_code == 402 and started == []
     r = tc.post("/api/scans", json={"target": "https://shop.example.test", "authorized": True})
     assert r.status_code == 201 and r.json()["profile"] == "basic" and r.json()["credits_charged"] == 1
     assert started[-1][1]["division"] == "web" and started[-1][1]["asset_id"] == r.json()["asset_id"]
+    r = tc.post("/api/scans", json={"target": "https://shop.example.test", "authorized": True, "profile": "advanced"})
+    assert r.status_code == 201 and r.json()["credits_charged"] == 5     # Free's monthly Advanced scan
     r = tc.post("/api/scans", json={"target": "https://second.example.test", "authorized": True})
     assert r.status_code == 402                                          # second web asset on Free
-    assert tc.get("/api/org/billing").json()["credits"]["used"] == 1
+    assert tc.get("/api/org/billing").json()["credits"]["used"] == 6
     tc.post("/api/scans/x/pentest", json={"authorized": True})            # (not found / gated; never 500)
     assert tc.post("/api/org/billing/trial").status_code == 200
     r = tc.post("/api/scans", json={"target": "https://shop.example.test", "authorized": True, "profile": "advanced"})
@@ -291,17 +296,17 @@ def test_history_window_hides_old_results_without_deleting_them(billing_on):
     from fastapi.testclient import TestClient
     from app import db
     from app.main import app, scan_doc
-    org = new_org()                                              # free: 7-day web history
+    org = new_org()                                              # free: 30-day web history
     now = time.time()
     old = {"id": "scanold" + store.new_id("x")[-10:], "target": "https://old.example.test/", "status": "completed",
-           "created": now - 30 * 86400, "org_id": org, "division": "web", "findings": [], "summary": {}}
+           "created": now - 60 * 86400, "org_id": org, "division": "web", "findings": [], "summary": {}}
     new = dict(old, id="scannew" + store.new_id("x")[-10:], created=now - 86400)
     for d in (old, new):
         db.save(d)
-    assert entitlements.history_cutoff(org, "web") == pytest.approx(now - 7 * 86400, abs=5)
+    assert entitlements.history_cutoff(org, "web") == pytest.approx(now - 30 * 86400, abs=5)
     with pytest.raises(HTTPException) as e:
         scan_doc(org, old["id"])
-    assert e.value.status_code == 402 and "7-day history" in e.value.detail
+    assert e.value.status_code == 402 and "30-day history" in e.value.detail
     assert scan_doc(org, new["id"])["id"] == new["id"]
     uid = store.new_id("usr")
     store.x("INSERT INTO users (id, email, name, pw_hash, created) VALUES (?,?,?,?,?)", (uid, f"{uid}@example.test", "H", "x", now))

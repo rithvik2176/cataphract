@@ -65,12 +65,47 @@ def load_dep_scan(org_id: str, sid: str) -> Optional[Dict]:
     return r
 
 
+# ------------------------------------------------------------------ container image scans
+def start_image_scan(org_id: str, image: str) -> Optional[str]:
+    """Queue a scan of a public container image. None when this org already has one running for the same image."""
+    from .. import taskqueue
+    if store.q("SELECT 1 AS x FROM image_scans WHERE org_id=? AND image=? AND status IN ('queued','running')",
+               (org_id, image), one=True):
+        return None
+    sid = store.new_id("img")
+    store.x("INSERT INTO image_scans (id, org_id, image, status, created) VALUES (?,?,?,?,?)", (sid, org_id, image, "queued", time.time()))
+    if taskqueue.distributed():
+        taskqueue.enqueue("image_scan", org_id, sid, {})
+    else:
+        asyncio.get_running_loop().create_task(run_image_scan(org_id, sid))
+    return sid
+
+
+async def run_image_scan(org_id: str, sid: str):
+    from . import images
+    await images.run(org_id, sid)
+
+
+def load_image_scan(org_id: str, sid: str) -> Optional[Dict]:
+    r = store.q("SELECT * FROM image_scans WHERE id=? AND org_id=?", (sid, org_id), one=True)
+    if not r:
+        return None
+    r["summary"] = store.jload(r["summary"], {})
+    r["doc"] = store.jload(r["doc"], {})
+    if r["doc"].get("findings"):
+        from . import rescore
+        r["summary"]["priority"] = rescore(r["doc"]["findings"])
+        r["doc"]["findings"].sort(key=lambda f: -(f["intel"].get("score") or 0))
+    return r
+
+
 def recover():
-    """Single-process mode: dependency scans interrupted by a restart are marked failed."""
+    """Single-process mode: dependency and image scans interrupted by a restart are marked failed."""
     from .. import taskqueue
     if not taskqueue.distributed():
-        store.x("UPDATE dep_scans SET status='failed', error='interrupted by a restart', finished=? WHERE status IN ('queued','running')",
-                (time.time(),))
+        for table in ("dep_scans", "image_scans"):
+            store.x(f"UPDATE {table} SET status='failed', error='interrupted by a restart', finished=? WHERE status IN ('queued','running')",
+                    (time.time(),))
 
 
 # ------------------------------------------------------------------ feed refresh + alerts

@@ -55,15 +55,24 @@ def test_retest_config_narrows_to_the_finding_module_and_refuses_other_kinds():
         verify.retest_config(doc, {**ORIG, "owasp": "A02", "check_id": "NUCLEI-x"} | {"owasp": "NUCLEI"})
 
 
-def test_free_plan_cannot_retest_an_active_check(monkeypatch):
-    from app import config
+def test_plan_without_active_scanning_cannot_retest_an_active_check(monkeypatch):
+    from app import catalog, config
     monkeypatch.setattr(config, "BILLING", True)
     store.init()
-    org = store.new_id("org")
-    store.x("INSERT INTO orgs (id, name, created, settings) VALUES (?,?,?,?)", (org, "V", time.time(), "{}"))
-    sid = store.new_id("scn")
-    db.save({"id": sid, "target": "https://shop.example.test/", "status": "completed", "created": time.time(), "org_id": org,
-             "kind": "web", "config": {"modules": ["A05"]}, "summary": {}, "findings": [ORIG]})
-    with pytest.raises(HTTPException) as e:
-        verify.start(org, "u", sid, "f1", {})
-    assert e.value.status_code == 402
+    # Free includes active scanning by default; take it away to prove the retest is gated by the plan's depth.
+    doc = catalog.validate(catalog.current())
+    doc["divisions"]["web"]["free"]["capabilities"] = [c for c in doc["divisions"]["web"]["free"]["capabilities"]
+                                                       if c != "web.active_scan"]
+    catalog.save(doc, "usr_verify_test", "test")
+    try:
+        org = store.new_id("org")
+        store.x("INSERT INTO orgs (id, name, created, settings) VALUES (?,?,?,?)", (org, "V", time.time(), "{}"))
+        sid = store.new_id("scn")
+        db.save({"id": sid, "target": "https://shop.example.test/", "status": "completed", "created": time.time(), "org_id": org,
+                 "kind": "web", "config": {"modules": ["A05"]}, "summary": {}, "findings": [ORIG]})
+        with pytest.raises(HTTPException) as e:
+            verify.start(org, "u", sid, "f1", {})
+        assert e.value.status_code == 402
+    finally:
+        store.x("DELETE FROM catalog WHERE saved_by='usr_verify_test'")
+        catalog.invalidate()

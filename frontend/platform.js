@@ -545,6 +545,7 @@
         </div></div>
       </div>
       <div class="card" style="margin-top:16px" id="billing-card"><div class="card-h"><h2>Plan &amp; usage</h2></div><div class="card-b small muted">Loading…</div></div>
+      <div class="card" style="margin-top:16px" id="trust-card"><div class="card-h"><h2>Trust page &amp; badge</h2></div><div class="card-b small muted">Loading…</div></div>
       ${admin ? '<div class="card" style="margin-top:16px" id="tickets-card"><div class="card-h"><h2>Ticketing</h2></div><div class="card-b small muted">Loading…</div></div>' : ""}
       ${admin ? '<div class="card" style="margin-top:16px" id="keys-card"><div class="card-h"><h2>API keys &amp; CI/CD</h2></div><div class="card-b small muted">Loading…</div></div>' : ""}
       ${admin ? `<div class="card" style="margin-top:16px" id="sso-card"><div class="card-h"><h2>Single sign-on (OIDC)</h2></div><div class="card-b small muted">Loading…</div></div>` : ""}
@@ -559,6 +560,7 @@
         ${auditLog.map((a) => `<tr><td class="small muted">${fmtTime(a.ts)}</td><td class="small">${esc(a.email || "—")}</td><td class="mono small">${esc(a.action)}</td><td class="small">${esc(a.target || "")}</td><td class="mono small dim">${esc(a.ip || "")}</td></tr>`).join("")}</tbody></table></div></div>` : ""}`;
     if (admin) { ssoCard(); keysCard(); ticketsCard(); }
     billingCard();
+    trustCard();
     document.getElementById("llm-toggle")?.addEventListener("change", async (e) => {
       try { me.settings = await api("/api/org/settings", { method: "PUT", body: JSON.stringify({ llm_enabled: e.target.checked }) }); toast(e.target.checked ? "LLM agents enabled" : "LLM agents disabled"); }
       catch (err) { toast(err.message); e.target.checked = !e.target.checked; }
@@ -577,6 +579,36 @@
       const b = e.target.closest("[data-rm]");
       if (!b || !confirm("Remove this member from the organization?")) return;
       try { await api(`/api/org/members/${b.dataset.rm}`, { method: "DELETE" }); toast("Removed"); viewSettings(); } catch (err) { toast(err.message); }
+    };
+  }
+
+  /** Public trust page and embeddable badge per website/API asset (opt-in, admins only). */
+  async function trustCard() {
+    const { api, esc, toast } = S();
+    const box = document.getElementById("trust-card");
+    let list;
+    try { list = (await api("/api/assets")).filter((a) => a.division === "web"); }
+    catch (e) { box.querySelector(".card-b").textContent = e.message; return; }
+    const rows = await Promise.all(list.map(async (a) => ({ a, t: await api(`/api/assets/${a.id}/trust`).catch(() => null) })));
+    if (!box.isConnected) return;
+    const REASON = { verified: "verified", not_tested: "not tested yet", stale: "last test too old", incomplete: "last test didn't complete",
+      open_issues: "critical/high issues open" };
+    const admin = can("admin");
+    box.innerHTML = `<div class="card-h"><h2>Trust page &amp; badge</h2><span class="small muted">show customers your site is tested; no findings are ever shown publicly</span></div>
+      <div class="card-b small">${rows.length ? rows.map(({ a, t }) => `<div style="padding:10px 0;border-top:1px solid var(--line)">
+        <div class="row" style="flex-wrap:wrap;gap:8px"><b class="mono">${esc(a.origin)}</b>
+          ${t ? `<span class="tag ${t.status.verified ? "cls-ok" : ""}">${esc(REASON[t.status.reason] || t.status.reason)}</span>` : ""}<div class="grow"></div>
+          ${admin && t ? `<label class="check" style="margin:0"><input type="checkbox" data-trust="${esc(a.id)}" ${t.enabled ? "checked" : ""}><span>Published</span></label>` : ""}</div>
+        ${t && t.enabled ? `<div style="margin-top:8px"><a href="${esc(t.page_url)}" target="_blank" rel="noopener noreferrer">${esc(t.page_url)}</a>
+          <div style="margin-top:6px"><img src="${esc(t.badge_url)}" alt="Cataphract security badge" height="20"></div>
+          <div class="dim" style="margin-top:6px">Embed:</div><code class="mono" style="display:block;white-space:pre-wrap;word-break:break-all;background:var(--panel-2,transparent);padding:6px 0">${esc(`<a href="${t.page_url}"><img src="${t.badge_url}" alt="Security tested by Cataphract" height="20"></a>`)}</code></div>` : ""}
+      </div>`).join("") : '<span class="dim">Scan a website or API first; each one can then have its own public page.</span>'}
+      <div class="dim" style="margin-top:8px">"Verified" means the latest full test finished within ${rows[0]?.t?.verified_days ?? 30} days and left no critical or high issue open, confirmed or suspected. Unpublishing breaks the old link.</div></div>`;
+    box.onchange = async (e) => {
+      const c = e.target.closest("[data-trust]");
+      if (!c) return;
+      try { await api(`/api/assets/${c.dataset.trust}/trust`, { method: "PUT", body: JSON.stringify({ enabled: c.checked }) }); toast(c.checked ? "Trust page published" : "Trust page unpublished"); trustCard(); }
+      catch (err) { toast(err.message); c.checked = !c.checked; }
     };
   }
 

@@ -63,6 +63,10 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
                      "detail": "Terraform, CloudFormation, Kubernetes manifests, Dockerfiles and docker-compose checked for public "
                                "storage, open ports, unencrypted data, wildcard IAM, privileged containers and hard-coded secrets.",
                      "implemented": True},
+    "web.container_scan": {"division": "web", "label": "Container image scanning",
+                           "detail": "Public container images pulled layer by layer from their registry; Debian, Ubuntu and Alpine "
+                                     "packages plus Python and npm packages inside the image matched against OSV, with KEV and EPSS context.",
+                           "implemented": True},
     "web.dependency_scan": {"division": "web", "label": "Dependency vulnerability detection",
                             "detail": "Repository manifests and lockfiles checked against OSV, with CISA KEV and EPSS context and an SBOM.",
                             "implemented": True},
@@ -180,9 +184,11 @@ def _tier(price, caps, **limits):
     return {"price_inr_monthly": price, "capabilities": caps, "limits": limits}
 
 
-_WEB_FREE = ["web.passive_scan", "web.remediation_suggest"]
-_WEB_ESS = _WEB_FREE + ["web.active_scan", "web.api_basic", "web.dependency_scan", "web.scheduled_scans", "web.asm_discovery",
-                         "web.nuclei", "web.license_risk", "web.iac_scan"]
+# Free matches the basics competitors give away (dependencies, licences, IaC, container images, one active scan a
+# month through credits, weekly rescans), using checks that are cheap to run. Depth stays paid.
+_WEB_FREE = ["web.passive_scan", "web.remediation_suggest", "web.active_scan", "web.dependency_scan", "web.license_risk",
+             "web.iac_scan", "web.container_scan", "web.scheduled_scans"]
+_WEB_ESS = _WEB_FREE + ["web.api_basic", "web.asm_discovery", "web.nuclei"]
 _WEB_PRO = _WEB_ESS + ["web.authenticated_scan", "web.api_advanced", "web.autonomous_pentest", "web.continuous_monitoring",
                        "web.browser_testing",
                        "web.source_correlation", "web.remediation_assisted", "web.remediation_ai"]
@@ -199,8 +205,8 @@ DEFAULT_CATALOG: Dict[str, Any] = {
     "annual_discount": 0.15,
     "divisions": {
         "web": {
-            "free": _tier(0, _WEB_FREE, assets=1, scans_per_month=3, history_days=7, concurrent_scans=1,
-                          monitor_min_interval_minutes=None, api_max_identities=0, repositories=0, credits_monthly=5),
+            "free": _tier(0, _WEB_FREE, assets=1, scans_per_month=10, history_days=30, concurrent_scans=1,
+                          monitor_min_interval_minutes=10080, api_max_identities=0, repositories=1, credits_monthly=10),
             "essential": _tier(1999, _WEB_ESS, assets=1, scans_per_month=30, history_days=90, concurrent_scans=1,
                                monitor_min_interval_minutes=10080, api_max_identities=1, repositories=1, credits_monthly=100),
             "professional": _tier(5999, _WEB_PRO, assets=3, scans_per_month=150, history_days=365, concurrent_scans=3,
@@ -231,7 +237,7 @@ DEFAULT_CATALOG: Dict[str, Any] = {
     "platform": {"free": [], "essential": [], "professional": ["platform.cross_domain_paths", "platform.ticketing", "platform.compliance", "platform.executive_reports"],
                  "enterprise": ["platform.sso", "platform.white_label", "platform.cicd", "platform.cross_domain_paths",
                                 "platform.ticketing", "platform.compliance", "platform.executive_reports", "platform.agency"]},
-    "seats": {"free": 1, "essential": 3, "professional": 10, "enterprise": 50},
+    "seats": {"free": 2, "essential": 3, "professional": 10, "enterprise": 50},
     # A plan is either a single division tier ("web:professional") or a bundle of division tiers.
     "bundles": {
         "developer": {"name": "Developer", "price_inr_monthly": 3999,

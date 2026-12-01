@@ -69,7 +69,7 @@ as a secret, and scan a deployed environment:</p>
 <pre><code class="language-yaml">jobs:
   security:
     runs-on: ubuntu-latest
-    permissions: { contents: read, security-events: write }
+    permissions: { contents: read, security-events: write, pull-requests: write }
     steps:
       - uses: actions/checkout@v4
       - id: cataphract
@@ -87,6 +87,31 @@ as a secret, and scan a deployed environment:</p>
 </code></pre>
 <p>Outputs: <code>scan-id</code> and <code>passed</code>. Blocking findings appear as error annotations; the SARIF file feeds GitHub code
 scanning.</p>
+<p><strong>Pull-request comments.</strong> When the workflow runs on a pull request, the action posts the result as a comment, and
+edits that same comment on later runs instead of adding new ones. The comment shows the open findings by severity
+and what's <strong>new since the previous scan</strong> of the same environment (and how many are no longer found), so reviewers
+see what this change introduced. It needs <code>pull-requests: write</code>; set <code>pr-comment: false</code> to turn it off. Finding
+titles come from the scanned site, so the comment escapes them: they can't add links or formatting, or @mention
+anyone. The gate response carries the comment as <code>comment_markdown</code>, plus <code>new</code>, <code>resolved</code> and
+<code>baseline_scan_id</code>, if you want to post it from another CI system.</p>
+<h2 id="pre-commit-hook-and-cli">Pre-commit hook and CLI</h2>
+<p><code>integrations/cli/cataphract_check.py</code> is a single-file tool (Python 3.8+, no dependencies) that catches problems
+before they're committed:</p>
+<ul>
+<li><strong>Secrets:</strong> AWS, Google, GitHub, GitLab, npm, Stripe, Slack, SendGrid, Twilio, Anthropic and OpenAI keys, private
+  keys and credentials assigned in code. It checks the staged version of each file, and samples are masked in the
+  output. Add <code>cataphract:allow</code> to a line to accept it.</li>
+<li><strong>Vulnerable dependencies:</strong> <code>requirements*.txt</code>, <code>package-lock.json</code>, <code>poetry.lock</code>, <code>Pipfile.lock</code> and
+  <code>Cargo.lock</code> are checked against OSV, with the version to upgrade to. Only package names and versions are sent;
+  if OSV can't be reached, the commit isn't blocked.</li>
+</ul>
+<pre><code>python cataphract_check.py install-hook      # git pre-commit hook (won't replace an existing hook without --force)
+python cataphract_check.py secrets --all-files
+python cataphract_check.py deps requirements.txt
+</code></pre>
+<p>A non-zero exit blocks the commit; <code>git commit --no-verify</code> skips the hook once. For the pre-commit framework, see
+<code>integrations/cli/pre-commit-config.example.yaml</code>. The tool runs entirely on your machine and needs no Cataphract
+account.</p>
 <h3 id="gitlab-ci">GitLab CI</h3>
 <p>Copy <code>integrations/gitlab/cataphract.gitlab-ci.yml</code> into your repository and include it:</p>
 <pre><code class="language-yaml">include:
@@ -159,7 +184,7 @@ lists them. A ticket closed as done <strong>doesn't</strong> mark the finding fi
   break-glass. A sign-in through one organization's IdP never grants access to another organization.</li>
 <li>The client secret is encrypted and never returned to the browser.</li>
 </ul>
-<p>Users start SSO from the sign-in page with their work e-mail (<code>POST /api/auth/sso/start</code>).</p></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#api-keys">API keys</a><a class="l2" href="#the-cicd-gate">The CI/CD gate</a><a class="l2" href="#ticketing">Ticketing</a><a class="l2" href="#alert-webhooks">Alert webhooks</a><a class="l2" href="#single-sign-on-oidc">Single sign-on (OIDC)</a></aside></div></main>
+<p>Users start SSO from the sign-in page with their work e-mail (<code>POST /api/auth/sso/start</code>).</p></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#api-keys">API keys</a><a class="l2" href="#the-cicd-gate">The CI/CD gate</a><a class="l2" href="#pre-commit-hook-and-cli">Pre-commit hook and CLI</a><a class="l2" href="#ticketing">Ticketing</a><a class="l2" href="#alert-webhooks">Alert webhooks</a><a class="l2" href="#single-sign-on-oidc">Single sign-on (OIDC)</a></aside></div></main>
 <footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
 <p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
 <div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>

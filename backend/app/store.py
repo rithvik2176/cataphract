@@ -122,6 +122,11 @@ def init():
     agency.init()
     from .intel import licenses
     licenses.init()
+    from .intel import images
+    images.init()
+    from . import trust, verify
+    verify.init()
+    trust.init()
 
 
 def new_id(prefix: str) -> str:

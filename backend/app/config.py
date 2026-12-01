@@ -47,6 +47,8 @@ OSV_API = _env("CATAPHRACT_OSV_API", default="https://api.osv.dev/v1").rstrip("/
 # Licence data for dependencies (deps.dev, Google's open-source package API). CATAPHRACT_LICENSES=0 turns lookups off.
 DEPSDEV_API = _env("CATAPHRACT_DEPSDEV_API", default="https://api.deps.dev/v3").rstrip("/")
 LICENSES_ENABLED = _env("CATAPHRACT_LICENSES", default="1") == "1"
+# Container image scans: the most compressed image data one scan may download (default 1.5 GB).
+IMAGE_MAX_BYTES = int(_env("CATAPHRACT_IMAGE_MAX_MB", default="1500")) * 1_000_000
 
 # --- E-mail alerts (SMTP) -------------------------------------------------------
 SMTP_HOST = _env("CATAPHRACT_SMTP_HOST")

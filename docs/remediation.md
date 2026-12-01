@@ -24,7 +24,7 @@ proves it on the live system.
 repository. `POST /api/repos/{id}/analyze` clones the chosen branch and builds the code-intelligence inventory: routes,
 an AST index, the module dependency graph and Semgrep results.
 
-**Infrastructure as code** (Essential and above, `web.iac_scan`): the same analysis checks the repository's Terraform,
+**Infrastructure as code** (every plan including Free, `web.iac_scan`): the same analysis checks the repository's Terraform,
 CloudFormation (YAML or JSON), Kubernetes manifests, Dockerfiles and docker-compose files. Nothing is applied or run.
 
 | Where | Finds |

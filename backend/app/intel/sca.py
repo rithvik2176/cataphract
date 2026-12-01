@@ -297,6 +297,8 @@ def _fixed_versions(adv: Dict, dep: Dict) -> List[str]:
         if nm != dep["name"] or pkg.get("ecosystem") != dep["ecosystem"]:
             continue
         for r in a.get("ranges") or []:
+            if r.get("type") == "GIT":  # commit hashes in the upstream repository, not releases you can upgrade to
+                continue
             for ev in r.get("events") or []:
                 if ev.get("fixed"):
                     out.append(ev["fixed"].lstrip("v"))

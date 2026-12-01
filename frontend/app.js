@@ -102,6 +102,10 @@
       if (parts[1] === "deps" && parts[2]) return SI.viewDeps(parts[2]);
       return SI.viewIntel();
     }
+    if (parts[0] === "images") {
+      nav("images");
+      return parts[1] ? window.CataphractIntel.viewImage(parts[1]) : window.CataphractIntel.viewImages();
+    }
     if (parts[0] === "monitoring") { nav("monitoring"); return parts[1] ? window.CataphractMonitoring.viewMonitor(parts[1]) : window.CataphractMonitoring.viewMonitoring(); }
     if (parts[0] === "scan" && parts[1]) { state.tab = parts[2] || state.tab || "overview"; return viewScan(parts[1]); }
     nav("scans");

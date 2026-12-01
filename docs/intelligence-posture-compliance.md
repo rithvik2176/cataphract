@@ -29,7 +29,7 @@ never fails a scan; cached data is used and the error shows on the Threat intel 
 
 ## Dependency scanning
 
-Repositories → **Dependencies** (`POST /api/repos/{id}/dependencies`, Essential and above) scans lockfiles and
+Repositories → **Dependencies** (`POST /api/repos/{id}/dependencies`, every plan including Free) scans lockfiles and
 manifests: `requirements*.txt`, `poetry.lock`, `Pipfile.lock`, `package-lock.json`, `yarn.lock`, `go.mod`,
 `Cargo.lock`, `Gemfile.lock` and `composer.lock`.
 
@@ -41,9 +41,24 @@ manifests: `requirements*.txt`, `poetry.lock`, `Pipfile.lock`, `package-lock.jso
 - Export as CycloneDX 1.5 JSON: `GET /api/intel/dependency-scans/{id}/sbom.json`. It lists every package found, with its
   licence, and the advisories affecting each.
 
+## Container images
+
+**Containers** (`POST /api/intel/image-scans` with `{"image": "nginx:1.25"}`, every plan including Free) scans a
+public container image without running it:
+
+- The image is pulled layer by layer straight from its registry (Docker Hub, GitHub Container Registry, or any
+  registry that allows anonymous pulls). Layers are applied in order, so a package removed in a later layer isn't
+  reported. Multi-platform images use the linux/amd64 variant.
+- **OS packages:** Debian and Ubuntu (dpkg, matched by source package) and Alpine (apk, matched by origin).
+  RPM-based images (RHEL, Fedora, Amazon Linux) are reported as "OS packages not assessed", never as clean.
+- **Language packages inside the image:** Python (`site-packages`) and npm (`node_modules`).
+- Matches use OSV with the same KEV/EPSS priority as dependency scans, and each finding shows the version to upgrade to.
+- **Limits:** public images only; the compressed image must be under `CATAPHRACT_IMAGE_MAX_MB` (1500 by default);
+  the registry must pass the same network policy as scan targets. Each image scan counts as one web scan.
+
 ## Licence risk
 
-Every dependency scan (Essential and above, `web.license_risk`) also records each package's licence and flags the ones
+Every dependency scan (every plan including Free, `web.license_risk`) also records each package's licence and flags the ones
 that need a decision:
 
 | Category | Examples | Flagged as | Why |

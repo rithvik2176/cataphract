@@ -1031,6 +1031,28 @@
 <p>Access: <code>viewer</code> or above</p>
 <h3 id="get-apiinteldependency-scanssid"><code>GET /api/intel/dependency-scans/{sid}</code></h3>
 <p>Access: <code>viewer</code> or above</p>
+<h3 id="post-apiintelimage-scans"><code>POST /api/intel/image-scans</code></h3>
+<p>Access: <code>member</code> or above · Plan: <code>web.container_scan</code></p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>image</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apiintelimage-scans"><code>GET /api/intel/image-scans</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="get-apiintelimage-scanssid"><code>GET /api/intel/image-scans/{sid}</code></h3>
+<p>Access: <code>viewer</code> or above</p>
 <h3 id="get-apiinteldependency-scanssidsbomjson"><code>GET /api/intel/dependency-scans/{sid}/sbom.json</code></h3>
 <p>CycloneDX 1.5 JSON: every package found (with its licence, for scans that recorded licences), plus the vulnerabilities affecting each. Older scans without licence data list the vulnerable packages only.</p>
 <p>Access: <code>viewer</code> or above</p>

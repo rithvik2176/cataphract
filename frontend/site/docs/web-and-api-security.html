@@ -42,7 +42,7 @@ mapping alongside.</p>
 </tr>
 <tr>
 <td><code>advanced</code></td>
-<td>Essential</td>
+<td>Free (opt-in), Essential</td>
 <td>5</td>
 <td>Everything in Basic plus active testing with safe payloads: SQL injection, XSS, command injection, SSRF, path traversal, access control, CSRF, exception handling</td>
 </tr>
@@ -60,7 +60,8 @@ mapping alongside.</p>
 </tr>
 </tbody>
 </table>
-<p>Omit <code>profile</code> to get the deepest profile your plan allows. <code>GET /api/scan-profiles</code> lists the profiles and whether
+<p>Free includes Advanced as an opt-in: its monthly credits cover about one Advanced scan, so Free scans default to
+Basic. On paid plans, omit <code>profile</code> to get the deepest profile your plan allows. <code>GET /api/scan-profiles</code> lists the profiles and whether
 your plan includes each.</p>
 <h2 id="scan-configuration">Scan configuration</h2>
 <p>The <code>config</code> object of <code>POST /api/scans</code> (all fields optional):</p>
@@ -487,7 +488,20 @@ remediation job, which closes the loop from patch to proof.</p>
 </tr>
 </tbody>
 </table>
-<p>Scan history is kept for the number of days your plan includes.</p></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#before-a-scan-starts">Before a scan starts</a><a class="l2" href="#scan-profiles">Scan profiles</a><a class="l2" href="#scan-configuration">Scan configuration</a><a class="l2" href="#what-a-web-scan-tests">What a web scan tests</a><a class="l2" href="#authenticated-scans">Authenticated scans</a><a class="l2" href="#api-scans">API scans</a><a class="l2" href="#retesting-a-finding">Retesting a finding</a><a class="l2" href="#managing-scans">Managing scans</a></aside></div></main>
+<p>Scan history is kept for the number of days your plan includes.</p>
+<h2 id="public-trust-page-and-badge">Public trust page and badge</h2>
+<p>Settings → <strong>Trust page &amp; badge</strong> lets an admin publish, for each website or API, a public page at <code>/trust/&lt;token&gt;</code>
+and an embeddable badge at <code>/trust/&lt;token&gt;/badge.svg</code>. It's free on every plan.</p>
+<ul>
+<li><strong>Verified</strong> means the latest full scan (not a single-finding retest) finished within 30 days and left no
+  critical- or high-severity finding open, confirmed or unconfirmed. Findings closed by a retest that verified the
+  fix don't count.</li>
+<li>Anything else shows <strong>Not currently verified</strong>, with a plain reason: not tested yet, test too old, test didn't
+  complete, or issues being worked on.</li>
+<li>The page names the site it covers, its owner, the date and depth of the latest test, and says plainly that it
+  isn't a certification or a guarantee. It never shows findings, counts or details.</li>
+<li>Unpublishing breaks the link; publishing again creates a new one. Both are recorded in the audit log.</li>
+</ul></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#before-a-scan-starts">Before a scan starts</a><a class="l2" href="#scan-profiles">Scan profiles</a><a class="l2" href="#scan-configuration">Scan configuration</a><a class="l2" href="#what-a-web-scan-tests">What a web scan tests</a><a class="l2" href="#authenticated-scans">Authenticated scans</a><a class="l2" href="#api-scans">API scans</a><a class="l2" href="#retesting-a-finding">Retesting a finding</a><a class="l2" href="#managing-scans">Managing scans</a><a class="l2" href="#public-trust-page-and-badge">Public trust page and badge</a></aside></div></main>
 <footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
 <p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
 <div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>

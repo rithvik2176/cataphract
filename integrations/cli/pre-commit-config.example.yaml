@@ -1,0 +1,17 @@
+# Using the pre-commit framework (https://pre-commit.com)? Copy cataphract_check.py into your repository, for example
+# as tools/cataphract_check.py, and merge this into your .pre-commit-config.yaml.
+# Without pre-commit, run `python cataphract_check.py install-hook` instead.
+repos:
+  - repo: local
+    hooks:
+      - id: cataphract-secrets
+        name: Cataphract secret check
+        entry: python tools/cataphract_check.py secrets
+        language: system
+        pass_filenames: true
+      - id: cataphract-deps
+        name: Cataphract dependency check
+        entry: python tools/cataphract_check.py deps
+        language: system
+        files: '(requirements.*\.txt|package-lock\.json|poetry\.lock|Pipfile\.lock|Cargo\.lock)$'
+        pass_filenames: true

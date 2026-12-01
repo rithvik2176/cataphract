@@ -160,8 +160,11 @@ app.include_router(keys_router)
 app.include_router(ticketing_router)
 app.include_router(agency_router)
 from .api_intel import router as intel_router  # noqa: E402
+from .trust import public as trust_public, router as trust_router  # noqa: E402
 
 app.include_router(intel_router)
+app.include_router(trust_router)
+app.include_router(trust_public)
 from .api_pentest import router as pentest_router  # noqa: E402
 
 app.include_router(pentest_router)

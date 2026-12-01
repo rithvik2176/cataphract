@@ -6,6 +6,7 @@ import json
 import re
 
 from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel
 
 from . import db, entitlements, security, store
 from .intel import feeds, rescore, service
@@ -131,6 +132,48 @@ def get_dependency_scan(sid: str, request: Request):
     r = service.load_dep_scan(p.org_id, sid)
     if not r:
         raise HTTPException(404, "Dependency scan not found")
+    return r
+
+
+# ------------------------------------------------------------------ container images
+class ImageIn(BaseModel):
+    image: str
+
+
+@router.post("/intel/image-scans")
+async def start_image_scan(body: ImageIn, request: Request):
+    from .intel import images
+    p = security.require(request, "member")
+    entitlements.require(p.org_id, "web.container_scan")
+    try:
+        ref = images.parse_ref(body.image)
+    except images.ImageError as e:
+        raise HTTPException(400, str(e))
+    entitlements.check_scan_quota(p.org_id, "web")
+    sid = service.start_image_scan(p.org_id, ref["display"])
+    if not sid:
+        raise HTTPException(409, "That image is already being scanned")
+    entitlements.count_scan(p.org_id, "web")
+    store.audit(p.org_id, p.user_id, "image.scan", ref["display"], ip=security.client_ip(request))
+    return {"id": sid, "status": "queued", "image": ref["display"]}
+
+
+@router.get("/intel/image-scans")
+def list_image_scans(request: Request):
+    p = security.require(request)
+    rows = store.q("""SELECT id, image, digest, status, created, finished, error, summary FROM image_scans
+                      WHERE org_id=? ORDER BY created DESC LIMIT 50""", (p.org_id,))
+    for r in rows:
+        r["summary"] = store.jload(r["summary"], {})
+    return rows
+
+
+@router.get("/intel/image-scans/{sid}")
+def get_image_scan(sid: str, request: Request):
+    p = security.require(request)
+    r = service.load_image_scan(p.org_id, sid)
+    if not r:
+        raise HTTPException(404, "Image scan not found")
     return r
 
 
