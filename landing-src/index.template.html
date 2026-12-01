@@ -121,6 +121,17 @@ h2.sec { margin: 0; font-size: clamp(32px, 3.6vw, 46px); line-height: 1.06; lett
 .vs .hdr > div { padding-top: 14px; padding-bottom: 14px; font: 700 12px var(--sans); letter-spacing: .12em; text-transform: uppercase; }
 .vs .hdr > div:last-child { color: var(--green); }
 
+/* founders: three pains, set on the sheet colour so the section reads as its own beat */
+.founders { background: var(--sheet); border-bottom: 1px solid var(--line); }
+.pains { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; margin-top: 48px; }
+.pains div { border-left: 3px solid var(--seal); padding-left: 20px; }
+.pains h3, .more h3 { margin: 0 0 8px; font-size: 20px; letter-spacing: -.01em; color: var(--ink); }
+.pains p, .more p { margin: 0; color: var(--ink-2); font-size: 16px; }
+
+/* everything around the scan: ruled grid, no cards */
+.more { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 48px; margin-top: 44px; }
+.more div { padding: 24px 0 28px; border-top: 1px solid var(--line-2); }
+
 /* technical band */
 .band { background: var(--green); color: #eaf1ec; }
 .band h2.sec { color: #f8f9f5; }
@@ -148,6 +159,11 @@ footer .grow { flex: 1; }
   .step:nth-child(3) { padding-left: 0; border-left: 0; }
   .step:nth-child(n+3) { margin-top: 30px; }
   .spec { grid-template-columns: minmax(0, 1fr); }
+  .pains { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .more { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 620px) {
+  .more { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 620px) {
   .wrap { padding: 0 18px; }
@@ -186,7 +202,7 @@ footer .grow { flex: 1; }
   <div>
     <div class="status"><i></i>Early access opening soon</div>
     <h1>Find what's exploitable. <em>Prove it.</em> Fix it.</h1>
-    <p class="lede">Cataphract tests your web apps, APIs, AI features and cloud the way an attacker would, proves which vulnerabilities are real, and hands your developers a fix that's tested before it ships.</p>
+    <p class="lede">Security testing for startups that ship fast and don't have a security team yet. Cataphract tests your web apps, APIs, AI features and cloud the way an attacker would, proves which vulnerabilities are real, and hands your developers a fix that's tested before it ships.</p>
     <div class="join" id="join">{{FORM:hero}}</div>
   </div>
   <div>
@@ -208,6 +224,16 @@ footer .grow { flex: 1; }
   <span class="k">Tests</span><span>Web apps</span><span>APIs &amp; GraphQL</span><span>AI &amp; LLM features</span><span>AWS accounts</span><span>Code &amp; dependencies</span><span>Infrastructure as code</span>
 </div></div>
 
+<section class="founders"><div class="wrap">
+  <h2 class="sec">Your first big customer will ask how you handle security.</h2>
+  <p class="sec-lede">Built for small and mid-sized startups, where security usually waits until after the next release, and then turns up in a questionnaire that stalls the deal.</p>
+  <div class="pains">
+    <div><h3>No security team</h3><p>It's you, a few engineers and an overdue roadmap. Cataphract does the attacker's legwork so your team only touches what's real.</p></div>
+    <div><h3>Pentests don't keep up</h3><p>A one-off test is out of date the moment you ship again. Cataphract retests on a schedule, or from your CI pipeline whenever you ship.</p></div>
+    <div><h3>Too many false alarms</h3><p>Free scanners bury you in "possible" issues. Cataphract shows the evidence for each one, or says plainly that it couldn't confirm it.</p></div>
+  </div>
+</div></section>
+
 <section><div class="wrap">
   <h2 class="sec">From "something might be wrong" to "fixed, and proven fixed".</h2>
   <p class="sec-lede">Most tools stop at a list of warnings. Cataphract carries each real problem the whole way.</p>
@@ -227,6 +253,19 @@ footer .grow { flex: 1; }
     <div class="row"><div>Hundreds of issues, all marked urgent.</div><div>Ranks by what attackers exploit today, and chains the few that matter.</div></div>
     <div class="row"><div>Leaves the fix to you.</div><div>Traces it to your code and drafts a tested patch.</div></div>
     <div class="row"><div>Closes the ticket on trust.</div><div>Retests the live system before calling it fixed.</div></div>
+  </div>
+</div></section>
+
+<section style="padding-top:0"><div class="wrap">
+  <h2 class="sec">Everything around the scan, too.</h2>
+  <p class="sec-lede">Finding the problem is half the job. The rest is staying on top of it as you grow.</p>
+  <div class="more">
+    <div><h3>Evidence for customers</h3><p>Results map to common security frameworks as issues found, tested clean or not assessed, ready to export when a security questionnaire lands. Evidence, not a certificate.</p></div>
+    <div><h3>Continuous monitoring</h3><p>Scheduled retests track every issue as new, regressed or fixed, with alerts by email, Slack, Discord, Teams or webhook.</p></div>
+    <div><h3>Attack surface discovery</h3><p>Prove you own a domain and Cataphract finds the subdomains and hosts you forgot about, plus risks like expiring certificates.</p></div>
+    <div><h3>One security score</h3><p>A posture score across web, API, cloud and AI with a 90-day trend, and executive summaries for your board or investors.</p></div>
+    <div><h3>Fits how you ship</h3><p>A CI gate that blocks risky builds, SARIF for code scanning, and tickets synced with GitHub Issues, Jira and Linear.</p></div>
+    <div><h3>Your dependencies, covered</h3><p>Vulnerable packages with the version to upgrade to, licence risks flagged before legal finds them, and an SBOM on request.</p></div>
   </div>
 </div></section>
 
