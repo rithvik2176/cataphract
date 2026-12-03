@@ -90,6 +90,6 @@ jobs:
       - name: Smoke test (starts in production mode, health endpoint answers)
         run: |
           KEY=$(python3 -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())")
-          docker run -d --name s -e CATAPHRACT_MASTER_KEY="$KEY" -e CATAPHRACT_PUBLIC_URL=https://ci.example.com -p 8000:8000 cataphract:ci
+          docker run -d --name cataphract-smoke -e CATAPHRACT_MASTER_KEY="$KEY" -e CATAPHRACT_PUBLIC_URL=https://ci.example.com -p 8000:8000 cataphract:ci
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/healthz && exit 0; sleep 2; done
-          docker logs s; exit 1
+          docker logs cataphract-smoke; exit 1
