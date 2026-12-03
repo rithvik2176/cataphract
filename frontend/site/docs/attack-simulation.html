@@ -28,30 +28,33 @@ the HTML report, and attack chains.</p>
   and <strong>probes</strong> each one with real, read-only traffic to confirm or refute it.</li>
 </ul>
 <h2 id="what-it-confirms">What it confirms</h2>
+<p>A finding is confirmed only when the responses show a <strong>contrast</strong> that proves access should have
+been refused. Access that merely looks broken is reported as a hypothesis, never as a finding.</p>
 <table>
 <thead>
 <tr>
 <th>Finding</th>
-<th>Meaning</th>
+<th>Confirmed only when</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>SIM-UNAUTH-ACCESS</code></td>
-<td>A protected resource was served to a request with no session at all.</td>
+<td>The application refuses (401/403) at least one signed-in identity, which proves the route is protected, yet an anonymous request receives the content an entitled identity sees. A route that answers everyone alike may be public by design and is never confirmed.</td>
 </tr>
 <tr>
 <td><code>SIM-IDOR-CONFIRMED</code></td>
-<td>Two different test identities both received the same access-controlled object — object-level authorization is not enforced (IDOR).</td>
+<td>An object was shown to only one non-administrative identity (its owner), and another non-administrative identity can open it, while anonymous requests are refused. Objects every user is shown (a shared catalogue) are never tested as IDOR, and an administrator is never used as the "attacker".</td>
 </tr>
 <tr>
 <td><code>SIM-PRIV-ESC-VERTICAL</code></td>
-<td>A non-administrative identity reached an administrative resource.</td>
+<td>On an administrative route (<code>/admin</code>, <code>/administrator</code>, <code>/backoffice</code>, <code>/staff</code> and similar), a non-administrative identity receives the same content as an administrator identity, while anonymous requests are refused. Without an administrator identity to compare against, nothing is confirmed.</td>
 </tr>
 </tbody>
 </table>
 <p>Each confirmation is <strong>proven by the recorded request/response pairs</strong> shown with it; it is never
-inferred. When a scan already raised an indicator for the same route (for example the <em>potential</em>
+inferred. Anything the engine could not test (for example, no administrator identity, or no object
+with a single owner) is listed under <strong>Not tested</strong> in the scan's Attack simulation tab. When a scan already raised an indicator for the same route (for example the <em>potential</em>
 <code>A01-IDOR</code>, or the not-assessable authorization matrix), a confirmed probe <strong>upgrades that finding</strong>
 to confirmed rather than adding a duplicate.</p>
 <p>Hypotheses that were probed but <strong>not</strong> confirmed are reported separately and are never presented as
@@ -70,9 +73,22 @@ to five on the scan configuration, each with its own session headers:</p>
   }
 }
 </code></pre>
+<p>What each test needs:</p>
+<ul>
+<li><strong>IDOR:</strong> at least two identities with a non-administrative role, each with some objects of its
+  own. The engine first loads the application's listing pages (for example <em>My orders</em>) as each
+  identity, and learns ownership from the object links each one is shown.</li>
+<li><strong>Vertical escalation:</strong> a non-administrative identity plus one with an administrative role
+  (<code>admin</code>, <code>administrator</code>, <code>superuser</code>, <code>root</code>, <code>staff</code> or <code>owner</code>).</li>
+<li><strong>Unauthenticated access:</strong> any identity the application refuses on a route that another identity
+  may use.</li>
+</ul>
 <p>Identities are used <strong>only</strong> by the simulation, and their header values are redacted everywhere the
 configuration is stored or displayed. With no identities configured, only the surface model is built
 (the passive layer).</p>
+<p><strong>Verifying a fix:</strong> a simulation finding can't be retested with a single session. Re-run a scan of
+the asset with the same identities instead; <em>Verify fix</em> refuses these findings rather than wrongly
+reporting them fixed.</p>
 <h2 id="agents">Agents</h2>
 <p>Hypotheses come from an extensible set of agents, each grounded in a model fact and each using the
 real scanning primitives — none generate free text:</p>

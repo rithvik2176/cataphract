@@ -68,8 +68,8 @@ async def _run_recipe(ctx, r: Dict, by_name: Dict, cfg_headers: Dict):
     p = r["params"]
     url = p["url"]
     if r["kind"] == UNAUTH_ACCESS:
-        who = by_name.get(p.get("primary"))
-        return await probes.probe_unauth_access(ctx, url, who, cfg_headers) if who else None
+        idents = [i for i in by_name.values() if i is not None and getattr(i, "headers", None)]
+        return await probes.probe_unauth_access(ctx, url, idents, cfg_headers) if idents else None
     if r["kind"] == CROSS_IDENTITY:
         owner, attacker = by_name.get(p.get("primary")), by_name.get(p.get("attacker"))
         return await probes.probe_cross_identity(ctx, url, owner, attacker, cfg_headers) if owner and attacker else None

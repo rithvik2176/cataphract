@@ -45,6 +45,13 @@ def retest_config(doc: Dict, finding: Dict):
     from .models import ScanConfig
     cfg = dict(doc.get("config") or {})
     cfg.pop("custom_headers", None)
+    # Stored configs are redacted: identity headers read "[redacted]". Never replay them.
+    cfg.pop("identities", None)
+    if str(finding.get("check_id", "")).startswith("SIM-"):
+        # Simulation findings are proven by comparing several test identities; a single-session module retest
+        # cannot reproduce them and would wrongly report them fixed.
+        raise HTTPException(400, "Attack-simulation findings are verified by re-running a scan of this asset with the "
+                                 "same test identities (config.identities).")
     if doc.get("kind") == "api":
         raise HTTPException(400, "API findings are verified by re-running the API scan with its specification and identities; "
                                  "start a new API scan of this asset.")

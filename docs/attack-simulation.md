@@ -22,14 +22,18 @@ It runs in two layers, gated independently:
 
 ## What it confirms
 
-| Finding | Meaning |
+A finding is confirmed only when the responses show a **contrast** that proves access should have
+been refused. Access that merely looks broken is reported as a hypothesis, never as a finding.
+
+| Finding | Confirmed only when |
 |---|---|
-| `SIM-UNAUTH-ACCESS` | A protected resource was served to a request with no session at all. |
-| `SIM-IDOR-CONFIRMED` | Two different test identities both received the same access-controlled object — object-level authorization is not enforced (IDOR). |
-| `SIM-PRIV-ESC-VERTICAL` | A non-administrative identity reached an administrative resource. |
+| `SIM-UNAUTH-ACCESS` | The application refuses (401/403) at least one signed-in identity, which proves the route is protected, yet an anonymous request receives the content an entitled identity sees. A route that answers everyone alike may be public by design and is never confirmed. |
+| `SIM-IDOR-CONFIRMED` | An object was shown to only one non-administrative identity (its owner), and another non-administrative identity can open it, while anonymous requests are refused. Objects every user is shown (a shared catalogue) are never tested as IDOR, and an administrator is never used as the "attacker". |
+| `SIM-PRIV-ESC-VERTICAL` | On an administrative route (`/admin`, `/administrator`, `/backoffice`, `/staff` and similar), a non-administrative identity receives the same content as an administrator identity, while anonymous requests are refused. Without an administrator identity to compare against, nothing is confirmed. |
 
 Each confirmation is **proven by the recorded request/response pairs** shown with it; it is never
-inferred. When a scan already raised an indicator for the same route (for example the *potential*
+inferred. Anything the engine could not test (for example, no administrator identity, or no object
+with a single owner) is listed under **Not tested** in the scan's Attack simulation tab. When a scan already raised an indicator for the same route (for example the *potential*
 `A01-IDOR`, or the not-assessable authorization matrix), a confirmed probe **upgrades that finding**
 to confirmed rather than adding a duplicate.
 
@@ -54,9 +58,23 @@ to five on the scan configuration, each with its own session headers:
 }
 ```
 
+What each test needs:
+
+- **IDOR:** at least two identities with a non-administrative role, each with some objects of its
+  own. The engine first loads the application's listing pages (for example *My orders*) as each
+  identity, and learns ownership from the object links each one is shown.
+- **Vertical escalation:** a non-administrative identity plus one with an administrative role
+  (`admin`, `administrator`, `superuser`, `root`, `staff` or `owner`).
+- **Unauthenticated access:** any identity the application refuses on a route that another identity
+  may use.
+
 Identities are used **only** by the simulation, and their header values are redacted everywhere the
 configuration is stored or displayed. With no identities configured, only the surface model is built
 (the passive layer).
+
+**Verifying a fix:** a simulation finding can't be retested with a single session. Re-run a scan of
+the asset with the same identities instead; *Verify fix* refuses these findings rather than wrongly
+reporting them fixed.
 
 ## Agents
 

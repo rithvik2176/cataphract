@@ -639,3 +639,29 @@ Branch `attack-simulation-engine` (cut from `post-merge-audit-fixes`). Design an
 - **Not done / limits:** write-based role-tampering probes are designed but gated off (reuse
   `submit_forms`) and not yet implemented; per-identity crawling is not done (object sample URLs come
   from the single-identity crawl), so IDOR coverage depends on the crawl surfacing object URLs.
+
+## 27. Post-upgrade stabilization fixes (2026-12-03)
+
+Audit: `STABILIZATION_AUDIT.md` (of `main` at `7c6f19e`). Fixed on branch `stabilization-fixes`, each with a regression
+test that fails without the fix (`tests/test_stabilization.py`, `tests/test_simulation_engine.py`):
+- **P0-1, credentials across origins:** `net.SafeClient.credentialed()`. Custom headers, caller headers and the cookie
+  jar go only to the scanned origin, on every hop. A same-host `http`→`https` upgrade is allowed; a downgrade, another
+  port or another host is not.
+- **P0-2, simulation false positives:** every confirmation needs a contrast.
+  - Unauthenticated access: a signed-in identity is refused while anonymous is served.
+  - IDOR: `simulation/recon.py` learns object ownership from the links each non-admin identity is shown; admins are
+    never the attacker, and shared objects are never tested.
+  - Vertical escalation: needs an administrator baseline; `_ADMIN_RX` is limited to unambiguous admin paths.
+  - Probes refuse off-origin URLs.
+  - The result carries `skipped` (`budget` / `no_identities`) and `notes` (what could not be tested), shown in the
+    console's **Not tested** card.
+  - `sim_lab` gained false-positive traps (public API, personal dashboard, shared catalogue, admin reading all orders).
+    Its unauthenticated-access flaw is now "role check skipped without a session".
+- **P1-1, duplicate on upgrade:** an in-place upgrade no longer calls `scan.on_finding`.
+- **P1-2, false "fixed" on retest:** `verify.retest_config` drops stored identities and refuses `SIM-*` findings (400).
+- **Still open from the audit:**
+  - P1-3: identity input in the web-scan form, and a 402 when identities exceed the plan.
+  - P1-4: control/simulation ordering.
+  - P1-5: regression replay and the code agent are not wired up.
+  - P1-6: password reset and MFA.
+  - The P2/P3 items.

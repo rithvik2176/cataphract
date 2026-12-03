@@ -51,7 +51,7 @@ The `config` object of `POST /api/scans` (all fields optional):
 | `submit_forms` | false | | Opt-in: submit POST forms. Enables stored-XSS, file-upload and brute-force-protection tests, which may create data on the target |
 | `respect_robots` | false | | Skip paths disallowed by robots.txt |
 | `check_vuln_db` | true | | Look up fingerprinted components on OSV.dev |
-| `custom_headers` | {} | | Headers sent on every request, e.g. `Cookie` or `Authorization` for authenticated scans. Values are redacted from the stored config |
+| `custom_headers` | {} | | Headers sent on every request to the scanned origin, e.g. `Cookie` or `Authorization` for authenticated scans. They are never sent to another host, port or scheme, including when the target redirects elsewhere (an `http`→`https` upgrade on the same host is allowed). Values are redacted from the stored config |
 | `api` | – | | Present: this is an API scan (see below) |
 | `llm` | – | | Present: this is an AI-application scan (see [AI security](ai-security.md)) |
 

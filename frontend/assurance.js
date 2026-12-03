@@ -128,9 +128,14 @@
     }).join("");
 
     const hypo = (sim.hypothetical || []).map((r) => `<li class="small muted">${esc(r.hypothesis.title)} — <b>${esc(r.outcome.result)}</b>: ${esc(r.outcome.detail)}</li>`).join("");
+    const skippedMsg = { budget: "Live probing was skipped: the scan's request budget was spent before the simulation ran. Rescan with a larger budget.",
+      no_identities: "No test identities were configured, so only the surface model was built." }[sim.skipped] || "";
+    const notes = [skippedMsg, ...(sim.notes || [])].filter(Boolean);
+    const notesCard = notes.length ? `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>Not tested</h2></div><div class="card-b"><ul style="margin:0">${notes.map((n) => `<li class="small">${esc(n)}</li>`).join("")}</ul></div></div>` : "";
 
     body.innerHTML = `<p class="small muted" style="margin:0 0 14px">The engine derives prioritised attack hypotheses from the application model and confirms or refutes each with deterministic, read-only, origin-pinned probes. Confirmed results are proven with the recorded requests shown; hypotheses that were not confirmed are listed separately and are never presented as findings.</p>
       ${modelCard}
+      ${notesCard}
       ${sim.paths && sim.paths.length ? `<h2 class="sec">Prioritised attack paths</h2>${paths}` : ""}
       ${confirmed ? `<h2 class="sec">Confirmed (evidence-backed)</h2>${confirmed}` : `<div class="card"><div class="empty">No authorization failure was confirmed by live probing${(c.identities || 0) <= 1 ? " (no test identities were configured, so only the surface model was built)" : ""}.</div></div>`}
       ${hypo ? `<h2 class="sec">Probed but not confirmed</h2><ul>${hypo}</ul>` : ""}`;

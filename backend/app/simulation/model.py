@@ -14,7 +14,12 @@ from urllib.parse import urlsplit
 # A path segment that looks like an object identifier: numeric, a uuid, or a long hex/slug id.
 _ID_SEG = re.compile(r"^(\d+|[0-9a-f]{8,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$", re.I)
 _ID_PARAM = re.compile(r"(^|_)(id|uid|uuid|user|account|order|invoice|doc|file|object|record|customer|pid|key|ref)s?($|_)", re.I)
-_ADMIN_RX = re.compile(r"/(admin|administrator|manage|management|internal|console|dashboard|staff|backoffice|sys|root)(/|$)", re.I)
+# Only unambiguous administrative path names. Words such as dashboard, console, manage or internal are just as
+# often ordinary signed-in pages (a user's own dashboard), so they never make a route "administrative".
+_ADMIN_RX = re.compile(r"/(admin|administrator|administration|backoffice|back-office|superuser|sysadmin|staff)(/|$)", re.I)
+# Identity roles treated as administrative: never used as the "attacker" in object-level tests, and the
+# baseline that vertical-escalation probes compare against.
+ADMIN_ROLES = {"admin", "administrator", "superuser", "root", "staff", "owner"}
 
 
 def template_of(path: str) -> str:
@@ -74,6 +79,10 @@ class ApplicationModel:
     auth_mechanisms: Set[str] = field(default_factory=set)  # cookie | bearer | jwt | form-login
     boundaries: List[Boundary] = field(default_factory=list)
     resources: List[str] = field(default_factory=list)      # route templates that expose object ids
+    # Object URLs each identity was shown (links on pages fetched as that identity) and, derived from it, the
+    # ones only that identity was shown: evidence of ownership for object-level authorization tests.
+    seen_objects: Dict[str, Set[str]] = field(default_factory=dict)
+    owned_objects: Dict[str, Set[str]] = field(default_factory=dict)
 
     # ---- queries the planner/probes use -----------------------------------
     def admin_routes(self) -> List[Route]:
@@ -85,6 +94,13 @@ class ApplicationModel:
 
     def non_anon_identities(self) -> List[Identity]:
         return [i for i in self.identities if not i.is_anonymous]
+
+    def admin_identities(self) -> List[Identity]:
+        return [i for i in self.non_anon_identities() if i.role.lower() in ADMIN_ROLES]
+
+    def user_identities(self) -> List[Identity]:
+        """Authenticated, non-administrative identities: the ones whose access must be scoped."""
+        return [i for i in self.non_anon_identities() if i.role.lower() not in ADMIN_ROLES]
 
     def anon_identity(self) -> Identity:
         for i in self.identities:
@@ -105,7 +121,8 @@ class ApplicationModel:
             "boundaries": [b.to_dict() for b in self.boundaries],
             "resources": self.resources,
             "counts": {"routes": len(self.routes), "admin_routes": len(self.admin_routes()),
-                       "object_routes": len(self.object_routes()), "identities": len(self.identities)},
+                       "object_routes": len(self.object_routes()), "identities": len(self.identities),
+                       "owned_objects": sum(len(v) for v in self.owned_objects.values())},
         }
 
 

@@ -37,8 +37,9 @@ class Planner:
         queue = plan_hypotheses(self.model, self.code_findings)
         records: List[Dict] = []
         for h in queue:
-            # Each probe sends ~2-3 requests; stop before we would exceed the sub-budget or the scan's.
-            if self.used + 3 > self.budget or self.ctx.client.remaining() < 6:
+            # A probe sends at most one request per identity plus one anonymous request; stop before either budget runs out.
+            cost = len(self.model.identities) + 1
+            if self.used + cost > self.budget or self.ctx.client.remaining() < cost + 3:
                 break
             outcome = await self._probe(h)
             if outcome is None:
@@ -53,8 +54,7 @@ class Planner:
         if not url:
             return None
         if h.kind == UNAUTH_ACCESS:
-            who = self._ident(h.params["authed"])
-            return await probes.probe_unauth_access(self.ctx, url, who, self.cfg_headers)
+            return await probes.probe_unauth_access(self.ctx, url, self.model.non_anon_identities(), self.cfg_headers)
         if h.kind == CROSS_IDENTITY:
             owner, attacker = self._ident(h.params["owner"]), self._ident(h.params["attacker"])
             if owner is None or attacker is None:
