@@ -69,7 +69,10 @@ def build_app(vulnerable: bool) -> FastAPI:
     def lookup(id: str = "1"):
         try:
             if vulnerable:
-                db.execute(f"SELECT name FROM p WHERE id = {id}").fetchall()
+                # string context, so the engine's direct "' AND SLEEP(n)-- -" payload runs SLEEP once per matching row.
+                # (Numeric context would rely on the "(SELECT 1 FROM (SELECT SLEEP(n))x)" payload, and newer SQLite
+                # builds prune that unused subquery column without calling SLEEP, so the lab would not be vulnerable.)
+                db.execute(f"SELECT name FROM p WHERE id = '{id}'").fetchall()
             else:
                 db.execute("SELECT name FROM p WHERE id = ?", (id,)).fetchall()
         except Exception:
