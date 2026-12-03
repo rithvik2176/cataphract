@@ -11,6 +11,11 @@ mapping alongside.
 
 - **Authorization:** the request must include `"authorized": true`, your attestation that you own or may test the
   target. It is stored in the audit log with your user and IP.
+- **Domain verification for active testing:** on the hosted service, and on any instance with open sign-up or billing,
+  every profile except Basic (which only observes ordinary responses) needs a target inside a domain your
+  organization has verified under **Attack surface → Domains**, with a DNS TXT record or a file at
+  `/.well-known/cataphract-verification.txt`. A verified `example.com` covers its subdomains. Operators of a private
+  instance where every user is trusted can turn this off with `CATAPHRACT_REQUIRE_VERIFIED_TARGETS=0`.
 - **Target validation:** the hostname must resolve only to public addresses. Private ranges, loopback and cloud metadata
   addresses are refused, and the resolved IP is pinned for the whole scan, so a DNS change mid-scan can't redirect
   traffic. `POST /api/validate` runs this check without starting a scan.

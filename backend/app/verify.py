@@ -79,7 +79,7 @@ def start(org_id: str, user_id: str, scan_id: str, finding_id: str, headers: Dic
     plan = plan_scan(org_id, cfg, profile)
     if f["owasp"] not in cfg.modules:   # the plan downgraded the profile below what the finding needs
         raise HTTPException(402, "Your plan's scan depth no longer includes the check that found this issue.")
-    asset = assets.resolve_for_scan(org_id, user_id, plan["asset_kind"], doc["target"])
+    asset = assets.resolve_for_scan(org_id, user_id, plan["asset_kind"], doc["target"], plan["op"])
     charged = entitlements.spend(org_id, plan["op"], ref=f"retest:{finding_id}", user_id=user_id)
     vid = store.new_id("ver")
     scan = get_manager().start(doc["target"], cfg, org_id, user_id, meta={"asset_id": asset["id"], "division": "web",

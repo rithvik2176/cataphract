@@ -379,6 +379,7 @@ credits and the 14-day Professional trial, and **ARCHITECTURE.md** for how the g
 |---|---|---|
 | `CATAPHRACT_MASTER_KEY` | generated in `data/master.key` | Fernet key that encrypts stored tokens. Set it explicitly in production and back it up |
 | `CATAPHRACT_OPEN_SIGNUP` | `0` | allow sign-ups that create new orgs after the first user |
+| `CATAPHRACT_REQUIRE_VERIFIED_TARGETS` | on with open sign-up or billing | active scans only against domains the org has verified |
 | `CATAPHRACT_SESSION_HOURS` | `12` | session lifetime |
 | `CATAPHRACT_ALLOW_PRIVATE` | `0` | allow private/loopback scan targets and GitLab hosts |
 | `CATAPHRACT_GITHUB_APP_ID`, `_SLUG`, `_PRIVATE_KEY_PATH` | – | enable the GitHub App integration |

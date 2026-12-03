@@ -597,3 +597,11 @@ Integrated into the existing scan pipeline, catalog and console; no separate pro
 - **Live verification:** full engine scan of `vuln_lab` (Advanced, form submission on): 65 findings, 6/6 replayed findings reproduced, 14 controls assessed, 8 chains.
 - **Not done / limits:** request smuggling and race-condition testing are not implemented (no raw-socket client; both risk side effects); business-logic testing remains the agent workflows from M3; DOM-XSS proof still needs browser testing; JS/TS taint needs Semgrep; structural route rules cover Express and Flask/FastAPI only.
 - **Tests:** 293 passing (22 new).
+
+## 25. Post-merge production readiness audit (2026-12-03)
+
+Full report: `PRODUCTION_READINESS_AUDIT.md`. Fixed on branch `post-merge-audit-fixes`, each with a regression test (`tests/test_audit_hardening.py`, `tests/test_browser.py`):
+- **Critical:** admin-created accounts could be carried into other organizations (cross-tenant takeover), so they are now tied to the creating organization (`users.created_by_org`), also for SSO linking. Platform-admin addresses can no longer be self-registered or created by customer admins. Active testing needs a verified domain (`CATAPHRACT_REQUIRE_VERIFIED_TARGETS`, on with open sign-up or billing).
+- **High:** password change (`POST /api/auth/password`, Settings → Your account). The headless browser is pinned to the validated IP (DNS rebinding).
+- **Medium/Low:** request-body limit (app and Caddy), repository analysis counted as an expensive start, indexes on hot tables, sandboxed HTML report CSP, http(s)-only reference links.
+- **Open (see the report's roadmap):** e-mail verification and password reset, MFA, per-org scan fairness, lock file, versioned migrations, observability, key rotation, data deletion; no production deployment yet.

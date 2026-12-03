@@ -20,6 +20,7 @@ PUBLIC_API = {"/api/auth/state", "/api/auth/login", "/api/auth/register", "/api/
 SITE_PAGES = {"home": "index", "pricing": "pricing", "web-security": "web-security", "cloud-security": "cloud-security",
               "ai-security": "ai-security", "features": "features", "docs": "docs", "about": "about", "contact": "contact"}
 SIGNED_WEBHOOKS = {"/api/billing/stripe/webhook", "/api/billing/razorpay/webhook"}  # authenticated by signature, not session/CSRF
+MAX_BODY = 8 * 1024 * 1024
 
 
 @asynccontextmanager
@@ -63,6 +64,15 @@ app = FastAPI(title="Cataphract", version="2.0", lifespan=lifespan, docs_url=Non
 @app.middleware("http")
 async def guard(request: Request, call_next):
     path = request.url.path
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        # Refuse oversized bodies before anything reads them (the largest legitimate body is a ~5 MB API spec). Bodies
+        # without a Content-Length are bounded by the reverse proxy (deploy/Caddyfile request_body max_size).
+        try:
+            size = int(request.headers.get("content-length") or 0)
+        except ValueError:
+            return JSONResponse({"detail": "Invalid Content-Length"}, status_code=400)
+        if size > (1_000_000 if path in SIGNED_WEBHOOKS else MAX_BODY):
+            return JSONResponse({"detail": "Request body too large"}, status_code=413)
     if path.startswith("/api/"):
         request.state.principal = security.principal_from_request(request)
         via_key = False
@@ -95,7 +105,10 @@ async def guard(request: Request, call_next):
     if path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-store"
     if path.endswith("report.html"):
-        resp.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
+        # The report embeds content from scanned sites (escaped). Sandboxing gives it an opaque origin as defence in
+        # depth: even a missed escape could not read the console's cookies or call the API. allow-modals: Save as PDF.
+        resp.headers["Content-Security-Policy"] = ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; "
+                                                   "sandbox allow-scripts allow-modals allow-popups allow-popups-to-escape-sandbox")
     else:
         resp.headers["Content-Security-Policy"] = (
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
@@ -212,7 +225,7 @@ async def api_start(req: ScanRequest, request: Request):
     except TargetError as e:
         raise HTTPException(400, str(e))
     plan = plan_scan(p.org_id, req.config, req.profile)
-    asset = assets.resolve_for_scan(p.org_id, p.user_id, plan["asset_kind"], url)
+    asset = assets.resolve_for_scan(p.org_id, p.user_id, plan["asset_kind"], url, plan["op"])
     charged = entitlements.spend(p.org_id, plan["op"], ref=url, user_id=p.user_id)
     try:
         scan = get_manager().start(url, req.config, p.org_id, p.user_id,

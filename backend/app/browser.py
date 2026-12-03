@@ -101,9 +101,16 @@ class BrowserTester:
         from playwright.async_api import Error as PwError
         from playwright.async_api import async_playwright
         result = {"pages": 0, "dom_xss": [], "storage": [], "routes": [], "xhr": [], "blocked_hosts": {}}
+        # Chromium resolves names itself, so pin the target host to an address that passed the SSRF policy now:
+        # a DNS answer that changes mid-run (rebinding) cannot point the browser at internal or metadata addresses.
+        from .net import validate_url
+        info = await validate_url(self.target)
+        host = info["host"]
+        ip = info["ips"][0]
+        pin = [] if host == ip else [f"--host-resolver-rules=MAP {host} {'[' + ip + ']' if ':' in ip else ip}, EXCLUDE localhost"]
         async with async_playwright() as pw:
             browser = await pw.chromium.launch(headless=True, args=["--disable-extensions", "--no-first-run", "--disable-background-networking",
-                                                                    "--disable-component-update", "--disable-sync"])
+                                                                    "--disable-component-update", "--disable-sync", *pin])
             try:
                 context = await browser.new_context(accept_downloads=False, service_workers="block", java_script_enabled=True,
                                                     ignore_https_errors=False, user_agent="Cataphract/3.0 (authorized security assessment; browser)")

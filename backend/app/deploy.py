@@ -114,7 +114,7 @@ def rate_limited(request: Request, principal) -> Optional[str]:
         return None if _anon.check("ip:" + client_ip(request)) else "Too many requests"
     if not _api.check("org:" + principal.org_id):
         return "Organization API rate limit exceeded"
-    if request.method == "POST" and path.startswith(EXPENSIVE) and (path in ("/api/scans", "/api/remediation/jobs", "/api/intel/refresh", "/api/agent-runs") or path.endswith(("/discover", "/run", "/dependencies", "/pentest", "/assess", "/retest"))):
+    if request.method == "POST" and path.startswith(EXPENSIVE) and (path in ("/api/scans", "/api/remediation/jobs", "/api/intel/refresh", "/api/agent-runs") or path.endswith(("/discover", "/run", "/dependencies", "/pentest", "/assess", "/retest", "/analyze"))):
         if not _starts.check("starts:" + principal.org_id):
             return f"Limit of {config.SCAN_STARTS_PER_HOUR} scans/jobs per hour reached for this organization"
     return None

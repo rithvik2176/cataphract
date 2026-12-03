@@ -181,9 +181,13 @@ def provision(org_id: str, claims: Dict, ip: str) -> str:
     """Find or create the user and membership (JIT). Returns user id."""
     cfg = get_config(org_id) or {}
     email = claims["email"]
-    u = store.q("SELECT id, disabled FROM users WHERE email=?", (email,), one=True)
+    u = store.q("SELECT id, disabled, created_by_org FROM users WHERE email=?", (email,), one=True)
     if u and u["disabled"]:
         raise SsoError("This account is disabled")
+    if u and u["created_by_org"] and u["created_by_org"] != org_id:
+        # Another organization's admin chose this account's password; linking it here would let them sign in to this org.
+        store.audit(org_id, u["id"], "sso.blocked_managed_account", email, {"created_by_org": u["created_by_org"]}, ip)
+        raise SsoError("This e-mail already has an account managed by another organization. Contact support to resolve it.")
     member = u and store.q("SELECT 1 AS x FROM memberships WHERE org_id=? AND user_id=?", (org_id, u["id"]), one=True)
     if not member:  # a new seat: same plan limit as adding a member by hand
         from . import entitlements

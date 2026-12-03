@@ -7,6 +7,10 @@
 	# Health probes are for the orchestrator only.
 	@probes path /healthz /readyz
 	respond @probes 404
+	# Bound every request body (the app also refuses large Content-Length values; this covers chunked uploads).
+	request_body {
+		max_size 10MB
+	}
 	reverse_proxy cataphract:8000 {
 		header_up X-Forwarded-Proto {scheme}
 	}
