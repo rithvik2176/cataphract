@@ -687,6 +687,34 @@ Clone/fetch the selected branch and build the code-intelligence inventory.
 
 Access: `member` or above
 
+### `GET /api/code-rules`
+
+Access: `viewer` or above
+
+### `PUT /api/code-rules`
+
+Access: `admin` or above · Plan: `web.sast_deep`
+
+| Body field | Type | Default |
+|---|---|---|
+| `rules` | `List[app.api_repos.CodeRule]` | `[]` |
+| `rules[].id` | `str` | **required** |
+| `rules[].title` | `str` | **required** |
+| `rules[].pattern` | `str` | **required** |
+| `rules[].extensions` | `List[str]` | `[]` |
+| `rules[].severity` | `str` | `'medium'` |
+| `rules[].cwe` | `str` | `'CWE-710'` |
+| `rules[].message` | `str` | `''` |
+| `rules[].fix` | `str` | `''` |
+
+### `GET /api/repos/{repo_id}/code-findings`
+
+Access: `viewer` or above
+
+### `GET /api/repos/{repo_id}/code-findings.sarif`
+
+Access: public
+
 ## Remediation
 
 Fix jobs: analysis, verified patches, approval and delivery.

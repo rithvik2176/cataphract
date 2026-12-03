@@ -5,7 +5,7 @@
 </head><body>
 <header class="top"><div class="wrap"><a class="brand" href="/home"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
 <nav class="nav" aria-label="Main"><a href="/web-security">Web</a><a href="/cloud-security">Cloud</a><a href="/ai-security">AI</a><a href="/features">How it works</a><a href="/pricing">Pricing</a><a href="/docs" aria-current=page>Docs</a></nav><a class="btn" href="/?login=1">Log in</a><a class="btn primary" href="/?signup=1">Start free</a></div></header>
-<main><div class="wrap doc-layout"><nav class="doc-side" aria-label="Documentation"><div class="doc-group"><p class="doc-label">Start here</p><a href="/docs">Overview</a><a href="/docs/getting-started">Getting started</a><a href="/docs/concepts">Core concepts</a></div><div class="doc-group"><p class="doc-label">Testing</p><a href="/docs/web-and-api-security">Web and API security</a><a href="/docs/ai-security">AI application security</a><a href="/docs/cloud-security">Cloud security (AWS)</a><a href="/docs/autonomous-testing">Autonomous testing</a><a href="/docs/attack-surface-and-monitoring">Attack surface and monitoring</a></div><div class="doc-group"><p class="doc-label">Acting on results</p><a href="/docs/remediation">Remediation</a><a href="/docs/intelligence-posture-compliance">Prioritization, posture, compliance</a><a href="/docs/reports-and-agency">Reports, agencies, white-label</a><a href="/docs/integrations">Integrations</a></div><div class="doc-group"><p class="doc-label">Reference</p><a href="/docs/api-reference">API reference</a><a href="/docs/plans" aria-current=page>Plans and credits</a><a href="/docs/operations">Operations (self-hosting)</a></div></nav>
+<main><div class="wrap doc-layout"><nav class="doc-side" aria-label="Documentation"><div class="doc-group"><p class="doc-label">Start here</p><a href="/docs">Overview</a><a href="/docs/getting-started">Getting started</a><a href="/docs/concepts">Core concepts</a></div><div class="doc-group"><p class="doc-label">Testing</p><a href="/docs/web-and-api-security">Web and API security</a><a href="/docs/code-security">Code security</a><a href="/docs/ai-security">AI application security</a><a href="/docs/cloud-security">Cloud security (AWS)</a><a href="/docs/autonomous-testing">Autonomous testing</a><a href="/docs/attack-surface-and-monitoring">Attack surface and monitoring</a></div><div class="doc-group"><p class="doc-label">Acting on results</p><a href="/docs/remediation">Remediation</a><a href="/docs/intelligence-posture-compliance">Prioritization, posture, compliance</a><a href="/docs/reports-and-agency">Reports, agencies, white-label</a><a href="/docs/integrations">Integrations</a></div><div class="doc-group"><p class="doc-label">Reference</p><a href="/docs/api-reference">API reference</a><a href="/docs/plans" aria-current=page>Plans and credits</a><a href="/docs/operations">Operations (self-hosting)</a></div></nav>
 <article class="doc"><h1 id="plans-capabilities-and-credits">Plans, capabilities and credits</h1>
 <blockquote>
 <p>Generated from the product catalog by <code>docs/generate_reference.py</code>. Platform admins can edit the catalog at runtime, so a live instance may differ; <code>GET /api/catalog</code> is always authoritative.</p>
@@ -116,7 +116,7 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 <td>✓</td>
 </tr>
 <tr>
-<td><strong>Advanced scan profile</strong><br><code>web.active_scan</code>: Active testing: SQL injection, XSS, command injection, SSRF, path traversal, access control, CSRF and error-handling probes with safe, non-destructive payloads.</td>
+<td><strong>Advanced scan profile</strong><br><code>web.active_scan</code>: Active testing: SQL injection (error, boolean and time-based), XSS, command and template injection, SSRF, path traversal, open redirects, CORS, access control and error-handling probes with safe, non-destructive payloads.</td>
 <td>✓</td>
 <td>✓</td>
 <td>✓</td>
@@ -152,6 +152,27 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 </tr>
 <tr>
 <td><strong>Scheduled scans</strong><br><code>web.scheduled_scans</code>: Recurring scans with new/fixed/regressed finding tracking. Minimum interval set by plan.</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Code security scan (SAST and secrets)</strong><br><code>web.sast</code>: Repository code checked by Cataphract's rules for insecure use of security controls (JWT, CORS, sessions, crypto, auth middleware, LLM output handling), request-to-sink taint findings, secrets in the working tree, IaC, baseline comparison and SARIF export.</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Security control effectiveness testing</strong><br><code>web.control_validation</code>: Tests whether defences hold, not just whether they exist: rate-limit bypass with spoofed client-IP headers, 401/403 bypass through proxy/path tricks, input-filter bypass, CSRF token enforcement (opt-in) and, on authenticated scans, JWT signature/algorithm/expiry enforcement. Each control is reported as absent, weak, present, correct, tested, bypassed or not testable.</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Attack-chain correlation</strong><br><code>web.attack_chains</code>: Joins a scan's findings into multi-step attack chains (e.g. XSS + readable session cookie → session hijack), each step marked as evidenced or hypothesis, and raises the priority of findings that are links in a chain.</td>
 <td>✓</td>
 <td>✓</td>
 <td>✓</td>
@@ -229,6 +250,13 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 </tr>
 <tr>
 <td><strong>AI-assisted patch generation</strong><br><code>web.remediation_ai</code>: LLM-assisted root-cause analysis and patch writing (requires the organization's AI opt-in).</td>
+<td></td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Deep code analysis</strong><br><code>web.sast_deep</code>: Step-by-step inter-procedural source-to-sink traces, secrets that survive in git history, and organization-defined custom rules.</td>
 <td></td>
 <td></td>
 <td>✓</td>

@@ -74,3 +74,15 @@ exchange that proved them. AI findings appear in the posture score's AI lens and
 
 An AI scan tests the model endpoint. Run a normal web scan on the application that hosts it as well. Output-handling
 and XSS issues often live in the web layer that renders the reply.
+
+## Auditing the AI application's code
+
+The [code security scan](code-security.md) of a connected repository includes rules for LLM integration mistakes:
+model output passed to `eval`, a shell or a SQL query; agents given code-execution, shell or unrestricted SQL tools;
+user input interpolated into the system prompt; model output rendered as HTML; API keys shipped to the browser; the
+model choosing which function runs; and vector-store retrieval without a per-user filter. These are static findings
+(potential) that point at the line to fix; the runtime probes above prove what is actually exploitable.
+
+When an AI scan finds prompt injection together with high-impact tools, rendered exfiltration links or leaked data,
+the scan's **Attack chains** tab joins them into one chain, with the missing authorization boundary between the agent
+and the user stated as a hypothesis.

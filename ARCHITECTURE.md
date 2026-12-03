@@ -24,6 +24,9 @@ One security engine with three divisions (Web, Cloud, AI) on shared foundations.
 │  Shared intelligence                                                                       │
 │   intel/ (OSV · KEV · EPSS · prioritization · SBOM) · risk.py (CVSS 3.1, grade)            │
 │   codeintel/ (inventory, Python AST + Tree-sitter index, taint, dependency graph)          │
+│   codeintel/sast.py · secrets_scan.py · code_findings.py (code security scan, SARIF)       │
+│   chains.py (attack-chain correlation) · controls.py (control effectiveness states)        │
+│   validation.py (replay, confidence score, reproduction steps, chain-aware priority)       │
 │   remediation/ (6 agents, worktrees, sandboxed tests, approval, PR)                        │
 │   monitoring/ (scheduler, diffing, alerts) · report.py (HTML/JSON/SARIF)                   │
 │  Platform: store.py (orgs, users, roles, sessions, credentials, audit) · sso.py            │

@@ -20,6 +20,7 @@ Operators running their own instance should also read [OPERATIONS.md](OPERATIONS
 | Guide | What it covers |
 |---|---|
 | [Web and API security](web-and-api-security.md) | Scan profiles, every web test by module, injection of every kind (SQL, NoSQL, command, template, XXE), authenticated scans, API and GraphQL testing, JWT and domain checks, browser testing, file uploads, retests |
+| [Code security](code-security.md) | SAST, taint traces, secret detection (working tree and git history), baselines, SARIF and custom rules for connected repositories |
 | [AI application security](ai-security.md) | Testing an LLM-backed endpoint for prompt injection (direct and indirect), leakage, unsafe output and excessive agency |
 | [Cloud security (AWS)](cloud-security.md) | Read-only account connection, configuration and IAM checks, cloud attack paths, schedules |
 | [Autonomous testing](autonomous-testing.md) | Multi-agent assessments, approvals and budgets, business-logic workflows, attack-path validation |

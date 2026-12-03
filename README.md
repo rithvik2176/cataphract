@@ -38,6 +38,21 @@ Open http://127.0.0.1:8000. The first account you register creates your organiza
 
 The audit and the phase plan are in [docs/PHASE2_PLAN.md](docs/PHASE2_PLAN.md).
 
+## Security engine (December 2026 upgrade)
+
+- **Does each defence hold?** Scans test controls, not just their presence: JWT verification of your own session
+  (tampered signatures, alg none, key confusion, kid injection, expiry/issuer/audience), rate-limit bypass, 401/403
+  bypass, CSRF token enforcement and input-filter bypass. The **Controls** tab gives every defence a state: bypassed,
+  absent, weak, present, correct, held under test or not testable.
+- **Attack chains.** Findings are correlated into multi-step attacks with evidenced and hypothesis steps; links in a
+  chain get higher priority. Attack-path validation (Professional) proves chains end to end.
+- **Fewer false positives.** Indicator-based confirmed findings are replayed before the scan finishes and downgraded
+  if they don't reproduce; every finding has a 0-100 confidence score and reproduction steps.
+- **Code security (Free).** SAST rules for misused security controls and LLM integration mistakes, route rules for
+  missing auth and ownership checks, taint findings, secrets, baselines and SARIF. Professional adds taint traces,
+  git-history secrets and custom rules. See [docs/code-security.md](docs/code-security.md).
+- **Time-based blind SQL injection**, and Maven/Gradle/NuGet dependency scanning.
+
 ## Remediation workflow
 ```
 finding ─► repo + branch ─► isolated git worktree
@@ -268,7 +283,7 @@ Cataphract ranks every open finding by **what it proved** and **what attackers a
 - **Re-prioritization.** Stored scans and dependency scans are re-scored against current feeds each time they're opened. A CVE that enters KEV after a scan immediately raises that finding to P1.
 - **"Now exploited" alerts.** When a KEV refresh adds a CVE that affects one of your scanned targets or repositories, channels subscribed to the `exploited` event get an `intel.kev_added` webhook or Slack alert listing what's affected. The first catalog load never alerts.
 - **Dependency scanning.** In **Repositories → Dependencies**, Cataphract scans a repository's lockfiles and manifests:
-  - **Supported files:** `requirements*.txt`, `poetry.lock`, `Pipfile.lock`, `package-lock.json`, `yarn.lock`, `go.mod`, `Cargo.lock`, `Gemfile.lock` and `composer.lock`.
+  - **Supported files:** `requirements*.txt`, `poetry.lock`, `Pipfile.lock`, `package-lock.json`, `yarn.lock`, `go.mod`, `Cargo.lock`, `Gemfile.lock`, `composer.lock`, Maven `pom.xml`, `gradle.lockfile`, NuGet `packages.lock.json` and `.csproj`.
   - **Matching:** exact versions are matched against OSV. Each vulnerable package is reported with the real file and line that declares it.
   - **Upgrade target:** the lowest version that fixes **every** advisory, not just the first one.
   - **Direct or transitive:** each package is labelled as one or the other.
@@ -400,7 +415,8 @@ Use a **project access token** with role Developer, scopes `api` and `write_repo
 - Docker-sandboxed tests install dependencies with network access, inside the container only.
 - In `CATAPHRACT_ROLE=all` mode, jobs run in-process: an interrupted job is marked failed on restart. Use `api` + `worker` roles for crash recovery.
 - Pentest chains start from GET and form findings, path segments and JSON POST bodies. PUT/PATCH findings are never replayed, by design.
-- The time-based SQL oracle supports MySQL and PostgreSQL (SQLite has no sleep function). It reports the engine, the table count and which well-known sensitive tables exist.
+- The scanner's time-based SQL injection probes cover MySQL/MariaDB, PostgreSQL and SQL Server on at most six inputs per scan; the attack-path time oracle supports MySQL and PostgreSQL (SQLite has no sleep function).
+- Not implemented: HTTP request smuggling and race-condition testing (both need raw connections and risk side effects). Code-security rules are pattern-based with file context; inter-procedural taint is Python only (JS/TS taint needs Semgrep). It reports the engine, the table count and which well-known sensitive tables exist.
 - The Docker images (`api` and `worker` targets) are built and verified, including the full compose stack behind Caddy
   (see DEVELOPMENT_STATUS.md section 19). CI builds both and checks Chromium launches in the worker.
 - **SSRF:** link-local and cloud-metadata addresses are always blocked, even when `CATAPHRACT_ALLOW_PRIVATE=1`.

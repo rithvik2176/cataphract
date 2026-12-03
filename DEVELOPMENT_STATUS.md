@@ -567,3 +567,33 @@ Run on Docker 29.9 (Docker Desktop, linux/amd64):
   - **Unsafe image references were accepted:** `../etc/passwd` parsed as a registry. Registry names must now be valid hostnames.
   - **The CLI crashed on Windows consoles:** its ✓/✗ symbols can't be printed in the cp1252 encoding, so it falls back to plain text.
 - **Tests:** 271, passing (24 new).
+
+## 24. Security engine upgrade: control effectiveness, chains, code security (2026-12-03)
+
+Integrated into the existing scan pipeline, catalog and console; no separate product or dashboard.
+
+- **Control effectiveness testing** (`web.control_validation`, Free on the Advanced profile). **Implemented**, tested against in-process vulnerable and hardened apps (`tests/test_control_effectiveness.py`).
+  - JWT verification on authenticated scans (`checks/jwt_validation.py`): corrupted and stripped signatures, alg none, RS256→HS256 confusion with the published JWKS, kid injection, expired session, and exp/iss/aud when the offline check recovered the key. Identity claims are never changed.
+  - Rate-limit bypass with six spoofed client-IP headers and path variants, each spoofed request bracketed by plain requests that must stay limited.
+  - 401/403 bypass (X-Original-URL/X-Rewrite-URL, path normalisation, spoofed loopback client).
+  - CSRF token enforcement (valid vs missing vs forged token; needs `submit_forms`).
+  - Input-filter/WAF bypass of a blocked XSS marker (parameter pollution, case and whitespace variants).
+  - Time-based blind SQL injection (MySQL/MariaDB, PostgreSQL, SQL Server payloads), sequential, at most six inputs, zero-delay control and repeat.
+  - CORS: unanchored suffix-matched origin added.
+  - `controls.py` turns findings plus the checks' own records into one state per defence (bypassed / absent / weak / present / correct / tested / not testable).
+- **Attack-chain correlation** (`chains.py`, `web.attack_chains`, Free). **Implemented.** 18 rules; steps are findings (with their status) or explicit hypotheses; hypothesis chains are capped at high; members get a priority boost (`validation.chain_priority`). Attack-path validation's correlated paths now use the same rules (one rule set).
+- **False-positive reduction** (`validation.py`). **Implemented.** Indicator-based confirmed findings are replayed once at the end of a scan and downgraded if the indicator is gone; findings whose evidence followed a redirect are not replayed (a live run showed a false downgrade otherwise). Confidence score 0-100, verification label, reproduction steps with a placeholder-masked curl.
+- **Code security scan** (`codeintel/sast.py`, `secrets_scan.py`, `code_findings.py`; `web.sast` Free, `web.sast_deep` Professional). **Implemented.**
+  - 52 rules focused on misused security controls (JWT, auth middleware, roles from the client, CORS with credentials, rate-limit keys, crypto, sessions, uploads, mass assignment, injection) and LLM integration mistakes; two structural rules (route missing its siblings' auth; object loaded by URL id without an ownership check).
+  - Python taint findings, Semgrep results and IaC merged into one list with fingerprints that survive line shifts; baseline diff (new/fixed); SARIF with regions and code flows (`GET /api/repos/{id}/code-findings.sarif`).
+  - Secrets: working tree (Free) and git history, last 200 commits (Professional). Values are never stored.
+  - Custom regex rules per organization (`GET/PUT /api/code-rules`, Professional).
+  - Sanity runs: acme-shop, labapp, apilab and `testlab/` produce the expected findings (including api_lab's deliberate BOLA and unauthenticated routes); Cataphract's own backend gives 11 findings, mostly rule strings matching themselves.
+- **Dependency scanning:** Maven `pom.xml`, `gradle.lockfile`, NuGet `packages.lock.json` and `.csproj`. **Implemented** (parsers tested; OSV ecosystems Maven and NuGet).
+- **Catalog:** four new capabilities. Saved admin catalogs gain capabilities they never mentioned (`catalog.with_new_capabilities`); an admin's explicit choice is kept.
+- **Console:** grouped navigation; scan **Controls** and **Attack chains** tabs; overview card; confidence column and chain marker; finding drawer sections for detection method, reproduction and chain membership; repository **Code security** card with filters, baseline and SARIF. Checked in the browser against a live scan of `vuln_lab`.
+- **Reports:** HTML report gains attack chains, control effectiveness, verification and reproduction steps; methodology text updated (it previously said no time-based tests run).
+- **Docs and site:** new `docs/code-security.md`; web, concepts, AI and dependency docs updated; reference regenerated; website Web & API page updated; PRODUCT_CATALOG table regenerated from code (it was stale) with a competitor free-tier comparison.
+- **Live verification:** full engine scan of `vuln_lab` (Advanced, form submission on): 65 findings, 6/6 replayed findings reproduced, 14 controls assessed, 8 chains.
+- **Not done / limits:** request smuggling and race-condition testing are not implemented (no raw-socket client; both risk side effects); business-logic testing remains the agent workflows from M3; DOM-XSS proof still needs browser testing; JS/TS taint needs Semgrep; structural route rules cover Express and Flask/FastAPI only.
+- **Tests:** 293 passing (22 new).

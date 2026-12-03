@@ -12,10 +12,10 @@ The live source of truth is `backend/app/catalog.py`. The defaults are in `DEFAU
 
 | Tier | Promise | What changes |
 |---|---|---|
-| Free | Discover common security issues. | Passive analysis only. No attack payloads. |
-| Essential | Assess your application's foundational security. | Active testing, API checks, dependency checks, scheduled scans. |
-| Professional | Autonomously investigate, validate and help fix complex vulnerabilities. | Authenticated testing, cross-user API authorization testing, attack-path validation, source correlation, verified remediation, continuous monitoring, indirect-injection and agent testing. |
-| Enterprise | Continuously assess and manage security across your entire technology stack. | High-impact validation steps, extended AI red teaming, SSO, the highest budgets. |
+| Free | Find and prioritise real issues, the way competitors' free tiers do. | Basic scans plus Advanced as an opt-in (credits cover about one a month); control-effectiveness tests and attack-chain correlation on those scans; code security scan (SAST rules, taint findings, working-tree secrets, IaC, baselines, SARIF); dependency, licence and container scanning; weekly rescans. |
+| Essential | Assess your application's foundational security. | Advanced by default, API checks with one identity, attack-surface discovery, Nuclei, more scans and credits. |
+| Professional | Autonomously investigate, validate and help fix complex vulnerabilities. | Authenticated testing (including JWT verification testing), cross-user API authorization testing, browser testing, attack-path validation that proves chains, deep code analysis (taint traces, git-history secrets, custom rules), source correlation, verified remediation, continuous monitoring, indirect-injection and agent testing. |
+| Enterprise | Continuously assess and manage security across your entire technology stack. | High-impact validation steps, autonomous remediation, extended AI red teaming, SSO, CI/CD keys, the highest budgets. |
 
 ## Capabilities and implementation status
 
@@ -23,40 +23,74 @@ Capabilities are defined in code. A capability with `implemented: false` is neve
 
 | Capability | Division | Implemented | Free | Essential | Professional | Enterprise |
 |---|---|---|---|---|---|---|
-| `web.passive_scan`: Basic profile | Web | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `web.remediation_suggest`: fix guidance and playbooks | Web | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `web.active_scan`: Advanced profile | Web | ✅ | | ✅ | ✅ | ✅ |
-| `web.api_basic`: OpenAPI import and the API Top 10 with one identity | Web | ✅ | | ✅ | ✅ | ✅ |
-| `web.dependency_scan`: OSV, KEV, EPSS, SBOM | Web | ✅ | | ✅ | ✅ | ✅ |
-| `web.nuclei`: curated Nuclei templates (only where installed) | Web | instance-dependent | | ✅ | ✅ | ✅ |
-| `web.scheduled_scans` | Web | ✅ | | ✅ (weekly at most) | ✅ | ✅ |
-| `web.browser_testing`: headless Chromium (XSS by execution, rendered routes, storage tokens) | Web | ✅ (with Playwright installed) | | | ✅ | ✅ |
-| `web.asm_discovery` | Web | ✅ | | ✅ | ✅ | ✅ |
-| `web.authenticated_scan` | Web | ✅ | | | ✅ | ✅ |
-| `web.api_advanced`: cross-user BOLA, BFLA, mass assignment | Web | ✅ | | | ✅ | ✅ |
-| `web.autonomous_pentest`: attack-path validation | Web | ✅ | | | ✅ | ✅ |
-| `web.continuous_monitoring` (hourly or faster) | Web | ✅ | | | ✅ (60 min) | ✅ (15 min) |
-| `web.source_correlation` | Web | ✅ | | | ✅ | ✅ |
-| `web.remediation_assisted`: patch, regression test, approval, PR | Web | ✅ | | | ✅ | ✅ |
-| `web.remediation_ai`: LLM-assisted patching | Web | ✅ | | | ✅ | ✅ |
-| `web.pentest_high_impact`: token forgery, read-only OS commands, cloud credential requests | Web | ✅ | | | | ✅ |
-| `web.remediation_autonomous`: draft PR automatically when the fix is proven | Web | ✅ | | | | ✅ |
-| `ai.llm_testing`: LLM Top 10 probes | AI | ✅ | ✅ (15 probes) | ✅ (40) | ✅ (120) | ✅ (200) |
-| `ai.indirect_injection`: RAG and URL ingestion | AI | ✅ | | | ✅ | ✅ |
-| `ai.agent_security`: excessive agency, tool use | AI | ✅ | | | ✅ | ✅ |
-| `ai.redteam_advanced` | AI | ✅ | | | | ✅ |
-| `cloud.posture_basic`: read-only AWS configuration checks | Cloud | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `cloud.iam_analysis`: admin principals, privilege escalation, trust, wildcards | Cloud | ✅ | | | ✅ | ✅ |
-| `cloud.attack_paths`: evidence-backed AWS attack paths | Cloud | ✅ | | | ✅ | ✅ |
-| `cloud.scheduled_monitoring` | Cloud | ✅ | | | ✅ | ✅ |
-| `platform.sso` | Platform | ✅ | | | | ✅ |
-| `platform.cross_domain_paths`: unified Web/API/Cloud/AI attack graph | Platform | ✅ | | | ✅ | ✅ |
-| `platform.executive_reports`: management summary (posture, top risks, attack paths, next actions) | Platform | ✅ | | | ✅ | ✅ |
-| `platform.white_label`: your brand on scan and executive reports | Platform | ✅ | | | | ✅ |
-| `platform.agency`: client organizations managed from one agency dashboard | Platform | ✅ | | | | ✅ |
-| `platform.cicd`: API keys, CI gate, SARIF, GitHub Action, GitLab template | Platform | ✅ | | | | ✅ |
+| `web.passive_scan`: Basic scan profile | Web | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `web.active_scan`: Advanced scan profile | Web | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `web.control_validation`: Security control effectiveness testing | Web | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `web.attack_chains`: Attack-chain correlation | Web | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `web.sast`: Code security scan (SAST and secrets) | Web | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `web.sast_deep`: Deep code analysis | Web | ✅ |  |  | ✅ | ✅ |
+| `web.authenticated_scan`: Authenticated testing | Web | ✅ |  |  | ✅ | ✅ |
+| `web.api_basic`: API security testing | Web | ✅ |  | ✅ | ✅ | ✅ |
+| `web.api_advanced`: Advanced API authorization testing | Web | ✅ |  |  | ✅ | ✅ |
+| `web.autonomous_pentest`: Attack-path validation | Web | ✅ |  |  | ✅ | ✅ |
+| `web.pentest_high_impact`: High-impact validation opt-ins | Web | ✅ |  |  |  | ✅ |
+| `web.asm_discovery`: Attack surface discovery | Web | ✅ |  | ✅ | ✅ | ✅ |
+| `web.license_risk`: Licence risk | Web | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `web.iac_scan`: Infrastructure-as-code scanning | Web | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `web.container_scan`: Container image scanning | Web | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `web.dependency_scan`: Dependency vulnerability detection | Web | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `web.nuclei`: Known-exposure template checks (Nuclei) | Web | instance-dependent |  | ✅ | ✅ | ✅ |
+| `web.browser_testing`: Browser-based testing | Web | ✅ (with Playwright installed) |  |  | ✅ | ✅ |
+| `web.scheduled_scans`: Scheduled scans | Web | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `web.continuous_monitoring`: Continuous monitoring | Web | ✅ |  |  | ✅ | ✅ |
+| `web.remediation_suggest`: Remediation recommendations | Web | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `web.source_correlation`: Source-code correlation | Web | ✅ |  |  | ✅ | ✅ |
+| `web.remediation_assisted`: Assisted remediation | Web | ✅ |  |  | ✅ | ✅ |
+| `web.remediation_autonomous`: Autonomous remediation mode | Web | ✅ |  |  |  | ✅ |
+| `web.remediation_ai`: AI-assisted patch generation | Web | ✅ |  |  | ✅ | ✅ |
+| `cloud.posture_basic`: Cloud configuration checks | Cloud | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `cloud.iam_analysis`: IAM analysis | Cloud | ✅ |  |  | ✅ | ✅ |
+| `cloud.attack_paths`: Cloud attack-path analysis | Cloud | ✅ |  |  | ✅ | ✅ |
+| `cloud.scheduled_monitoring`: Scheduled cloud monitoring | Cloud | ✅ |  |  | ✅ | ✅ |
+| `ai.llm_testing`: LLM application testing | AI | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `ai.indirect_injection`: Indirect prompt injection and RAG testing | AI | ✅ |  |  | ✅ | ✅ |
+| `ai.agent_security`: AI agent and tool-use testing | AI | ✅ |  |  | ✅ | ✅ |
+| `ai.redteam_advanced`: Extended AI red teaming | AI | ✅ |  |  |  | ✅ |
+| `platform.sso`: Single sign-on (OIDC) | Platform | ✅ |  |  |  | ✅ |
+| `platform.cross_domain_paths`: Cross-domain attack-path intelligence | Platform | ✅ |  |  | ✅ | ✅ |
+| `platform.ticketing`: Ticketing integrations | Platform | ✅ |  |  | ✅ | ✅ |
+| `platform.compliance`: Compliance evidence center | Platform | ✅ |  |  | ✅ | ✅ |
+| `platform.white_label`: White-label reports | Platform | ✅ |  |  |  | ✅ |
+| `platform.agency`: Agency mode | Platform | ✅ |  |  |  | ✅ |
+| `platform.executive_reports`: Executive reports | Platform | ✅ |  |  | ✅ | ✅ |
+| `platform.cicd`: CI/CD security gates | Platform | ✅ |  |  |  | ✅ |
 
 Platform capabilities follow the highest tier the organization holds in any division.
+
+## Free-tier parity with competitors (researched December 2026)
+
+Competitors' current free offers, checked against their own pages where possible, and where Cataphract stands.
+Claims that could not be confirmed are marked.
+
+| Competitor free offer | What it gives free | Cataphract Free |
+|---|---|---|
+| Snyk Free | Monthly test caps: 200 Open Source, 100 Code, 300 IaC, 100 Container tests | Dependency (SCA), SAST, IaC and container scans, bounded by the plan's repositories and scan quota rather than per-test caps |
+| Semgrep (Code + Supply Chain) | Free for organisations with up to 10 monthly contributors; Secrets not confirmed free | SAST with Cataphract's own rules (no third-party rule packs), Semgrep taint rules where installed, working-tree secrets |
+| Aikido "Developer" | Free for 2 users: SCA with reachability, licences, SAST and secrets, CI gating (repo limits vary by source) | SCA with reachability heuristic, KEV/EPSS, licences, SAST, secrets, SARIF. CI gating keys stay Enterprise |
+| SonarQube Community Build | Pattern-based security rules; taint analysis generally not included (one conflicting vendor page) | Pattern rules plus Python inter-procedural taint findings |
+| Burp Suite Community | Manual proxy tools; no automated scanner | Automated active DAST on the Advanced profile |
+| OWASP ZAP, Trivy, Nuclei, Dependency-Track, CodeQL (public repos) | Open-source / free tooling | Equivalent capabilities built in (DAST, image scanning, templates where the operator installs Nuclei, SBOM); CodeQL is not bundled |
+| StackHawk | A free developer plan existed (2020); current availability could not be confirmed | n/a |
+
+Depth that stays paid: authenticated scanning and JWT verification testing, multi-identity API authorization,
+browser testing, attack-path validation that proves chains, step-by-step taint traces, git-history secrets, custom
+rules, source correlation, assisted and autonomous remediation, continuous monitoring and high-impact opt-ins.
+
+Sources: [Snyk pricing](https://snyk.io/pricing/), [Snyk: what counts as a test](https://docs.snyk.io/working-with-snyk/what-counts-as-a-test),
+[Semgrep usage and billing](https://semgrep.dev/docs/usage-and-billing), [Aikido pricing](https://www.aikido.dev/pricing?currency=eur),
+[Aikido llms.txt](https://aikido.dev/llms.txt), [SonarQube Community Build](https://www.sonarsource.com/products/sonarqube/why-upgrade/community-build/),
+[SonarSource community answer on taint rules](https://community.sonarsource.com/t/q-security-related-rules-community-vs-free-cloud-vs-team-plan/182279),
+[Burp Suite Community download](https://portswigger.net/burp/communitydownload), [StackHawk pricing](https://stackhawk.com/pricing).
 
 ## Prices and limits per division (INR per month)
 
