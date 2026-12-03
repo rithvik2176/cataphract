@@ -38,7 +38,9 @@ def plan_scan(org_id: str, cfg, profile: Optional[str] = None, quota: bool = Tru
         prof = assets.web_profile(cfg, profile, org_id)
         entitlements.require(org_id, assets.PROFILES[prof]["capability"])
         out = {"division": "web", "asset_kind": "website", "profile": prof, "op": assets.PROFILES[prof]["op"], "tools": []}
-        out["features"] = [c for c in ("web.control_validation", "web.attack_chains") if entitlements.has(org_id, c)]
+        out["features"] = [c for c in ("web.control_validation", "web.attack_chains",
+                                        "web.attack_surface_map", "web.attack_simulation")
+                            if entitlements.has(org_id, c)]
         from .tools import nuclei
         if prof in ("advanced", "authenticated") and nuclei.available() and entitlements.has(org_id, "web.nuclei"):
             out["tools"].append("nuclei")

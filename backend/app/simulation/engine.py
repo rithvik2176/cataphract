@@ -1,0 +1,129 @@
+"""The simulation engine: build the model, probe prioritised hypotheses, emit evidence-backed findings.
+
+Runs inside the scan pipeline (orchestrator `_validate`) while the SafeClient is still open, gated on
+the `web.attack_simulation` capability. A confirmed probe either emits a SIM-* finding or upgrades an
+existing indicator (e.g. a potential A01-IDOR becomes confirmed) — never both. Hypotheses that were
+not confirmed are reported separately so confirmed and hypothetical stay distinct.
+"""
+from __future__ import annotations
+
+from typing import Dict, List, Optional
+from urllib.parse import urlsplit
+
+from ..models import CONFIRMED, POTENTIAL
+from . import probes
+from .hypotheses import CROSS_IDENTITY, UNAUTH_ACCESS, VERTICAL_ESC, Hypothesis
+from .model import build_model
+from .planner import Planner
+
+# How many requests the simulation may spend, carved from the scan's remaining budget.
+SIM_BUDGET = 120
+
+_FINDING = {
+    UNAUTH_ACCESS: dict(
+        check_id="SIM-UNAUTH-ACCESS", owasp="A01", cwe="CWE-306",
+        vector="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+        title="Protected resource served without authentication (confirmed)",
+        remediation="Require and verify an authenticated session on this route server-side; do not rely on the "
+                    "UI hiding it."),
+    CROSS_IDENTITY: dict(
+        check_id="SIM-IDOR-CONFIRMED", owasp="A01", cwe="CWE-639",
+        vector="CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N",
+        title="Broken object-level authorization confirmed with two identities (IDOR)",
+        remediation="Check object ownership on every request in the data-access layer; never trust a client-supplied "
+                    "identifier alone."),
+    VERTICAL_ESC: dict(
+        check_id="SIM-PRIV-ESC-VERTICAL", owasp="A01", cwe="CWE-269",
+        vector="CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:N",
+        title="Vertical privilege escalation confirmed (non-admin reached an admin function)",
+        remediation="Enforce role checks server-side on every administrative route and action."),
+}
+
+# Existing indicator findings a confirmed probe upgrades, by hypothesis kind.
+_UPGRADES = {
+    CROSS_IDENTITY: ("A01-IDOR",),
+    UNAUTH_ACCESS: ("A01-ADMIN-EXPOSED", "A01-API-UNAUTH"),
+    VERTICAL_ESC: ("A01-ADMIN-EXPOSED",),
+}
+
+
+def _path(url: str) -> str:
+    return urlsplit(url).path or "/"
+
+
+class Simulation:
+    def __init__(self, ctx):
+        self.ctx = ctx
+        self.emitted: List[str] = []
+        self.upgraded: List[str] = []
+
+    def _upgrade_existing(self, kind: str, url: str, outcome: probes.Outcome) -> bool:
+        """If a potential indicator for this route already exists, confirm it instead of adding a new finding."""
+        path = _path(url)
+        for f in self.ctx.findings.values():
+            if f.check_id in _UPGRADES.get(kind, ()) and _path(f.url) == path and f.status != CONFIRMED:
+                f.status = CONFIRMED
+                f.confidence = "certain"
+                f.evidence = dict(f.evidence or {})
+                f.evidence["simulation"] = {"detail": outcome.detail,
+                                            "probes": [e.to_dict() for e in outcome.evidence]}
+                f.description = (f.description.rstrip() + " "
+                                 "Attack simulation confirmed this with live requests across identities.")
+                self.ctx.scan.on_finding(f)
+                self.upgraded.append(f.check_id)
+                return True
+        return False
+
+    def _on_outcome(self, h: Hypothesis, outcome: probes.Outcome):
+        if not outcome.confirmed:
+            return
+        url = h.params.get("url", self.ctx.origin)
+        if self._upgrade_existing(h.kind, url, outcome):
+            return
+        spec = _FINDING.get(h.kind)
+        if not spec:
+            return
+        self.ctx.add(
+            status=CONFIRMED, confidence="certain", url=url,
+            description=(outcome.detail + " The finding is backed by the recorded requests below; it was proven "
+                         "with real traffic, not inferred."),
+            impact="An attacker can access data or functions that authorization should have prevented.",
+            evidence={"detail": outcome.detail, "boundary": h.boundary,
+                      "probes": [e.to_dict() for e in outcome.evidence]},
+            references=["https://owasp.org/Top10/A01_2021-Broken_Access_Control/"],
+            **spec)
+        self.emitted.append(spec["check_id"])
+
+    async def run(self, identities: Optional[List] = None) -> Dict:
+        ctx = self.ctx
+        model = build_model(ctx.origin, getattr(ctx.scan, "site_summary", None) or {},
+                            [f.to_dict() for f in ctx.findings.values()], identities=identities, shared=ctx.shared)
+        budget = min(SIM_BUDGET, max(0, ctx.client.remaining() - 10))
+        records: List[Dict] = []
+        used = 0
+        if budget >= 6 and model.non_anon_identities():
+            planner = Planner(ctx, model, budget)
+            try:
+                records = await planner.run(self._on_outcome)
+            except Exception as e:  # a probe failure must never fail a finished scan
+                ctx.log(f"Attack simulation stopped: {type(e).__name__}: {e}", "warn")
+            used = planner.used
+        elif not model.non_anon_identities():
+            ctx.log("Attack simulation: no test identities configured; built the surface model only.", "info")
+
+        confirmed = [r for r in records if r["outcome"]["result"] == probes.CONFIRMED]
+        hypothetical = [r for r in records if r["outcome"]["result"] != probes.CONFIRMED]
+        from .paths import build_paths
+        return {
+            "model": model.to_dict(),
+            "confirmed": confirmed,
+            "hypothetical": hypothetical,
+            "paths": build_paths(confirmed),
+            "counts": {"hypotheses": len(records), "confirmed": len(confirmed),
+                       "findings_added": len(self.emitted), "findings_upgraded": len(self.upgraded)},
+            "requests": used,
+        }
+
+
+async def run_simulation(ctx, identities: Optional[List] = None) -> Dict:
+    return await Simulation(ctx).run(identities=identities)

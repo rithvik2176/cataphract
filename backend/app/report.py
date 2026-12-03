@@ -171,7 +171,7 @@ pre{{background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:8px;white-
 <table><tr><th>Category</th><th>Module</th><th class="num">Crit</th><th class="num">High</th><th class="num">Med</th><th class="num">Low</th><th class="num">Total</th><th>Coverage</th></tr>{''.join(rows)}</table>
 <h2>4. Findings ({len(actionable)})</h2>
 {''.join(finding_html(f, i + 1) for i, f in enumerate(actionable)) or '<p>No confirmed or potential vulnerabilities were identified.</p>'}
-{_chains_html(doc, e)}{_controls_html(doc, e)}
+{_chains_html(doc, e)}{_controls_html(doc, e)}{_simulation_html(doc, e)}
 <h2>5. Informational observations & non-assessable controls</h2>
 <table><tr><th>OWASP</th><th>Type</th><th>Observation</th><th>Detail</th></tr>{other_rows}</table>
 <h3 style="margin-top:20px">Controls requiring manual / internal assessment</h3>
@@ -205,6 +205,30 @@ def _controls_html(doc, e) -> str:
     rows = "".join(f"<tr><td>{e(c['name'])}</td><td><b>{e(label.get(c['state'], c['state']))}</b></td><td class='small'>{e(c['detail'])}</td></tr>"
                    for c in ctl["controls"])
     return f"<h2>4b. Security control effectiveness</h2><table><tr><th>Defence</th><th>State</th><th>Observation</th></tr>{rows}</table>"
+
+
+def _simulation_html(doc, e) -> str:
+    sim = (doc.get("extra") or {}).get("simulation")
+    if not sim:
+        return ""
+    m = sim.get("model", {})
+    c = m.get("counts", {})
+    out = [f"<h2>4c. Attack simulation</h2><p class='small'>Prioritised attack hypotheses derived from an "
+           f"application model ({c.get('routes', 0)} routes, {c.get('object_routes', 0)} object resources, "
+           f"{c.get('admin_routes', 0)} admin routes, {c.get('identities', 0)} identities) and confirmed or refuted "
+           f"with deterministic, read-only, origin-pinned probes. Confirmations below are proven by the recorded "
+           f"requests; probed hypotheses that were not confirmed are not findings.</p>"]
+    for p in sim.get("paths", []):
+        out.append(f"<section class='finding'><h3>{e(p['title'])} <span class='small'>· path score {p['score']}</span></h3>"
+                   f"<p class='small'><b>{e(p['entry'])}</b> &rarr; {e(p['goal'])} ({e(p['boundary'])})</p>"
+                   f"<p class='small'>{e(p['detail'])}</p></section>")
+    for r in sim.get("confirmed", []):
+        o = r["outcome"]
+        rows = "".join(f"<li class='small'>{e(ev['identity'])}: {e(ev['method'])} {e(ev['url'])} &rarr; "
+                       f"{ev['status']} ({ev['length']} bytes)</li>" for ev in o.get("evidence", []))
+        out.append(f"<section class='finding'><h3>{e(r['hypothesis']['title'])} <span class='small'>· confirmed</span></h3>"
+                   f"<p>{e(o['detail'])}</p><ol class='refs'>{rows}</ol></section>")
+    return "".join(out)
 
 
 def to_sarif(d: Dict) -> str:

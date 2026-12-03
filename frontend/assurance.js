@@ -92,6 +92,50 @@
       or a clearly marked hypothesis, usually a victim action Cataphract never performs. A hypothesis chain is never rated critical.</p>` + chains.map((c) => chainCard(c, d)).join("");
   }
 
+  /** Attack simulation tab: the application model, confirmed authorization failures and ranked paths. */
+  function renderSimulation(body, d) {
+    const { esc, sev } = S();
+    const sim = d.extra?.simulation;
+    if (!sim) {
+      body.innerHTML = `<div class="card"><div class="empty">${d.status === "completed" ? "No attack simulation is stored for this scan. It runs on web scans when your plan includes attack surface mapping; confirming authorization flaws (IDOR, privilege escalation) also needs test identities and the Attack simulation capability." : "Attack simulation runs when the scan finishes."}</div></div>`;
+      return;
+    }
+    const m = sim.model || {}, c = m.counts || {};
+    const modelCard = `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>Application model</h2></div>
+      <div class="card-b"><p class="small muted" style="margin:0 0 10px">Built from this scan — route templates, object resources, roles, authentication mechanisms and trust boundaries — so attacks are reasoned about in context. No extra requests are sent to build it.</p>
+      <div class="row" style="gap:18px;flex-wrap:wrap">
+        <div><div class="big">${c.routes || 0}</div><div class="small muted">routes</div></div>
+        <div><div class="big">${c.object_routes || 0}</div><div class="small muted">object resources</div></div>
+        <div><div class="big">${c.admin_routes || 0}</div><div class="small muted">admin routes</div></div>
+        <div><div class="big">${c.identities || 0}</div><div class="small muted">identities</div></div>
+      </div>
+      <div class="small muted" style="margin-top:10px">Auth: ${(m.auth_mechanisms || []).map(esc).join(", ") || "—"} · Roles: ${(m.roles || []).map(esc).join(", ") || "—"}</div>
+      <div class="small muted" style="margin-top:4px">Trust boundaries: ${(m.boundaries || []).map((b) => esc(b.name)).join(" · ") || "—"}</div></div></div>`;
+
+    const paths = (sim.paths || []).map((p) => `<div class="card ap-path proven" style="margin-bottom:10px"><div class="card-h">
+        <span class="ap-status proven">score ${p.score}</span><h2>${esc(p.title)}</h2></div>
+      <div class="card-b"><div class="small"><b>${esc(p.entry)}</b> → ${esc(p.goal)} <span class="muted">(${esc(p.boundary)})</span></div>
+      <div class="small muted" style="margin-top:4px">${esc(p.detail)} · ${p.evidence_steps} recorded request(s)</div></div></div>`).join("");
+
+    const confirmed = (sim.confirmed || []).map((r) => {
+      const o = r.outcome, h = r.hypothesis;
+      return `<div class="card ap-path proven" style="margin-bottom:10px"><div class="card-h">
+        <span class="ap-status proven">confirmed</span><h2>${esc(h.title)}</h2></div>
+        <div class="card-b"><p style="margin:0 0 8px">${esc(o.detail)}</p>
+        <table class="mini"><thead><tr><th>identity</th><th>request</th><th>status</th><th>bytes</th></tr></thead><tbody>
+        ${(o.evidence || []).map((e) => `<tr><td>${esc(e.identity)}</td><td class="mono small">${esc(e.method)} ${esc(e.url)}</td><td>${e.status}</td><td>${e.length}</td></tr>`).join("")}
+        </tbody></table></div></div>`;
+    }).join("");
+
+    const hypo = (sim.hypothetical || []).map((r) => `<li class="small muted">${esc(r.hypothesis.title)} — <b>${esc(r.outcome.result)}</b>: ${esc(r.outcome.detail)}</li>`).join("");
+
+    body.innerHTML = `<p class="small muted" style="margin:0 0 14px">The engine derives prioritised attack hypotheses from the application model and confirms or refutes each with deterministic, read-only, origin-pinned probes. Confirmed results are proven with the recorded requests shown; hypotheses that were not confirmed are listed separately and are never presented as findings.</p>
+      ${modelCard}
+      ${sim.paths && sim.paths.length ? `<h2 class="sec">Prioritised attack paths</h2>${paths}` : ""}
+      ${confirmed ? `<h2 class="sec">Confirmed (evidence-backed)</h2>${confirmed}` : `<div class="card"><div class="empty">No authorization failure was confirmed by live probing${(c.identities || 0) <= 1 ? " (no test identities were configured, so only the surface model was built)" : ""}.</div></div>`}
+      ${hypo ? `<h2 class="sec">Probed but not confirmed</h2><ul>${hypo}</ul>` : ""}`;
+  }
+
   /** Overview card: defences and chains at a glance. */
   function overviewCard(d) {
     const { esc } = S();
@@ -142,5 +186,5 @@
       ${(f.chains || []).length ? '<span class="tchip" title="Link in an attack chain">chain</span>' : ""}`;
   }
 
-  window.CataphractAssurance = { renderControls, renderChains, overviewCard, drawerSections, tableBadges, stateChip };
+  window.CataphractAssurance = { renderControls, renderChains, renderSimulation, overviewCard, drawerSections, tableBadges, stateChip };
 })();

@@ -177,6 +177,7 @@ DOC_GROUPS = [
     ("Testing", [("web-and-api-security.md", "web-and-api-security", "Web and API security"),
                  ("code-security.md", "code-security", "Code security"),
                  ("ai-security.md", "ai-security", "AI application security"), ("cloud-security.md", "cloud-security", "Cloud security (AWS)"),
+                 ("attack-simulation.md", "attack-simulation", "Attack simulation"),
                  ("autonomous-testing.md", "autonomous-testing", "Autonomous testing"),
                  ("attack-surface-and-monitoring.md", "attack-surface-and-monitoring", "Attack surface and monitoring")]),
     ("Acting on results", [("remediation.md", "remediation", "Remediation"),
