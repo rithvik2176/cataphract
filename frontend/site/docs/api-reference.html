@@ -399,6 +399,26 @@
 <td><code>{}</code></td>
 </tr>
 <tr>
+<td><code>config.identities</code></td>
+<td><code>List[ApiIdentity]</code></td>
+<td><code>[]</code></td>
+</tr>
+<tr>
+<td><code>config.identities[].name</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>config.identities[].role</code></td>
+<td><code>str</code></td>
+<td><code>'user'</code></td>
+</tr>
+<tr>
+<td><code>config.identities[].headers</code></td>
+<td><code>Dict[str, str]</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
 <td><code>config.api</code></td>
 <td><code>Optional[ApiOptions]</code></td>
 <td><code>None</code></td>
@@ -1485,6 +1505,26 @@
 </tr>
 <tr>
 <td><code>config.custom_headers</code></td>
+<td><code>Dict[str, str]</code></td>
+<td><code>{}</code></td>
+</tr>
+<tr>
+<td><code>config.identities</code></td>
+<td><code>List[ApiIdentity]</code></td>
+<td><code>[]</code></td>
+</tr>
+<tr>
+<td><code>config.identities[].name</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>config.identities[].role</code></td>
+<td><code>str</code></td>
+<td><code>'user'</code></td>
+</tr>
+<tr>
+<td><code>config.identities[].headers</code></td>
 <td><code>Dict[str, str]</code></td>
 <td><code>{}</code></td>
 </tr>
