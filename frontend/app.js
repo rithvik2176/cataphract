@@ -388,7 +388,10 @@
         <div class="sub mono ellipsis">${esc(d.target)} · ${esc((ti.ips || []).join(", "))} · started ${esc(fmtTime(d.started || d.created))} · ${dur(d.started, d.finished)}</div>
         ${d.error ? `<div class="small" style="color:var(--err);margin-top:6px">${esc(d.error)}</div>` : ""}</div></div>
       <div id="progress-slot">${progressCard(d)}</div>
-      <div class="tabs">${[["overview", "Overview"], ["findings", "Findings", actionable.length], ["coverage", "Coverage"], d.kind === "api" ? ["site", "API inventory", (d.site?.operations || []).length] : d.kind === "llm" ? ["site", "Probe transcript", (d.site?.transcript || []).length] : ["site", "Site map", (d.site?.pages || []).length], ...(d.kind !== "llm" && d.status === "completed" ? [["paths", "Attack paths"]] : []), ["activity", "Activity", state.eventCount]]
+      <div class="tabs">${[["overview", "Overview"], ["findings", "Findings", actionable.length],
+        ...(d.status === "completed" && d.kind !== "api" && d.kind !== "llm" ? [["controls", "Controls", d.extra?.controls ? (d.extra.controls.counts?.bypassed || 0) : null]] : []),
+        ...(d.status === "completed" ? [["chains", "Attack chains", d.extra?.chains ? d.extra.chains.length : null]] : []),
+        ["coverage", "Coverage"], d.kind === "api" ? ["site", "API inventory", (d.site?.operations || []).length] : d.kind === "llm" ? ["site", "Probe transcript", (d.site?.transcript || []).length] : ["site", "Site map", (d.site?.pages || []).length], ...(d.kind !== "llm" && d.status === "completed" ? [["paths", "Attack paths"]] : []), ["activity", "Activity", state.eventCount]]
         .map(([k, l, c]) => `<div class="tab ${state.tab === k ? "active" : ""}" data-tab="${k}">${l}${c != null ? `<span class="c" data-k="${k}">${c}</span>` : ""}</div>`).join("")}</div>
       <div id="tab-body"></div>`;
     $(".tabs").addEventListener("click", (e) => {
@@ -402,6 +405,8 @@
     if (state.tab === "overview") body.innerHTML = overview(d);
     else if (state.tab === "findings") renderFindings(body);
     else if (state.tab === "coverage") body.innerHTML = coverage(d);
+    else if (state.tab === "controls") window.CataphractAssurance.renderControls(body, d);
+    else if (state.tab === "chains") window.CataphractAssurance.renderChains(body, d);
     else if (state.tab === "site") body.innerHTML = d.kind === "api" ? apiInventory(d) : d.kind === "llm" ? llmTranscript(d) : sitemap(d);
     else if (state.tab === "activity") body.innerHTML = activity();
     else if (state.tab === "paths") window.CataphractPentest.render(body, d);
@@ -475,6 +480,7 @@
           <div class="card"><div class="card-h"><h2>Severity distribution</h2></div><div class="card-b donut-wrap">${donut(c)}
             <div class="legend">${SEVS.map((k) => `<div><i style="background:${SEV_VAR[k]}"></i>${k[0].toUpperCase() + k.slice(1)}<span>${c[k] || 0}</span></div>`).join("")}
               <div style="margin-top:6px;border-top:1px solid var(--line);padding-top:8px" class="small muted">${st.confirmed || 0} confirmed · ${st.potential || 0} to verify · ${st.not_assessable || 0} not assessable</div></div></div></div>
+          ${window.CataphractAssurance.overviewCard(d)}
           <div class="card"><div class="card-h"><h2>Test modules</h2></div><div class="card-b modgrid">${(d.modules || []).map((m) => `
             <div class="mod ${esc(m.status)}" title="${esc(m.error || "")}"><div class="id">${esc(m.id)}<span class="muted">${m.findings || ""}</span></div><div class="nm">${esc(m.name)}</div>
             <div class="st">${m.status === "completed" ? "✓" : m.status === "failed" ? "✕" : m.status === "running" ? "●" : "○"} ${esc(m.status)}</div></div>`).join("")}</div></div>
@@ -530,16 +536,16 @@
   }
   function renderFindingsTable() {
     const rows = filteredFindings();
-    $("#ftable").innerHTML = rows.length ? `<table class="tbl"><thead><tr><th>Evidence no.</th><th>Priority</th><th>Severity</th><th>Finding</th><th>Class</th><th>CVSS</th><th>Verification</th><th>Confidence</th></tr></thead><tbody>
+    $("#ftable").innerHTML = rows.length ? `<table class="tbl"><thead><tr><th>Evidence no.</th><th>Priority</th><th>Severity</th><th>Finding</th><th>Class</th><th>CVSS</th><th>Verification</th><th title="0-100: how sure Cataphract is, separate from severity">Confidence</th></tr></thead><tbody>
       ${rows.map((f) => `<tr class="click" data-fid="${esc(f.id)}"><td class="serial">${serial("F", f.id)}</td><td>${window.CataphractIntel.tierBadge(f.intel)}${window.CataphractIntel.threatChips(f.intel)}</td><td>${sev(f.severity)}</td>
         <td><div class="ftitle">${esc(f.title)}</div><div class="furl ellipsis">${esc(f.url || "site-wide")}${f.parameter ? ` · <span style="color:var(--fg-2)">${esc(f.parameter)}</span>` : ""}${(f.affected || []).length > 1 ? ` · +${f.affected.length - 1} more` : ""}</div></td>
-        <td class="small">${esc(className(f.vuln_class))}<div class="mono dim" style="font-size:11px">${esc(f.owasp)}${f.cwe ? " · " + esc(f.cwe) : ""}</div></td><td class="cvss">${f.cvss_score != null ? f.cvss_score.toFixed(1) : "—"}</td><td>${verified(f)}</td><td class="small muted">${esc(f.confidence)}</td></tr>`).join("")}
+        <td class="small">${esc(className(f.vuln_class))}<div class="mono dim" style="font-size:11px">${esc(f.owasp)}${f.cwe ? " · " + esc(f.cwe) : ""}</div></td><td class="cvss">${f.cvss_score != null ? f.cvss_score.toFixed(1) : "—"}</td><td>${verified(f)}</td><td>${window.CataphractAssurance.tableBadges(f)}</td></tr>`).join("")}
       </tbody></table>` : `<div class="empty">No findings match the current filters</div>`;
   }
 
   function onBodyClick(e) {
     const fr = e.target.closest("[data-fid]");
-    if (fr) return openFinding(fr.dataset.fid);
+    if (fr) { e.preventDefault(); return openFinding(fr.dataset.fid); }
     const g = e.target.closest("[data-goto]");
     if (g) { e.preventDefault(); state.tab = g.dataset.goto; renderScan(); return; }
     const cv = e.target.closest("[data-cv]");
@@ -572,6 +578,7 @@
     sections.push(`<div class="sec"><h3>Description</h3><p>${esc(f.description)}</p></div>`);
     if (f.impact) sections.push(`<div class="sec"><h3>Impact</h3><p>${esc(f.impact)}</p></div>`);
     if (f.remediation) sections.push(`<div class="sec"><h3>Remediation</h3><p>${esc(f.remediation)}</p></div>`);
+    sections.push(...window.CataphractAssurance.drawerSections(f, state.scan));
     if ((f.affected || []).length > 1) sections.push(`<div class="sec"><h3>Affected locations (${f.affected.length})</h3>${codeBlock(f.affected.join("\n"))}</div>`);
     if (ev.payload || ev.true_payload) sections.push(`<div class="sec"><h3>Payload</h3>${codeBlock(ev.payload || `TRUE:  ${ev.true_payload}\nFALSE: ${ev.false_payload}\nsimilarity true=${ev.true_similarity} false=${ev.false_similarity}`)}</div>`);
     if (ev.original_url) sections.push(`<div class="sec"><h3>Original → modified request</h3>${codeBlock(ev.original_url + "\n" + ev.modified_url)}</div>`);
@@ -749,6 +756,8 @@
     if (!e.target.closest("#rep-menu")) $("#rep-menu")?.classList.remove("open");
     const cp = e.target.closest("[data-copy]");
     if (cp) { navigator.clipboard?.writeText(cp.nextElementSibling.textContent).then(() => toast("Copied")); }
+    const dg = e.target.closest("#drawer [data-goto]");
+    if (dg && state.scan) { e.preventDefault(); closeDrawer(); state.tab = dg.dataset.goto; history.replaceState(null, "", `#/scan/${state.scan.id}/${state.tab}`); renderScan(); }
     const pdf = e.target.closest("[data-pdf]");
     if (pdf) {
       e.preventDefault();

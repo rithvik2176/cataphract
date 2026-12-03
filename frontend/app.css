@@ -590,3 +590,22 @@ svg text { font-family: var(--sans); }
 .card:has(> table.tbl) { scrollbar-width: thin; }
 .tbl td.cmp-ex { min-width: 280px; }
 .cwe-list span { white-space: nowrap; }
+
+/* Control effectiveness and verification (assurance.js) */
+.nav > .nav-label { padding: 14px 10px 4px; }
+.nav > .nav-label:first-child { padding-top: 4px; }
+.ctl-state { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 2px; font-size: 11px; font-weight: 700;
+  letter-spacing: .04em; white-space: nowrap; border: 1px solid var(--line-2); color: var(--fg-2); }
+.ctl-state.bypassed { color: var(--serial); border-color: var(--serial); background: color-mix(in srgb, var(--serial) 8%, transparent); }
+.ctl-state.absent, .ctl-state.weak { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 60%, transparent); }
+.ctl-state.tested { color: var(--intaglio-2); border-color: color-mix(in srgb, var(--intaglio-2) 55%, transparent); background: var(--intaglio-tint); }
+.ctl-state.correct { color: var(--intaglio-2); border-style: dashed; }
+.ctl-state.not_testable, .ctl-state.present { color: var(--muted); border-style: dashed; }
+.ctl-counts { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 13px; }
+.ctl-tbl td { vertical-align: top; }
+.ctl-tests { margin: 6px 0 0; padding-left: 16px; display: grid; gap: 4px; }
+.ctl-r.bypassed, .ctl-r.accepted { color: var(--serial); }
+.ctl-r.held, .ctl-r.rejected { color: var(--intaglio-2); }
+.repro { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.repro .code { margin-top: 6px; }
+.repro .code pre { padding-right: 64px; }
