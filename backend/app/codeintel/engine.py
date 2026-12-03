@@ -167,8 +167,11 @@ class CodeIntel:
                 "dependency_graph": self.graph.summary()}
 
 
-def analyze_branch(repo: Dict) -> Dict:
-    """Fetch the repository's selected branch into a throwaway worktree and summarise it."""
+def analyze_branch(repo: Dict, options: Optional[Dict] = None) -> Dict:
+    """Fetch the repository's selected branch into a throwaway worktree, summarise it and run the code security scan
+    (code_findings.py). options: history (scan git history for secrets), custom_rules, previous (last code findings
+    for the baseline diff)."""
+    options = options or {}
     import shutil
     import time
     from ..repos import gitops, providers
@@ -186,6 +189,14 @@ def analyze_branch(repo: Dict) -> Dict:
         s["branch"] = branch
         s["commit"] = gitops.head_sha(wt)
         s["analyzed_at"] = time.time()
+        from . import code_findings
+        try:
+            cf = code_findings.build(ci, wt, history=bool(options.get("history")), custom_rules=options.get("custom_rules"),
+                                     previous=options.get("previous"))
+        except Exception as e:  # the code scan never breaks code intelligence
+            cf = {"findings": [], "summary": code_findings.summarize([]), "diff": {}, "errors": [f"{type(e).__name__}: {e}"[:200]]}
+        cf["analyzed_at"], cf["commit"], cf["branch"] = s["analyzed_at"], s["commit"], branch
+        s["code_findings"] = cf
         s["duration_s"] = round(time.time() - t0, 1)
         return s
     finally:
