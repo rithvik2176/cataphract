@@ -106,8 +106,53 @@ def register(org_id: str, user_id: str, kind: str, name: str, target: str, impor
     return get(org_id, aid)
 
 
-def resolve_for_scan(org_id: str, user_id: str, kind: str, url: str) -> Dict:
-    """The asset a scan of `url` belongs to; auto-registered from the scan's attestation when within limits."""
+PASSIVE_OPS = {"passive_scan"}
+
+
+def _lab_host(host: str) -> bool:
+    """Development-only targets (ALLOW_PRIVATE instances): loopback/private literals and reserved test names."""
+    import ipaddress
+    from . import config
+    if not config.ALLOW_PRIVATE:
+        return False
+    if host == "localhost" or host.endswith((".localhost", ".test")):
+        return True
+    try:
+        return not ipaddress.ip_address(host).is_global
+    except ValueError:
+        return False
+
+
+def verified_domain_for(org_id: str, url: str) -> Optional[str]:
+    """The organization's verified domain that covers the URL's host (equal to it, or a parent of it), if any."""
+    host = (urlsplit(url).hostname or "").lower().rstrip(".")
+    if not host:
+        return None
+    for r in store.q("SELECT domain FROM asm_domains WHERE org_id=? AND verified=1", (org_id,)):
+        d = r["domain"].lower().rstrip(".")
+        if host == d or host.endswith("." + d):
+            return d
+    return None
+
+
+def require_verified_target(org_id: str, url: str, op: str):
+    """Scope enforcement for active testing (config.REQUIRE_VERIFIED_TARGETS): the attestation checkbox is not proof of
+    authorization when anyone can create an organization, so payload-sending scans need a verified domain."""
+    from . import config
+    if not config.REQUIRE_VERIFIED_TARGETS or op in PASSIVE_OPS or url.startswith("aws:"):
+        return
+    host = (urlsplit(url).hostname or "").lower()
+    if _lab_host(host) or verified_domain_for(org_id, url):
+        return
+    raise HTTPException(403, f"Active testing of {host or 'this target'} needs proof that your organization controls it. "
+                             "Verify the domain under Attack surface → Domains (a DNS TXT record or a file at /.well-known/), "
+                             "then start the scan again. Passive (Basic) scans do not need verification.")
+
+
+def resolve_for_scan(org_id: str, user_id: str, kind: str, url: str, op: Optional[str] = None) -> Dict:
+    """The asset a scan of `url` belongs to; auto-registered from the scan's attestation when within limits.
+    `op` is the metered operation: anything but a passive scan must target a verified domain (when required)."""
+    require_verified_target(org_id, url, op or "active")
     origin = origin_of(url)
     r = store.q("SELECT * FROM assets WHERE org_id=? AND kind=? AND origin=? AND archived IS NULL", (org_id, kind, origin), one=True)
     if r:

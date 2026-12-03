@@ -78,6 +78,16 @@ CREATE TABLE IF NOT EXISTS audit (
 """
 
 
+INDEXES = """
+CREATE INDEX IF NOT EXISTS ix_scans_org ON scans(org_id, created);
+CREATE INDEX IF NOT EXISTS ix_scans_asset ON scans(org_id, asset_id);
+CREATE INDEX IF NOT EXISTS ix_audit_org ON audit(org_id, id);
+CREATE INDEX IF NOT EXISTS ix_sessions_expires ON sessions(expires);
+CREATE INDEX IF NOT EXISTS ix_sessions_user ON sessions(user_id);
+CREATE INDEX IF NOT EXISTS ix_memberships_user ON memberships(user_id);
+"""
+
+
 CONTACT_SCHEMA = """
 CREATE TABLE IF NOT EXISTS contact_requests (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, company TEXT, topic TEXT, message TEXT NOT NULL, ip TEXT,
@@ -90,6 +100,10 @@ def init():
     d.script(SCHEMA)
     d.add_column("scans", "org_id TEXT")
     d.add_column("sessions", "method TEXT NOT NULL DEFAULT 'password'")
+    # Accounts an organization admin created (and so knows the initial password of): no other organization can add them
+    # or provision them through SSO (api_auth.add_member, sso.provision). NULL for self-registered and SSO accounts.
+    d.add_column("users", "created_by_org TEXT")
+    d.script(INDEXES)
     # Phase 3 commercial foundation: catalog, subscriptions/credits, unified assets (and the usage table they meter)
     from . import assets, billing, catalog, entitlements, taskqueue
     taskqueue.init()

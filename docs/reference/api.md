@@ -64,6 +64,17 @@ Access: public
 
 Access: public
 
+### `POST /api/auth/password`
+
+Change the signed-in user's password. Every other session of the user is signed out; this one is replaced.
+
+Access: `viewer` or above
+
+| Body field | Type | Default |
+|---|---|---|
+| `current_password` | `str` | **required** |
+| `new_password` | `str` | **required** |
+
 ### `POST /api/auth/switch-org`
 
 Access: `viewer` or above

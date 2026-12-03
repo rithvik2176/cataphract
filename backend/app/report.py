@@ -92,7 +92,9 @@ def to_html(doc, brand=None):
         affh = ""
         if len(aff) > 1:
             affh = "<div class='lbl'>Affected locations (" + str(len(aff)) + ")</div><pre>" + e("\n".join(aff[:50])) + "</pre>"
-        refs = "".join(f"<li><a href='{e(r)}'>{e(r)}</a></li>" for r in f.get("references", []))
+        # References can come from external advisory feeds: only http(s) URLs become links (no javascript: or data:).
+        refs = "".join(f"<li><a href='{e(r)}' rel='noopener noreferrer'>{e(r)}</a></li>" if str(r).lower().startswith(("https://", "http://"))
+                       else f"<li>{e(r)}</li>" for r in f.get("references", []))
         repro = "".join(f"<li>{e(x)}</li>" for x in (f.get("repro") or []))
         how = e(ev.get("how_detected") or "")
         ver = {"reproduced": "reproduced on replay", "repeated_in_test": "repeated within the test", "single_observation": "single observation",

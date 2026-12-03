@@ -127,6 +127,11 @@ PLATFORM_ADMINS = {e.strip().lower() for e in _env("CATAPHRACT_PLATFORM_ADMINS")
 # --- Platform / auth ---------------------------------------------------------
 # After the first user exists, self-service sign-up creates a new org only if enabled.
 OPEN_SIGNUP = _flag("CATAPHRACT_OPEN_SIGNUP")
+# Active testing (anything beyond the passive Basic profile) only against hosts inside a domain the organization has
+# verified (DNS TXT or well-known file, Attack surface -> Domains). On by default when strangers can create organizations
+# (open sign-up or SaaS billing): an attestation checkbox alone would let anyone aim attack traffic at any website.
+REQUIRE_VERIFIED_TARGETS = _env("CATAPHRACT_REQUIRE_VERIFIED_TARGETS") == "1" if _env("CATAPHRACT_REQUIRE_VERIFIED_TARGETS") \
+    else (OPEN_SIGNUP or _flag("CATAPHRACT_BILLING"))
 SESSION_HOURS = int(_env("CATAPHRACT_SESSION_HOURS", default="12"))
 MASTER_KEY = _env("CATAPHRACT_MASTER_KEY")  # Fernet key; generated into DATA_DIR if unset
 PUBLIC_URL = _env("CATAPHRACT_PUBLIC_URL", default="http://127.0.0.1:8000")

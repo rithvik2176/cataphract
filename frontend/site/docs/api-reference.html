@@ -97,6 +97,30 @@
 </table>
 <h3 id="post-apiauthlogout"><code>POST /api/auth/logout</code></h3>
 <p>Access: public</p>
+<h3 id="post-apiauthpassword"><code>POST /api/auth/password</code></h3>
+<p>Change the signed-in user's password. Every other session of the user is signed out; this one is replaced.</p>
+<p>Access: <code>viewer</code> or above</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>current_password</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>new_password</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
 <h3 id="post-apiauthswitch-org"><code>POST /api/auth/switch-org</code></h3>
 <p>Access: <code>viewer</code> or above</p>
 <table>

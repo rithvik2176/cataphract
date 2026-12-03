@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-03: post-merge audit fixes
+
+### Security
+- Admin-created accounts can no longer be added to, or linked through SSO into, other organizations (cross-tenant takeover).
+- Platform-admin e-mail addresses can no longer be self-registered or created by customer admins.
+- Active scans require a verified domain when sign-up is open or billing is on (`CATAPHRACT_REQUIRE_VERIFIED_TARGETS`).
+- The headless browser is pinned to the validated target IP (DNS rebinding).
+- Request bodies over 8 MB (1 MB for webhooks) are refused before parsing; Caddy bounds chunked bodies.
+- HTML reports are served sandboxed; only http(s) references become links.
+
+### Added
+- Password change: `POST /api/auth/password` and Settings → Your account.
+
+### Changed
+- Repository analysis counts toward the per-organization scan-starts limit.
+- Indexes on scans, audit log, sessions and memberships.
+
 ## 2026-12-03: security engine upgrade
 
 ### Added

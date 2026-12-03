@@ -72,6 +72,12 @@ class Ctx:
         self.found.append(kw)
 
 
+@pytest.fixture(autouse=True)
+def loopback_lab(monkeypatch):
+    from app import config
+    monkeypatch.setattr(config, "ALLOW_PRIVATE", True)   # the lab listens on 127.0.0.1
+
+
 def test_browser_proves_dom_xss_and_stays_on_origin():
     base, hits, server = serve()
     try:
@@ -91,5 +97,32 @@ def test_browser_proves_dom_xss_and_stays_on_origin():
         bt2 = BrowserTester(ctx2, base + "/safe", {})
         bt2.report(asyncio.run(bt2.run()))
         assert not any(f["check_id"].startswith("A05-") for f in ctx2.found)            # textContent: no false positive
+    finally:
+        server.should_exit = True
+
+
+def test_browser_pins_the_target_host_to_the_validated_address(monkeypatch):
+    """Chromium must connect to the address that passed the SSRF check, not to whatever DNS says later (rebinding).
+    'pinned.invalid' does not exist in DNS; the page only loads if the browser uses the pinned address."""
+    from app import net
+    from app.net import TargetError
+    base, hits, server = serve()
+    port = base.rsplit(":", 1)[1]
+    seen = []
+
+    async def validated(url):
+        seen.append(url)
+        return {"url": url, "host": "pinned.invalid", "port": int(port), "scheme": "http", "ips": ["127.0.0.1"]}
+    monkeypatch.setattr(net, "validate_url", validated)
+    try:
+        ctx = Ctx()
+        r = asyncio.run(BrowserTester(ctx, f"http://pinned.invalid:{port}/safe", {}).run())
+        assert seen and r["pages"] >= 1 and any(p == "/safe" for p, _ in hits)
+
+        async def refuse(url):
+            raise TargetError("resolves to non-public address(es) 169.254.169.254")
+        monkeypatch.setattr(net, "validate_url", refuse)
+        with pytest.raises(TargetError):                                               # re-checked when the browser starts
+            asyncio.run(BrowserTester(Ctx(), f"http://pinned.invalid:{port}/safe", {}).run())
     finally:
         server.should_exit = True

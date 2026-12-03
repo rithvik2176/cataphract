@@ -545,6 +545,10 @@
             <input class="inp" name="password" type="password" placeholder="initial password (new users)" autocomplete="new-password" style="flex:1 1 220px;min-width:0"><button class="btn">Add</button></form>` : ""}
         </div></div>
       </div>
+      <div class="card" style="margin-top:16px"><div class="card-h"><h2>Your account</h2><span class="small muted">${esc(me.user.email)}</span></div><div class="card-b">
+        <form id="change-pw" class="row" style="flex-wrap:wrap"><input class="inp" name="current_password" type="password" placeholder="current password" autocomplete="current-password" required style="flex:1 1 200px;min-width:0">
+          <input class="inp" name="new_password" type="password" placeholder="new password (12+ characters)" autocomplete="new-password" minlength="12" required style="flex:1 1 200px;min-width:0"><button class="btn">Change password</button></form>
+        <div class="hint">Changing your password signs out your other sessions.</div></div></div>
       <div class="card" style="margin-top:16px" id="billing-card"><div class="card-h"><h2>Plan &amp; usage</h2></div><div class="card-b small muted">Loading…</div></div>
       <div class="card" style="margin-top:16px" id="trust-card"><div class="card-h"><h2>Trust page &amp; badge</h2></div><div class="card-b small muted">Loading…</div></div>
       ${admin ? '<div class="card" style="margin-top:16px" id="tickets-card"><div class="card-h"><h2>Ticketing</h2></div><div class="card-b small muted">Loading…</div></div>' : ""}
@@ -565,6 +569,11 @@
     document.getElementById("llm-toggle")?.addEventListener("change", async (e) => {
       try { me.settings = await api("/api/org/settings", { method: "PUT", body: JSON.stringify({ llm_enabled: e.target.checked }) }); toast(e.target.checked ? "LLM agents enabled" : "LLM agents disabled"); }
       catch (err) { toast(err.message); e.target.checked = !e.target.checked; }
+    });
+    document.getElementById("change-pw")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try { await api("/api/auth/password", { method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target).entries())) }); e.target.reset(); toast("Password changed"); }
+      catch (err) { toast(err.message); }
     });
     document.getElementById("add-member")?.addEventListener("submit", async (e) => {
       e.preventDefault();

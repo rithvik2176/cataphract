@@ -183,7 +183,7 @@ class Scheduler:
         try:
             entitlements.require(mon["org_id"], "web.scheduled_scans")
             plan = plan_scan(mon["org_id"], cfg, None)
-            asset = assets.resolve_for_scan(mon["org_id"], mon["attested_by"], plan["asset_kind"], mon["target"])
+            asset = assets.resolve_for_scan(mon["org_id"], mon["attested_by"], plan["asset_kind"], mon["target"], plan["op"])
             charged = entitlements.spend(mon["org_id"], plan["op"], ref=f"monitor:{mon['id']}")
         except HTTPException as e:
             now = time.time()

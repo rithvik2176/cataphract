@@ -53,6 +53,9 @@ def register(body: Register, request: Request, response: Response):
     email = body.email.strip().lower()
     if not security.EMAIL_RX.match(email):
         raise HTTPException(400, "Invalid email address")
+    if has_users and email in config.PLATFORM_ADMINS:
+        # Sign-up does not prove control of the address, so it must never yield platform-admin rights.
+        raise HTTPException(403, "This address is reserved. Platform operator accounts are created by an existing operator.")
     problem = security.password_problems(body.password)
     if problem:
         raise HTTPException(400, problem)
@@ -117,6 +120,36 @@ def logout(request: Request, response: Response):
     return {"ok": True}
 
 
+class ChangePassword(BaseModel):
+    current_password: str = Field(max_length=256)
+    new_password: str = Field(max_length=256)
+
+
+@router.post("/auth/password")
+def change_password(body: ChangePassword, request: Request, response: Response):
+    """Change the signed-in user's password. Every other session of the user is signed out; this one is replaced."""
+    p = require(request)
+    if p.auth_method.startswith("api_key"):
+        raise HTTPException(403, "API keys cannot change passwords")
+    ip = security.client_ip(request)
+    if not security.login_throttle.check(f"pw:{p.user_id}") or not security.ip_throttle.check("pw:" + ip):
+        raise HTTPException(429, "Too many attempts. Try again in 15 minutes.")
+    u = store.q("SELECT pw_hash FROM users WHERE id=?", (p.user_id,), one=True)
+    if not u or not security.verify_password(body.current_password, u["pw_hash"]):
+        store.audit(p.org_id, p.user_id, "auth.password_change_failed", p.email, ip=ip)
+        raise HTTPException(400, "Current password is incorrect")
+    problem = security.password_problems(body.new_password)
+    if problem:
+        raise HTTPException(400, problem)
+    if body.new_password == body.current_password:
+        raise HTTPException(400, "Choose a password different from the current one")
+    store.x("UPDATE users SET pw_hash=? WHERE id=?", (security.hash_password(body.new_password), p.user_id))
+    store.x("DELETE FROM sessions WHERE user_id=?", (p.user_id,))
+    _set_cookie(response, request, security.create_session(p.user_id, p.org_id, ip, request.headers.get("user-agent", ""), p.auth_method))
+    store.audit(p.org_id, p.user_id, "auth.password_changed", p.email, ip=ip)
+    return {"ok": True}
+
+
 class SwitchOrg(BaseModel):
     org_id: str
 
@@ -158,16 +191,25 @@ def add_member(body: AddMember, request: Request):
     email = body.email.strip().lower()
     if not security.EMAIL_RX.match(email):
         raise HTTPException(400, "Invalid email address")
-    u = store.q("SELECT id FROM users WHERE email=?", (email,), one=True)
+    u = store.q("SELECT id, created_by_org FROM users WHERE email=?", (email,), one=True)
     if not u:
+        if email in config.PLATFORM_ADMINS and p.email not in config.PLATFORM_ADMINS:
+            raise HTTPException(403, "This address is reserved for a platform operator account.")
         problem = security.password_problems(body.password)
         if problem:
             raise HTTPException(400, "New user needs an initial password: " + problem)
         uid = store.new_id("usr")
-        store.x("INSERT INTO users (id, email, name, pw_hash, created) VALUES (?,?,?,?,?)",
-                (uid, email, "", security.hash_password(body.password), time.time()))
+        # The admin chose this password, so the account is tied to this organization until its owner changes it.
+        store.x("INSERT INTO users (id, email, name, pw_hash, created, created_by_org) VALUES (?,?,?,?,?,?)",
+                (uid, email, "", security.hash_password(body.password), time.time(), p.org_id))
     else:
         uid = u["id"]
+        if u["created_by_org"] and u["created_by_org"] != p.org_id:
+            # Another organization's admin set this account's password and could sign in as this person here.
+            # (Changing the password does not lift this: the creating admin knows the password and could change it too.)
+            raise HTTPException(409, "This e-mail belongs to an account that another organization's administrator created, so "
+                                     "it cannot be added to other organizations. Use single sign-on or a different address, or "
+                                     "contact support.")
     if store.q("SELECT 1 AS x FROM memberships WHERE org_id=? AND user_id=?", (p.org_id, uid), one=True):
         raise HTTPException(409, "Already a member")
     from . import entitlements
