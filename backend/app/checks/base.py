@@ -111,6 +111,12 @@ class ScanContext:
         self.shared: Dict = {}
         self.current_module: str = ""
 
+    def feature(self, capability: str) -> bool:
+        """Plan-gated depth inside a module (scan_gate puts the org's granted features in scan.meta). Scans started
+        without the gate (tests, self-hosted tooling) get everything."""
+        f = (getattr(self.scan, "meta", None) or {}).get("features")
+        return f is None or capability in f
+
     # -- logging / findings --------------------------------------------------
     def log(self, msg: str, level: str = "info"):
         self.scan.log(msg, level, module=self.current_module)

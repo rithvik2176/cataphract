@@ -53,6 +53,8 @@ class A01(Check):
              "CORS origin reflection / credentialed wildcard", "HTTP method exposure (OPTIONS / Allow)",
              "Path traversal via file-like parameters", "Open redirect via redirect parameters",
              "Insecure direct object reference (IDOR) indicators", "CSRF token presence on state-changing forms",
+             "CSRF token enforcement: the form resubmitted without its token and with a forged token (opt-in, submits forms)",
+             "Authorization bypass on 401/403 paths: X-Original-URL/X-Rewrite-URL, path normalisation tricks and method override",
              "GraphQL introspection exposure"]
     not_assessable = ["Vertical/horizontal privilege checks between distinct user roles (requires multiple test accounts)",
                       "Server-side enforcement of object ownership for authenticated resources"]
@@ -64,6 +66,10 @@ class A01(Check):
         await self.ssrf(ctx)
         await self.idor(ctx)
         self.csrf(ctx)
+        if ctx.cfg.max_injection_points > 0 and ctx.feature("web.control_validation"):
+            await self.authz_bypass(ctx)
+            if ctx.cfg.submit_forms:
+                await self.csrf_enforcement(ctx)
         ctx.add(check_id="A01-AUTHZ-MATRIX", owasp=OW, title="Role-based authorization matrix not externally assessable",
                 status=NOT_ASSESSABLE, severity="info", confidence="certain", dedupe="site",
                 description="Verifying that every function and object enforces server-side authorization for each role requires authenticated sessions for multiple roles and knowledge of business rules.",
@@ -77,6 +83,8 @@ class A01(Check):
             if not res:
                 continue
             state, r = res
+            if state == "protected" and r is not None and r.status in (401, 403):
+                ctx.shared.setdefault("protected_paths", []).append(p)
             if state == "confirmed":
                 sensitive = p.startswith("/actuator/") or p in ("/server-status", "/server-info", "/manager/html")
                 ctx.add(check_id="A01-MGMT-EXPOSED", owasp=OW, url=r.url, status=CONFIRMED, confidence="certain",
@@ -129,7 +137,8 @@ class A01(Check):
         evil = f"https://owaspscan-{rand_token()}.example"
         for t in targets:
             for origin, label in ((evil, "arbitrary origin"), ("null", "null origin"),
-                                  (f"https://{ctx.host}.owaspscan-{rand_token()}.example", "suffix-matched origin")):
+                                  (f"https://{ctx.host}.owaspscan-{rand_token()}.example", "prefix-matched origin"),
+                                  (f"https://owaspscan{rand_token(4)}{ctx.host}", "unanchored suffix-matched origin")):
                 r = await ctx.get(t, headers={"Origin": origin})
                 if not r:
                     continue
@@ -300,3 +309,112 @@ class A01(Check):
                     remediation="Use synchroniser tokens or double-submit cookies, set SameSite=Lax/Strict on session cookies, and verify Origin/Referer on state-changing requests.",
                     cwe="CWE-352", references=REF + ["https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"],
                     evidence={"snippet": f.html[:1500], "url": f.page_url})
+
+    async def authz_bypass(self, ctx):
+        """Paths that answered 401/403: does a proxy/framework mismatch let the request through anyway?
+        A bypass needs a 2xx with a body that differs from the soft-404 page and is not a login form."""
+        paths = list(dict.fromkeys(ctx.shared.get("protected_paths", [])))[:6]
+        rec = {"state": "present" if paths else "not_testable", "tests": [], "paths": paths}
+        ctx.shared.setdefault("controls", {})["access_control"] = rec
+        for p in paths:
+            base = await ctx.get(ctx.url(p), follow_redirects=False, max_body=100_000)
+            if not base or base.status not in (401, 403):
+                continue
+            stripped = p.rstrip("/") or "/"
+            variants = [
+                ("X-Original-URL header", ctx.url("/"), {"X-Original-URL": p}),
+                ("X-Rewrite-URL header", ctx.url("/"), {"X-Rewrite-URL": p}),
+                ("trailing dot segment", ctx.url(stripped + "/."), None),
+                ("double slash", ctx.origin + "/" + stripped, None),
+                ("path parameter ;", ctx.url(stripped + ";/"), None),
+                ("Tomcat ..;/ traversal", ctx.url(stripped + "/..;/" + stripped.lstrip("/").split("/")[-1]), None),
+                ("case variation", ctx.url(stripped.upper()), None),
+                ("URL-encoded first character", ctx.url("/%" + format(ord(stripped[1]), "02x") + stripped[2:]) if len(stripped) > 1 else None, None),
+                ("spoofed loopback client address", ctx.url(p), {"X-Forwarded-For": "127.0.0.1", "X-Real-IP": "127.0.0.1"}),
+            ]
+            for label, url, hdrs in variants:
+                if not url:
+                    continue
+                r = await ctx.get(url, headers=hdrs, follow_redirects=False, max_body=100_000)
+                ok = (r is not None and 200 <= r.status < 300 and r.body and not ctx.is_soft404(r)
+                      and not re.search(r'type=["\']?password', r.text, re.I)
+                      and similarity(r.text, ctx.baseline.text if ctx.baseline else "") < 0.9)
+                if ok and hdrs and {"X-Original-URL", "X-Rewrite-URL"} & set(hdrs):
+                    plain = await ctx.get(ctx.url("/"), follow_redirects=False, max_body=100_000)  # header must change the answer
+                    ok = plain is not None and similarity(plain.text, r.text) < 0.9
+                rec["tests"].append({"path": p, "name": label, "result": "bypassed" if ok else "held"})
+                if ok:
+                    rec["state"] = "bypassed"
+                    ctx.add(check_id="A01-AUTHZ-BYPASS", owasp=OW, url=ctx.url(p), status=CONFIRMED, confidence="firm",
+                            vector="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:N",
+                            title=f"Access control on {p} bypassed ({label})",
+                            description=f"{p} refuses direct requests (HTTP {base.status}), but the same resource was served "
+                                        f"(HTTP {r.status}) through the {label} variant. The check runs in a front component "
+                                        "(proxy, gateway or middleware) that parses the request differently from the application.",
+                            impact="Protected functionality is reachable without authorization.",
+                            remediation="Enforce authorization in the application on the route it actually serves (not only on a "
+                                        "proxy path rule), normalise paths before matching, and strip X-Original-URL/X-Rewrite-URL at the edge.",
+                            cwe="CWE-863", references=REF + ["https://portswigger.net/web-security/access-control"],
+                            evidence={**r.evidence(), "blocked_status": base.status, "variant": label,
+                                      "how_detected": f"direct request {base.status}; {label} {r.status}"})
+                    break
+        if paths and rec["state"] == "present":
+            rec["state"] = "tested"
+
+    async def csrf_enforcement(self, ctx):
+        """Forms that carry an anti-CSRF token: is the token actually checked? Submits the form three times (valid,
+        missing, forged token); a defence is bypassed only when both bad submissions get the valid one's result."""
+        rec = {"state": "not_testable", "tests": []}
+        ctx.shared.setdefault("controls", {})["csrf"] = rec
+        tok_rx = re.compile(r"csrf|xsrf|authenticity|__requestverificationtoken|_wpnonce|_token$", re.I)
+        reject = re.compile(r"csrf|xsrf|invalid token|token (?:mismatch|invalid|expired|missing)|forbidden|session expired", re.I)
+        tested = 0
+        for f in ctx.site.forms:
+            if tested >= 3 or f.method != "POST" or "multipart" in f.enctype or f.has_password:
+                continue
+            if (urlsplit(f.action).hostname or "") != ctx.host:
+                continue
+            tnames = [i["name"] for i in f.inputs if i.get("name") and tok_rx.search(i["name"])]
+            if not tnames:
+                continue
+            tname = tnames[0]
+            page = await ctx.get(f.page_url, max_body=300_000)
+            if not page:
+                continue
+            q = "[\"']?"
+            m = re.search(r"name=" + q + re.escape(tname) + q + r"[^>]*?value=" + q + r"([^\"'\s>]+)", page.text) or \
+                re.search(r"value=" + q + r"([^\"'\s>]+)" + q + r"[^>]*?name=" + q + re.escape(tname) + r"\b", page.text)
+            if not m:
+                continue
+            from .base import default_value
+            params = {i["name"]: default_value(i) for i in f.inputs if i.get("name") and i.get("type") != "file"}
+            params[tname] = m.group(1)
+            hdr = {"Content-Type": "application/x-www-form-urlencoded"}
+            ok = await ctx.req("POST", f.action, content=urlencode(params), headers=hdr, follow_redirects=False)
+            if not ok or ok.status >= 400:
+                continue
+            tested += 1
+            missing = {k: v for k, v in params.items() if k != tname}
+            forged = dict(params, **{tname: rand_token(len(m.group(1)) if len(m.group(1)) < 64 else 32)})
+            r_missing = await ctx.req("POST", f.action, content=urlencode(missing), headers=hdr, follow_redirects=False)
+            r_forged = await ctx.req("POST", f.action, content=urlencode(forged), headers=hdr, follow_redirects=False)
+
+            def same(r):
+                return (r is not None and r.status == ok.status and similarity(r.text, ok.text) >= 0.95
+                        and not reject.search(r.text[:5000]) and r.h("location") == ok.h("location"))
+            bypass = same(r_missing) and same(r_forged)
+            rec["tests"].append({"form": f.action, "token": tname, "result": "bypassed" if bypass else "held"})
+            if bypass:
+                rec["state"] = "bypassed"
+                ctx.add(check_id="A01-CSRF-TOKEN-NOT-VALIDATED", owasp=OW, url=f.action, parameter=tname, status=CONFIRMED,
+                        confidence="firm", vector=V["csrf"], title="Anti-CSRF token present but not validated",
+                        description=f"The form on {f.page_url} carries '{tname}', but submitting it without the token and with a "
+                                    f"random token produced the same result as a valid submission (HTTP {ok.status}).",
+                        impact="The token gives no protection: an attacker's page can submit this form as a logged-in victim.",
+                        remediation="Validate the token server-side on every state-changing request (constant-time compare against "
+                                    "the session's token) and reject missing tokens; framework CSRF middleware must not be "
+                                    "exempted for this route.",
+                        cwe="CWE-352", references=REF + ["https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"],
+                        evidence={**r_forged.evidence(), "how_detected": "valid, missing and forged token submissions compared"})
+        if tested and rec["state"] != "bypassed":
+            rec["state"] = "tested"

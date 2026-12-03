@@ -34,8 +34,26 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
                                    "vulnerable JavaScript libraries and passive error/debug disclosure. No attack payloads.",
                          "implemented": True},
     "web.active_scan": {"division": "web", "label": "Advanced scan profile",
-                        "detail": "Active testing: SQL injection, XSS, command injection, SSRF, path traversal, access control, "
-                                  "CSRF and error-handling probes with safe, non-destructive payloads.", "implemented": True},
+                        "detail": "Active testing: SQL injection (error, boolean and time-based), XSS, command and template injection, "
+                                  "SSRF, path traversal, open redirects, CORS, access control and error-handling probes with safe, "
+                                  "non-destructive payloads.", "implemented": True},
+    "web.control_validation": {"division": "web", "label": "Security control effectiveness testing",
+                               "detail": "Tests whether defences hold, not just whether they exist: rate-limit bypass with spoofed "
+                                         "client-IP headers, 401/403 bypass through proxy/path tricks, input-filter bypass, CSRF token "
+                                         "enforcement (opt-in) and, on authenticated scans, JWT signature/algorithm/expiry enforcement. "
+                                         "Each control is reported as absent, weak, present, correct, tested, bypassed or not testable.",
+                               "implemented": True},
+    "web.attack_chains": {"division": "web", "label": "Attack-chain correlation",
+                          "detail": "Joins a scan's findings into multi-step attack chains (e.g. XSS + readable session cookie → "
+                                    "session hijack), each step marked as evidenced or hypothesis, and raises the priority of "
+                                    "findings that are links in a chain.", "implemented": True},
+    "web.sast": {"division": "web", "label": "Code security scan (SAST and secrets)",
+                 "detail": "Repository code checked by Cataphract's rules for insecure use of security controls (JWT, CORS, "
+                           "sessions, crypto, auth middleware, LLM output handling), request-to-sink taint findings, secrets in "
+                           "the working tree, IaC, baseline comparison and SARIF export.", "implemented": True},
+    "web.sast_deep": {"division": "web", "label": "Deep code analysis",
+                      "detail": "Step-by-step inter-procedural source-to-sink traces, secrets that survive in git history, and "
+                                "organization-defined custom rules.", "implemented": True},
     "web.authenticated_scan": {"division": "web", "label": "Authenticated testing",
                                "detail": "Crawl and test behind login with a customer-supplied test session (cookie or bearer token).",
                                "implemented": True},
@@ -187,11 +205,11 @@ def _tier(price, caps, **limits):
 # Free matches the basics competitors give away (dependencies, licences, IaC, container images, one active scan a
 # month through credits, weekly rescans), using checks that are cheap to run. Depth stays paid.
 _WEB_FREE = ["web.passive_scan", "web.remediation_suggest", "web.active_scan", "web.dependency_scan", "web.license_risk",
-             "web.iac_scan", "web.container_scan", "web.scheduled_scans"]
+             "web.iac_scan", "web.container_scan", "web.scheduled_scans", "web.sast", "web.control_validation", "web.attack_chains"]
 _WEB_ESS = _WEB_FREE + ["web.api_basic", "web.asm_discovery", "web.nuclei"]
 _WEB_PRO = _WEB_ESS + ["web.authenticated_scan", "web.api_advanced", "web.autonomous_pentest", "web.continuous_monitoring",
                        "web.browser_testing",
-                       "web.source_correlation", "web.remediation_assisted", "web.remediation_ai"]
+                       "web.source_correlation", "web.remediation_assisted", "web.remediation_ai", "web.sast_deep"]
 _WEB_ENT = _WEB_PRO + ["web.pentest_high_impact", "web.remediation_autonomous"]
 _AI_FREE = ["ai.llm_testing"]
 _AI_ESS = _AI_FREE
@@ -402,10 +420,25 @@ def current() -> Dict[str, Any]:
     doc, version = DEFAULT_CATALOG, 0
     if row:
         try:
-            doc, version = validate(json.loads(row["doc"])), row["version"]
+            doc, version = with_new_capabilities(validate(json.loads(row["doc"]))), row["version"]
         except (CatalogError, ValueError):
             doc, version = DEFAULT_CATALOG, 0  # a corrupt row never takes the platform down
     _cache.update(doc=doc, version=version, at=time.time())
+    return doc
+
+
+def with_new_capabilities(doc: Dict[str, Any]) -> Dict[str, Any]:
+    """A catalog saved before a capability existed never mentions it, so no tier would grant it. For capabilities
+    absent from *every* tier of a division (an administrator never decided about them), apply the default tiers.
+    A capability an administrator removed from some tiers but kept in others is left exactly as saved."""
+    for div, tiers in DEFAULT_CATALOG["divisions"].items():
+        saved = doc["divisions"].get(div) or {}
+        mentioned = {c for t in saved.values() for c in t.get("capabilities", [])}
+        for t, tier in tiers.items():
+            if t in saved:
+                new = [c for c in tier["capabilities"] if c not in mentioned]
+                if new:
+                    saved[t]["capabilities"] = list(saved[t]["capabilities"]) + new
     return doc
 
 

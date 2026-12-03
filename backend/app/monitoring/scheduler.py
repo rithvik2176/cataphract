@@ -194,7 +194,7 @@ class Scheduler:
             return
         scan = get_manager().start(mon["target"], cfg, mon["org_id"], mon["attested_by"], monitor_id=mon["id"],
                                    meta={"asset_id": asset["id"], "division": plan["division"], "profile": plan["profile"],
-                                         "credits": charged, "tools": plan.get("tools", [])})
+                                         "credits": charged, "tools": plan.get("tools", []), "features": plan.get("features")})
         entitlements.count_scan(mon["org_id"], plan["division"])
         store.x("UPDATE monitor_runs SET scan_id=? WHERE id=?", (scan.id, run_id))
         store.audit(mon["org_id"], None, "monitor.scan", mon["target"], {"monitor": mon["id"], "scan_id": scan.id})

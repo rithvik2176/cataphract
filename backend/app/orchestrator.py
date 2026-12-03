@@ -104,6 +104,9 @@ class Scan:
     def snapshot(self, since: int = 0, full: bool = True) -> Dict:
         findings = sorted((f.to_dict() for f in self.findings),
                           key=lambda f: (STATUS_ORDER.get(f["status"], 9), SEV_ORDER.get(f["severity"], 9), -(f["cvss_score"] or 0)))
+        from . import chains as chains_mod, validation
+        validation.annotate(findings)
+        chains_mod.apply_to_findings(findings, self.extra.get("chains") or [])
         doc = {
             "id": self.id, "org_id": self.org_id, "monitor_id": self.monitor_id, "target": self.target, "status": self.status, "phase": self.phase,
             "progress": round(self.progress, 1), "created": self.created, "started": self.started,
@@ -185,6 +188,19 @@ class Scan:
                         self.extra["suspected"] = await asyncio.wait_for(nvd.suspected_for(self.target_info), timeout=60)
                 except Exception as e:  # suspected exposures are informational; never fail a finished scan
                     self.log(f"NVD lookup skipped: {type(e).__name__}", "warn")
+            feats = self.meta.get("features")
+            if self.status == "completed" and (feats is None or "web.attack_chains" in feats):
+                try:
+                    from . import chains as chains_mod, validation
+                    found = chains_mod.correlate([f.to_dict() for f in self.findings], self.site_summary, self.target_info,
+                                                 {"custom_headers": bool(self.cfg.custom_headers)})
+                    self.extra["chains"] = found
+                    validation.chain_priority(self.findings, found)
+                    if found:
+                        self.log(f"Attack-chain correlation: {len(found)} chain(s), "
+                                 f"{sum(c['status'] == 'confirmed' for c in found)} fully evidenced", "info")
+                except Exception as e:  # correlation is analysis on top of the results; never fail a finished scan
+                    self.log(f"Attack-chain correlation skipped: {type(e).__name__}: {e}", "warn")
             self.persist(force=True)
 
     async def _run(self):
@@ -287,8 +303,33 @@ class Scan:
             await self._nuclei(ctx)
         if "browser" in (self.meta.get("tools") or []) and not self.cancel_event.is_set():
             await self._browser(ctx)
+        if not self.cancel_event.is_set():
+            await self._validate(ctx)
         self.phase = "reporting"
         self.progress = 99
+
+    async def _validate(self, ctx):
+        """Replay indicator-based confirmed findings once, then record control effectiveness."""
+        from . import controls, validation
+        self.phase = "validating"
+        try:
+            self.client.max += 40  # reproduction gets its own small allowance even if testing used the budget
+            stats = await validation.reproduce(ctx, self.findings)
+            self.extra["reproduction"] = stats
+            if stats["replayed"]:
+                self.log(f"Reproduction: {stats['reproduced']}/{stats['replayed']} confirmed findings reproduced"
+                         + (f", {stats['downgraded']} downgraded to potential" if stats["downgraded"] else ""))
+        except BudgetExceeded:
+            self.log("Request budget exhausted during reproduction", "warn")
+        except ScanCancelled:
+            raise
+        try:
+            ran = [m for m, v in self.modules.items() if v["status"] in ("completed", "partial")]
+            self.extra["controls"] = controls.build([f.to_dict() for f in self.findings], ran, ctx.shared.get("controls"),
+                                                    self.site_summary, active=self.cfg.max_injection_points > 0,
+                                                    authenticated=bool(self.cfg.custom_headers))
+        except Exception as e:
+            self.log(f"Control assessment skipped: {type(e).__name__}: {e}", "warn")
 
     async def _browser(self, ctx):
         """Headless-browser checks (see browser.py). Supplementary: a failure never fails the scan."""

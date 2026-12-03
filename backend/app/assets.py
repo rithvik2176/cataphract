@@ -150,11 +150,14 @@ PROFILES = {
               "tests": "Passive analysis and safe foundational checks: security headers, TLS and certificates, cookies, "
                        "technology fingerprinting, vulnerable JavaScript libraries, exposed files and passive error disclosure."},
     "advanced": {"label": "Advanced", "capability": "web.active_scan", "op": "advanced_web_scan",
-                 "tests": "Everything in Basic plus active testing with safe payloads: SQL injection, XSS, command injection, SSRF, "
-                          "path traversal, access control, CSRF and exception handling."},
+                 "tests": "Everything in Basic plus active testing with safe payloads: SQL injection (error, boolean and time-based), "
+                          "XSS, command and template injection, SSRF, path traversal, open redirects, CORS, CSRF and exception handling; "
+                          "control effectiveness tests (rate-limit bypass, 401/403 bypass, input-filter bypass); replay of confirmed "
+                          "findings; attack-chain correlation."},
     "authenticated": {"label": "Authenticated", "capability": "web.authenticated_scan", "op": "authenticated_scan",
                       "tests": "The Advanced profile run behind login with your test account's session, covering pages and "
-                               "parameters an anonymous scan cannot reach."},
+                               "parameters an anonymous scan cannot reach, plus JWT verification testing of that session (tampered "
+                               "signatures, alg none, RS256→HS256 confusion, kid injection, expiry/issuer/audience enforcement)."},
     "autonomous": {"label": "Autonomous", "capability": "web.autonomous_pentest", "op": "autonomous_pentest",
                    "tests": "After an Advanced or Authenticated scan, agents re-exploit proven findings and chain them into "
                             "end-to-end attack paths with evidence (started from the scan's Attack paths tab)."},

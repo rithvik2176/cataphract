@@ -28,7 +28,10 @@ class A07(Check):
     tests = ["Authentication interface discovery", "Credentials transmitted over HTTP", "Password field autocomplete",
              "Session cookie HttpOnly / SameSite / persistence", "Session identifier length (entropy indicator)",
              "Session identifiers in URLs", "JWT 'alg: none' / weak token indicators",
-             "JWT signed with a guessable HMAC secret (offline check against common secrets)", "HTTP Basic authentication over cleartext",
+             "JWT signed with a guessable HMAC secret (offline check against common secrets)",
+             "JWT verification effectiveness on authenticated scans: corrupted and stripped signatures, alg 'none', "
+             "RS256→HS256 key confusion with the published JWKS, kid injection, expired/issuer/audience claims",
+             "HTTP Basic authentication over cleartext",
              "Brute-force protection (CAPTCHA / lockout / throttling; active test opt-in)"]
     not_assessable = ["Password policy strength and breached-password checks (requires registration)",
                       "MFA enforcement, session invalidation on logout/password change (requires valid credentials)"]
@@ -45,6 +48,7 @@ class A07(Check):
         self.session_cookies(ctx)
         self.session_in_url(ctx)
         self.jwt(ctx)
+        await self.jwt_session(ctx)
         self.basic_auth(ctx)
         if logins:
             if ctx.cfg.submit_forms:
@@ -174,6 +178,27 @@ class A07(Check):
                             description="A JWT was observed with no 'exp' claim; tokens may be valid indefinitely.",
                             remediation="Issue short-lived tokens with exp and implement rotation/revocation.", cwe="CWE-613", references=REF,
                             evidence={"snippet": f"header={hdr} claims={list(body)}", "url": url})
+
+    async def jwt_session(self, ctx):
+        """Authenticated scans: does the server actually verify the supplied session JWT? (see jwt_validation.py)"""
+        from . import jwt_validation
+        st = jwt_validation.session_token(ctx.cfg.custom_headers)
+        if not st:
+            return
+        hdr = jwt_validation.parse(st[2])[0]
+        alg = str(hdr.get("alg", "")).lower()
+        weak = weak_hmac_secret(st[2], alg)
+        if weak is not None:
+            ctx.add(check_id="A07-JWT-WEAK-SECRET", owasp=OW, url=ctx.target_url, status=CONFIRMED, confidence="certain",
+                    vector=V["jwt_weak_secret"], dedupe="site", title="JWT signed with a guessable secret",
+                    description=f"The session token supplied for this scan ({alg.upper()}) verifies with a well-known default secret "
+                                f"({weak[:2]}{'*' * max(0, len(weak) - 2)}, {len(weak)} characters), recomputed offline.",
+                    impact="Anyone who guesses the secret can mint valid tokens for any user or role, including administrators.",
+                    remediation="Rotate the signing secret to a random value of at least 256 bits from a secret manager, "
+                                "invalidate existing tokens, and consider asymmetric signing (RS256/EdDSA).",
+                    cwe="CWE-1391", references=REF, evidence={"algorithm": alg.upper(), "secret_length": len(weak), "source": "session token"})
+        if ctx.feature("web.control_validation"):
+            await jwt_validation.run(ctx, weak)
 
     def basic_auth(self, ctx):
         for p in ctx.site.pages.values():
