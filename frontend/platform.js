@@ -291,7 +291,8 @@
           <div class="row"><input class="inp" id="rd-targets" value="${esc((r.targets || []).join(", "))}" ${admin ? "" : "disabled"}>${admin ? `<button class="btn" id="rd-save">Save</button>` : ""}</div>
           <div class="hint">Findings on these hosts pre-select this repository for remediation.</div></div>
         <div id="rd-intel">${r.intel ? intelHtml(r.intel) : '<div class="dim small">Run “Analyze codebase” to build the code-intelligence map.</div>'}</div>
-      </div></div><div id="rd-iac">${r.intel ? iacHtml(r.intel.iac) : ""}</div><div id="rd-access"></div><div id="rd-deps"></div>`;
+      </div></div><div id="rd-code"></div><div id="rd-iac">${r.intel ? iacHtml(r.intel.iac) : ""}</div><div id="rd-access"></div><div id="rd-deps"></div>`;
+    window.CataphractCode?.card(document.getElementById("rd-code"), r.id);
     accessCard(document.getElementById("rd-access"), r);
     window.CataphractIntel?.repoCard(document.getElementById("rd-deps"), r);
     el.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -312,7 +313,7 @@
     });
     document.getElementById("rd-analyze")?.addEventListener("click", async (e) => {
       e.target.disabled = true; e.target.textContent = "Analyzing…";
-      try { const intel = await api(`/api/repos/${r.id}/analyze`, { method: "POST" }); document.getElementById("rd-intel").innerHTML = intelHtml(intel); document.getElementById("rd-iac").innerHTML = iacHtml(intel.iac); toast(`Analyzed in ${intel.duration_s}s`); }
+      try { const intel = await api(`/api/repos/${r.id}/analyze`, { method: "POST" }); document.getElementById("rd-intel").innerHTML = intelHtml(intel); document.getElementById("rd-iac").innerHTML = iacHtml(intel.iac); window.CataphractCode?.card(document.getElementById("rd-code"), r.id); toast(`Analyzed in ${intel.duration_s}s`); }
       catch (err) { toast(err.message); }
       e.target.disabled = false; e.target.textContent = "Analyze codebase";
     });

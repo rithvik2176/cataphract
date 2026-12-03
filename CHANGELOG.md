@@ -1,0 +1,26 @@
+# Changelog
+
+## 2026-12-03: security engine upgrade
+
+### Added
+- **Control effectiveness testing.** JWT verification testing on authenticated scans (signature, alg none, RS256→HS256
+  confusion, kid injection, expiry/issuer/audience); rate-limit bypass with spoofed client-IP headers and path variants;
+  401/403 bypass; CSRF token enforcement; input-filter/WAF bypass; a per-defence state in the new **Controls** tab.
+- **Time-based blind SQL injection** in the scanner (MySQL/MariaDB, PostgreSQL, SQL Server), with a zero-delay
+  control and a repeat.
+- **Attack-chain correlation** with evidenced and hypothesis steps, chain-aware prioritization, **Attack chains** tab.
+- **Reproduction pass, confidence score and reproduction steps** for findings.
+- **Code security scan**: SAST rules for misused security controls and LLM integration mistakes, route-structure rules
+  (missing auth, missing ownership check), taint and Semgrep findings, secrets (working tree; git history on
+  Professional), baselines, SARIF, custom rules.
+- **Dependency scanning** for Maven, Gradle lockfiles and NuGet.
+- Capabilities `web.control_validation`, `web.attack_chains`, `web.sast` (Free) and `web.sast_deep` (Professional).
+
+### Changed
+- Attack-path validation's correlated paths use the shared chain rules.
+- Console navigation grouped into sections; findings table shows a 0-100 confidence score.
+- HTML reports include chains, controls, verification and reproduction steps.
+
+### Fixed
+- Findings links in new views no longer navigate away from the scan.
+- PRODUCT_CATALOG capability table regenerated from code (it predated the earlier free-tier change).

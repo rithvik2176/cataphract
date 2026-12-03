@@ -131,6 +131,68 @@ def parse_go_mod(text: str, rel: str) -> List[Dep]:
     return deps
 
 
+def parse_pom(text: str, rel: str) -> List[Dep]:
+    """Maven pom.xml: declared dependencies with ${property} versions resolved from <properties> (and the project
+    version). Dependencies whose version comes from a parent POM or BOM are not resolvable offline and are skipped."""
+    import xml.etree.ElementTree as ET
+    try:
+        root = ET.fromstring(re.sub(r"\sxmlns(:\w+)?=\"[^\"]+\"", "", text, count=5))
+    except ET.ParseError as e:
+        raise ValueError(f"pom.xml parse error: {e}")
+    props = {}
+    pe = root.find("properties")
+    if pe is not None:
+        for c in pe:
+            props[c.tag] = (c.text or "").strip()
+    pv = root.findtext("version") or root.findtext("parent/version") or ""
+    props.setdefault("project.version", pv.strip())
+
+    def res(v: str) -> str:
+        for _ in range(3):
+            v = re.sub(r"\$\{([^}]+)\}", lambda m: props.get(m.group(1), m.group(0)), v)
+        return v
+    deps = []
+    for d in root.iter("dependency"):
+        g, a, v = (d.findtext("groupId") or "").strip(), (d.findtext("artifactId") or "").strip(), res((d.findtext("version") or "").strip())
+        scope = (d.findtext("scope") or "").strip()
+        if not g or not a or not v or "${" in v or v.startswith(("[", "(")) or scope in ("test", "provided", "import"):
+            continue
+        deps.append(Dep(ecosystem="Maven", name=f"{g}:{a}", version=v, file=rel, line=_line_of(text, f"<artifactId>{a}</artifactId>"),
+                        direct=True))
+    return deps
+
+
+def parse_gradle_lockfile(text: str, rel: str) -> List[Dep]:
+    deps = []
+    for no, line in enumerate(text.splitlines(), 1):
+        m = re.match(r"^([\w.\-]+):([\w.\-]+):([\w.\-]+)=(.*)$", line.strip())
+        if m and "test" not in m.group(4).lower().split(",")[0]:
+            deps.append(Dep(ecosystem="Maven", name=f"{m.group(1)}:{m.group(2)}", version=m.group(3), file=rel, line=no, direct=False))
+    return deps
+
+
+def parse_nuget_lock(text: str, rel: str) -> List[Dep]:
+    """NuGet packages.lock.json: resolved versions for every target framework, direct and transitive."""
+    doc = json.loads(text)
+    deps, seen = [], set()
+    for fw in (doc.get("dependencies") or {}).values():
+        for name, info in (fw or {}).items():
+            v = (info or {}).get("resolved")
+            if not v or (name, v) in seen or (info or {}).get("type") == "Project":
+                continue
+            seen.add((name, v))
+            deps.append(Dep(ecosystem="NuGet", name=name, version=v, file=rel, line=_line_of(text, f'"{name}"'),
+                            direct=(info or {}).get("type") == "Direct"))
+    return deps
+
+
+def parse_csproj(text: str, rel: str) -> List[Dep]:
+    deps = []
+    for m in re.finditer(r"<PackageReference\s+Include=\"([^\"]+)\"\s+Version=\"([^\"\[\(\*]+)\"", text):
+        deps.append(Dep(ecosystem="NuGet", name=m.group(1), version=m.group(2).strip(), file=rel, line=_line_of(text, m.group(0)), direct=True))
+    return deps
+
+
 def parse_gemfile_lock(text: str, rel: str) -> List[Dep]:
     deps, in_specs = [], False
     for no, raw in enumerate(text.splitlines(), 1):
@@ -191,7 +253,9 @@ def collect(root: Path) -> Dict:
             low = fn.lower()
             kind = ("requirements" if re.fullmatch(r"requirements[\w.-]*\.txt", low) else
                     {"poetry.lock": "poetry", "pipfile.lock": "pipfile", "package-lock.json": "npm", "npm-shrinkwrap.json": "npm",
-                     "yarn.lock": "yarn", "go.mod": "go", "cargo.lock": "cargo", "gemfile.lock": "gem", "composer.lock": "composer"}.get(low))
+                     "yarn.lock": "yarn", "go.mod": "go", "cargo.lock": "cargo", "gemfile.lock": "gem", "composer.lock": "composer",
+                     "pom.xml": "maven", "gradle.lockfile": "gradle", "packages.lock.json": "nuget"}.get(low)
+                    or ("csproj" if low.endswith(".csproj") else None))
             if not kind:
                 continue
             count += 1
@@ -230,6 +294,16 @@ def collect(root: Path) -> Dict:
                     d = _toml_packages(text, rel, "crates.io")
                 elif kind == "gem":
                     d = parse_gemfile_lock(text, rel)
+                elif kind == "maven":
+                    d = parse_pom(text, rel)
+                elif kind == "gradle":
+                    d = parse_gradle_lockfile(text, rel)
+                elif kind == "nuget":
+                    d = parse_nuget_lock(text, rel)
+                elif kind == "csproj":
+                    if (p.parent / "packages.lock.json").exists():
+                        continue  # the lock file next to it has the resolved (and transitive) versions
+                    d = parse_csproj(text, rel)
                 else:
                     d = parse_composer_lock(text, rel)
                 deps += d

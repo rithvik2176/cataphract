@@ -17,7 +17,9 @@ class A06(Check):
     name = "Insecure Design"
     title = "A06:2025 – Insecure Design"
     description = "Anti-automation and rate-limiting controls, business-logic tampering indicators in client-controlled fields, and sensitive workflows exposed over GET."
-    tests = ["Rate limiting on burst of requests (small, bounded burst)", "CAPTCHA / anti-automation on abuse-prone workflows",
+    tests = ["Rate limiting on burst of requests (small, bounded burst)",
+             "Rate-limit effectiveness: spoofed client-IP headers (X-Forwarded-For and five others) and path variants, each "
+             "bracketed by plain requests that must stay limited","CAPTCHA / anti-automation on abuse-prone workflows",
              "Client-controlled business-logic fields (price, role, isAdmin…)", "Sensitive data submitted via GET forms",
              "Unrestricted file upload surfaces"]
     not_assessable = ["Threat modelling, secure design patterns and business-rule correctness",
@@ -52,13 +54,82 @@ class A06(Check):
                     remediation="No action required; ensure limits also apply to authentication and API endpoints.", references=REF,
                     evidence=r.evidence())
             ctx.shared["rate_limited"] = True
+            if ctx.cfg.max_injection_points > 0 and ctx.feature("web.control_validation"):  # active profiles only (Basic sends no spoofed headers)
+                await self.rate_limit_bypass(ctx, target)
+            else:
+                ctx.shared.setdefault("controls", {})["rate_limit"] = {"state": "present", "endpoint": target, "tests": []}
         else:
+            ctx.shared.setdefault("controls", {})["rate_limit"] = {"state": "absent", "endpoint": target, "burst": n}
             ctx.add(check_id="A06-NO-RATE-LIMIT", owasp=OW, url=target, status=POTENTIAL, confidence="tentative",
                     vector=V["no_rate_limit"], severity="low", dedupe="site", title="No observable rate limiting",
                     description=f"A burst of {n} rapid requests to {target} all succeeded (statuses: {sorted({r.status for r in rs})}) without HTTP 429 or rate-limit headers. Limits may exist at higher thresholds or on other endpoints.",
                     impact="Lack of anti-automation enables credential stuffing, scraping, enumeration and resource exhaustion.",
                     remediation="Apply per-IP and per-account rate limits on authentication, registration, password-reset and API endpoints; return 429 with Retry-After.",
                     cwe="CWE-770", references=REF, evidence=rs[-1].evidence())
+
+    async def rate_limit_bypass(self, ctx, target: str):
+        """The limit tripped: does it key on something the client controls? Each spoofed request is bracketed by
+        plain requests that must still be limited, so a limit window expiring can't look like a bypass."""
+        rec = {"state": "present", "endpoint": target, "tests": []}
+        ctx.shared.setdefault("controls", {})["rate_limit"] = rec
+
+        def limited(r):
+            return r is not None and r.status in (429, 503)
+
+        before = await ctx.get(target, max_body=20_000)
+        if not limited(before):
+            rec["tests"].append({"name": "limit_holds", "result": "inconclusive",
+                                 "detail": f"After the burst a plain request returned HTTP {before.status if before else 'no response'}; "
+                                           "the limit only shows as headers, so bypass could not be measured"})
+            return
+        variants = [("X-Forwarded-For", "203.0.113.{n}"), ("X-Real-IP", "203.0.113.{n}"), ("X-Client-IP", "203.0.113.{n}"),
+                    ("True-Client-IP", "203.0.113.{n}"), ("Forwarded", "for=203.0.113.{n}"), ("X-Originating-IP", "203.0.113.{n}")]
+        from urllib.parse import urlsplit, urlunsplit
+        sp = urlsplit(target)
+        path_variants = []
+        if sp.path and sp.path != "/":
+            path_variants = [urlunsplit((sp.scheme, sp.netloc, sp.path.rstrip("/") + "/", sp.query, "")),
+                             urlunsplit((sp.scheme, sp.netloc, sp.path.upper(), sp.query, ""))]
+        for i, (hname, tmpl) in enumerate(variants):
+            ok = 0
+            for k in range(2):
+                spoof = await ctx.get(target, headers={hname: tmpl.format(n=10 + i * 2 + k)}, max_body=20_000)
+                after = await ctx.get(target, max_body=20_000)
+                if spoof is not None and spoof.status < 400 and limited(after):
+                    ok += 1
+            rec["tests"].append({"name": f"header:{hname}", "result": "bypassed" if ok == 2 else "held"})
+            if ok == 2:
+                rec["state"] = "bypassed"
+                login = "login" in target.lower() or any(f.has_password and f.page_url == target for f in ctx.site.forms)
+                ctx.add(check_id="A06-RATE-LIMIT-BYPASS", owasp=OW, url=target, status="confirmed", confidence="certain",
+                        vector=V["brute_force"] if login else V["no_rate_limit"], dedupe="site",
+                        title=f"Rate limit bypassed with a spoofed {hname} header",
+                        description=f"After the limit tripped (HTTP {before.status}), requests carrying a different {hname} value each "
+                                    f"time succeeded twice, while plain requests in between were still refused. The limiter keys on a "
+                                    f"client-supplied header instead of the connection address.",
+                        impact="Attackers rotate the header to get unlimited attempts: credential stuffing, OTP or reset-code "
+                               "brute forcing and scraping proceed as if no limit existed.",
+                        remediation="Key limits on the real client address: trust X-Forwarded-For only from your own proxies "
+                                    "(e.g. Express 'trust proxy' set to the proxy count, Django/Flask ProxyFix with x_for=1), and add "
+                                    "per-account limits on login, OTP and reset endpoints.",
+                        cwe="CWE-290", references=REF + ["https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html"],
+                        evidence={**spoof.evidence(), "how_detected": f"plain {before.status} → spoofed {spoof.status} → plain {after.status}, twice"})
+                return
+        for pv in path_variants:
+            r = await ctx.get(pv, max_body=20_000)
+            after = await ctx.get(target, max_body=20_000)
+            ok = r is not None and r.status < 400 and limited(after)
+            rec["tests"].append({"name": f"path:{urlsplit(pv).path}", "result": "bypassed" if ok else "held"})
+            if ok:
+                rec["state"] = "bypassed"
+                ctx.add(check_id="A06-RATE-LIMIT-BYPASS", owasp=OW, url=target, status="confirmed", confidence="firm",
+                        vector=V["no_rate_limit"], dedupe="site", title="Rate limit bypassed through a path variant",
+                        description=f"While {sp.path} was rate limited, {urlsplit(pv).path} was served normally (HTTP {r.status}).",
+                        impact="The limit is applied to an exact path string, so trivial variations escape it.",
+                        remediation="Apply limits after path normalisation (case, trailing slash) or on the route handler itself.",
+                        cwe="CWE-770", references=REF, evidence=r.evidence())
+                return
+        rec["state"] = "tested"
 
     def forms(self, ctx):
         for f in ctx.site.forms:

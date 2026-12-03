@@ -1,9 +1,12 @@
 """A05:2025 Injection – safe, non-destructive payloads only.
 
 * XSS: unique inert marker tags (<owzX..>) – no script executes.
-* SQLi: syntax-breaking quotes (error-based) and boolean tautology/contradiction
-  pairs compared against a stable baseline. No UNION/stacked/time-based or
-  data-modifying payloads.
+* SQLi: syntax-breaking quotes (error-based), boolean tautology/contradiction
+  pairs compared against a stable baseline, and time-based inference (a sleep of
+  a few seconds, run sequentially on a small number of inputs, confirmed with a
+  zero-delay control and a repeat). No UNION or data-modifying payloads.
+* Filter/WAF bypass: when the XSS marker is blocked or stripped, the same inert
+  marker is retried through HTTP parameter pollution and tag-case variation.
 * OS command / template injection: arithmetic echo canaries whose evaluated
   result never appears literally in the payload.
 * NoSQL operator injection: param[$eq] vs param[$ne] with a random value; a server that passes request objects to
@@ -43,12 +46,14 @@ class A05(Check):
     tests = ["Reflected XSS – HTML context tag injection", "Reflected XSS – attribute breakout",
              "Stored XSS – canary persistence across pages (requires form submission)",
              "SQL injection – error-based (DB error signatures)", "SQL injection – boolean-based differential",
+             "Blind SQL injection – time-based (MySQL/MariaDB, PostgreSQL, SQL Server; sequential, zero-delay control, repeated)",
+             "Input filter / WAF bypass – HTTP parameter pollution and case variation of a blocked XSS marker",
              "NoSQL injection – operator injection differential and document-database errors",
              "XML external entity (XXE) – DTD entity expansion on POST endpoints (requires form submission)",
              "OS command injection – arithmetic echo canary", "Server-side template injection – expression canary",
              "CRLF / HTTP response header injection", "Host header injection", "DOM-based XSS source→sink patterns"]
-    not_assessable = ["Blind / time-based injection (skipped to avoid load on the target)",
-                      "Second-order injection in back-office systems"]
+    not_assessable = ["Time-based injection beyond the first few inputs (bounded to limit load on the target)",
+                      "Out-of-band (DNS/HTTP callback) injection", "Second-order injection in back-office systems"]
 
     async def run(self, ctx):
         pts = ctx.injection_points()
@@ -61,6 +66,7 @@ class A05(Check):
                     references=REF)
         for i in range(0, len(pts), 4):
             await ctx.gather([self.test_point(ctx, p) for p in pts[i:i + 4]])
+        await self.sqli_time_phase(ctx, pts)
         await self.host_header(ctx)
         await self.xxe(ctx, pts)
         self.dom(ctx)
@@ -86,6 +92,9 @@ class A05(Check):
         ctx.canaries[tag] = pt
         if not r:
             return
+        if r.status in (403, 406, 419, 501) or (f"<{tag}>" not in r.text and tok in r.text and "&lt;" + tag not in r.text):
+            if ctx.feature("web.control_validation") and await self.xss_bypass(ctx, pt, r, tag):
+                return
         if f"<{tag}>" in r.text and r.is_html:
             ctx.add(check_id="A05-XSS-REFLECTED", owasp=OW, url=pt.url, parameter=pt.param, status=CONFIRMED,
                     confidence="firm", vector=V["xss_reflected"], title="Reflected cross-site scripting (XSS)",
@@ -340,3 +349,103 @@ class A05(Check):
                             cwe="CWE-79", references=REF, evidence={**r.evidence(f"<{tag}>"), "submitted_via": pt.label()})
                 elif htmlmod.escape(f"<{tag}>") in r.text:
                     pass
+
+    # ------------------------------------------------------------------ filter / WAF bypass
+    async def raw(self, ctx, pt, pairs):
+        """Send an explicit list of (name, value) pairs (duplicates allowed) to the injection point."""
+        q = urlencode(pairs)
+        if pt.method == "GET":
+            return await ctx.get(pt.url + "?" + q)
+        return await ctx.req("POST", pt.url, content=q, headers={"Content-Type": "application/x-www-form-urlencoded"})
+
+    async def xss_bypass(self, ctx, pt, blocked, tag) -> bool:
+        """The plain marker was blocked (WAF-style status) or its tag stripped. Retry the same inert marker through
+        variants that commonly slip past input filters. Proof is the marker tag appearing raw in an HTML response."""
+        rec = ctx.shared.setdefault("controls", {}).setdefault("input_filter", {"state": "present", "tests": []})
+        others = [(k, v) for k, v in pt.params.items() if k != pt.param]
+        safe = pt.params.get(pt.param) or "test"
+        payload = f"'\"><{tag}>"
+        mixed = "".join(c.upper() if i % 2 else c for i, c in enumerate(tag))
+        variants = [
+            ("parameter pollution (payload last)", others + [(pt.param, safe), (pt.param, payload)], tag),
+            ("parameter pollution (payload first)", others + [(pt.param, payload), (pt.param, safe)], tag),
+            ("tag case variation", others + [(pt.param, f"'\"><{mixed}>")], mixed),
+            ("whitespace inside tag", others + [(pt.param, f"'\"><{tag}\t>")], tag + "\t"),
+        ]
+        for label, pairs, needle in variants:
+            r = await self.raw(ctx, pt, pairs)
+            if r and r.is_html and r.status < 400 and f"<{needle}" in r.text:
+                rec["state"] = "bypassed"
+                rec["tests"].append({"point": pt.label(), "name": label, "result": "bypassed"})
+                ctx.add(check_id="A05-XSS-FILTER-BYPASS", owasp=OW, url=pt.url, parameter=pt.param, status=CONFIRMED,
+                        confidence="firm", vector=V["xss_reflected"], title=f"Reflected XSS through an input-filter bypass ({label})",
+                        description=f"A direct marker in '{pt.param}' was " + (f"blocked (HTTP {blocked.status})" if blocked.status >= 400 else "stripped")
+                                    + f", but the same inert tag was reflected unencoded via {label}. The filter inspects the request "
+                                      "differently from how the application reads it.",
+                        impact="Filtering gives a false sense of safety: attackers use the same variation to deliver script.",
+                        remediation="Fix the output encoding in the application (the filter is not a defence); read one value per "
+                                    "parameter consistently (reject duplicates) and keep the WAF as defence in depth only.",
+                        cwe="CWE-79", references=REF + ["https://owasp.org/www-community/attacks/HTTP_Parameter_Pollution"],
+                        evidence={**r.evidence(f"<{needle}"), "payload": str(pairs[-2:]), "blocked_status": blocked.status,
+                                  "how_detected": f"plain marker {blocked.status}; {label} reflected the marker"})
+                return True
+        rec["tests"].append({"point": pt.label(), "name": "xss marker variants", "result": "held"})
+        if rec["state"] != "bypassed":
+            rec["state"] = "tested"
+        return False
+
+    # ------------------------------------------------------------------ time-based blind SQL injection
+    TIME_PAYLOADS = [
+        ("MySQL/MariaDB", "{v}' AND (SELECT 1 FROM (SELECT SLEEP({d}))x)-- -"),
+        ("MySQL/MariaDB", "{v} AND (SELECT 1 FROM (SELECT SLEEP({d}))x)"),
+        ("MySQL/MariaDB", "{v}' AND SLEEP({d})-- -"),
+        ("PostgreSQL", "{v}' AND 1=(SELECT 1 FROM pg_sleep({d}))--"),
+        ("PostgreSQL", "{v} AND 1=(SELECT 1 FROM pg_sleep({d}))"),
+        ("SQL Server", "{v}';WAITFOR DELAY '0:0:{d}'--"),
+    ]
+
+    async def sqli_time_phase(self, ctx, pts):
+        """Sequential (never concurrent: concurrency would blur the timings) and bounded to 6 inputs."""
+        done = {(k[1], k[2]) for k in ctx.findings if k and str(k[0]).startswith("A05-SQLI")}
+        cands = [p for p in pts if (p.url, p.param) not in done]
+        cands.sort(key=lambda p: 0 if re.search(r"id|search|q$|query|sort|order|filter|cat|name|user", p.param, re.I) else 1)
+        delay = 4 if ctx.cfg.timeout_s >= 9 else 2
+        for pt in cands[:6]:
+            if await self.sqli_time(ctx, pt, delay):
+                return
+
+    async def sqli_time(self, ctx, pt, d: int) -> bool:
+        v = pt.params.get(pt.param) or "1"
+        times = []
+        for _ in range(2):
+            r = await ctx.send(pt, v)
+            if not r:
+                return False
+            times.append(r.elapsed)
+        base = max(times)
+        if base > 3:
+            return False  # too slow to measure a few-second delay reliably
+        for dbms, tmpl in self.TIME_PAYLOADS:
+            slow = await ctx.send(pt, tmpl.format(v=v, d=d))
+            if not slow or slow.elapsed < base + d * 0.8:
+                continue
+            ctrl = await ctx.send(pt, tmpl.format(v=v, d=0))
+            if not ctrl or ctrl.elapsed > base + d * 0.4:
+                continue
+            again = await ctx.send(pt, tmpl.format(v=v, d=d))
+            if not again or again.elapsed < base + d * 0.8:
+                continue
+            payload = tmpl.format(v=v, d=d)
+            ctx.add(check_id="A05-SQLI-TIME", owasp=OW, url=pt.url, parameter=pt.param, status=CONFIRMED, confidence="firm",
+                    vector=V["sqli"], title=f"Blind SQL injection (time-based, {dbms})",
+                    description=f"Parameter '{pt.param}' runs injected SQL: a {d}-second sleep payload delayed the response by "
+                                f"{slow.elapsed:.1f}s and {again.elapsed:.1f}s (baseline {base:.1f}s), while the same payload with "
+                                f"a zero-second sleep returned in {ctrl.elapsed:.1f}s.",
+                    impact="Attackers can extract the whole database one bit at a time even though no data or errors are shown.",
+                    remediation="Use parameterised queries / prepared statements everywhere; never build SQL with string concatenation.",
+                    cwe="CWE-89", references=REF + ["https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html"],
+                    evidence={**slow.evidence(), "payload": payload, "timings": {"baseline": round(base, 2), "delay": round(slow.elapsed, 2),
+                              "control": round(ctrl.elapsed, 2), "repeat": round(again.elapsed, 2)},
+                              "how_detected": "sleep payload vs zero-delay control, repeated"})
+            return True
+        return False

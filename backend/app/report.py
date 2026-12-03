@@ -93,6 +93,10 @@ def to_html(doc, brand=None):
         if len(aff) > 1:
             affh = "<div class='lbl'>Affected locations (" + str(len(aff)) + ")</div><pre>" + e("\n".join(aff[:50])) + "</pre>"
         refs = "".join(f"<li><a href='{e(r)}'>{e(r)}</a></li>" for r in f.get("references", []))
+        repro = "".join(f"<li>{e(x)}</li>" for x in (f.get("repro") or []))
+        how = e(ev.get("how_detected") or "")
+        ver = {"reproduced": "reproduced on replay", "repeated_in_test": "repeated within the test", "single_observation": "single observation",
+               "not_reproduced": "did not reproduce on replay (downgraded)", "indicator": "indicator"}.get(f.get("verification"), "")
         return f"""
 <section class="finding">
   <h3>{i}. {sev_badge(f['severity'])} {e(f['title'])}</h3>
@@ -101,11 +105,14 @@ def to_html(doc, brand=None):
     <tr><th>CVSS 3.1</th><td>{e(f['cvss_score'] if f['cvss_score'] is not None else 'n/a')} <span class="small">{e(f['cvss_vector'])}</span></td><th>Confidence</th><td>{e(f['confidence'])}</td></tr>
     <tr><th>Location</th><td colspan="3" class="mono">{e(f['url'] or '—')}{(' · parameter <b>' + e(f['parameter']) + '</b>') if f['parameter'] else ''}</td></tr>
     <tr><th>CWE</th><td>{e(f['cwe'] or '—')}</td><th>Check</th><td class="mono">{e(f['check_id'])}</td></tr>
+    {f"<tr><th>Verification</th><td>{e(ver)}</td><th>Confidence score</th><td>{e(f.get('confidence_score'))}/100</td></tr>" if ver else ''}
   </table>
   <div class="lbl">Description</div><p>{e(f['description']).replace(chr(10), '<br>')}</p>
   {f"<div class='lbl'>Impact</div><p>{e(f['impact'])}</p>" if f.get('impact') else ''}
   {f"<div class='lbl'>Remediation</div><p>{e(f['remediation'])}</p>" if f.get('remediation') else ''}
+  {f"<div class='lbl'>How it was detected</div><p>{how}</p>" if how else ''}
   {affh}{evh}
+  {f"<div class='lbl'>Reproduction steps</div><ol class='refs'>{repro}</ol>" if repro else ''}
   {f"<div class='lbl'>References</div><ul class='refs'>{refs}</ul>" if refs else ''}
 </section>"""
 
@@ -162,14 +169,40 @@ pre{{background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:8px;white-
 <table><tr><th>Category</th><th>Module</th><th class="num">Crit</th><th class="num">High</th><th class="num">Med</th><th class="num">Low</th><th class="num">Total</th><th>Coverage</th></tr>{''.join(rows)}</table>
 <h2>4. Findings ({len(actionable)})</h2>
 {''.join(finding_html(f, i + 1) for i, f in enumerate(actionable)) or '<p>No confirmed or potential vulnerabilities were identified.</p>'}
+{_chains_html(doc, e)}{_controls_html(doc, e)}
 <h2>5. Informational observations & non-assessable controls</h2>
 <table><tr><th>OWASP</th><th>Type</th><th>Observation</th><th>Detail</th></tr>{other_rows}</table>
 <h3 style="margin-top:20px">Controls requiring manual / internal assessment</h3>
 <table>{na_rows}</table>
 <h2>6. Methodology & limitations</h2>
-<p class="disclaimer">This report was produced by an automated, non-destructive external scanner. Payloads are inert markers, syntax probes and arithmetic canaries; no data-modifying, time-based or denial-of-service tests were executed. <b>Confirmed</b> findings were verified automatically with evidence. <b>Needs verification</b> findings are indicators that require manual confirmation. Automated scanning cannot prove the absence of vulnerabilities; business-logic, authorization between roles and internal controls require manual testing. CVSS v3.1 base scores are estimates for the observed issue class and should be adjusted to the environment. Only scan systems you own or are explicitly authorised to test.</p>
+<p class="disclaimer">This report was produced by an automated, non-destructive external scanner. Payloads are inert markers, syntax probes and arithmetic canaries; time-based SQL injection probes (a few seconds of delay, sequential, on at most six inputs) are the only timing tests, and no data-modifying or denial-of-service tests were executed. Confirmed findings whose proof is a response indicator were replayed once at the end of the scan and downgraded if the indicator did not return. Attack chains are correlations of this scan's findings; steps marked hypothesis were not performed. <b>Confirmed</b> findings were verified automatically with evidence. <b>Needs verification</b> findings are indicators that require manual confirmation. Automated scanning cannot prove the absence of vulnerabilities; business-logic, authorization between roles and internal controls require manual testing. CVSS v3.1 base scores are estimates for the observed issue class and should be adjusted to the environment. Only scan systems you own or are explicitly authorised to test.</p>
 <p class="small">{(e(brand.get("footer") or ("Prepared by " + brand["name"])) + " · ") if brand else ""}Generated {e(dt.datetime.now().strftime('%Y-%m-%d %H:%M'))}</p>
 </div></body></html>"""
+
+
+def _chains_html(doc, e) -> str:
+    chains = (doc.get("extra") or {}).get("chains") or []
+    if not chains:
+        return ""
+    out = ["<h2>4a. Attack chains</h2><p class='small'>How findings combine. Steps marked <i>hypothesis</i> were not observed or not performed.</p>"]
+    for c in chains:
+        steps = "".join(f"<li><b>{e(s['title'])}</b> <span class='small'>({e(s['status'])})</span><br><span class='small'>{e(s['detail'])}</span></li>"
+                        for s in c["steps"])
+        out.append(f"<section class='finding'><h3>{e(c['title'])} <span class='small'>· {e(c['severity'])} · "
+                   f"{'every step evidenced' if c['status'] == 'confirmed' else 'hypothesis'}</span></h3><p>{e(c['impact'])}</p>"
+                   f"<ol class='refs'>{steps}</ol><p class='small'><b>Fix first:</b> {e(c['fix_first'])}</p></section>")
+    return "".join(out)
+
+
+def _controls_html(doc, e) -> str:
+    ctl = (doc.get("extra") or {}).get("controls")
+    if not ctl:
+        return ""
+    label = {"bypassed": "Bypassed", "absent": "Absent", "weak": "Weak", "present": "Present (not attacked)", "not_testable": "Not testable",
+             "correct": "Correct", "tested": "Held under test"}
+    rows = "".join(f"<tr><td>{e(c['name'])}</td><td><b>{e(label.get(c['state'], c['state']))}</b></td><td class='small'>{e(c['detail'])}</td></tr>"
+                   for c in ctl["controls"])
+    return f"<h2>4b. Security control effectiveness</h2><table><tr><th>Defence</th><th>State</th><th>Observation</th></tr>{rows}</table>"
 
 
 def to_sarif(d: Dict) -> str:
@@ -198,3 +231,37 @@ def to_sarif(d: Dict) -> str:
     return json.dumps({"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0", "runs": [{
         "tool": {"driver": {"name": "Cataphract", "informationUri": config.PUBLIC_URL.rstrip("/") + "/docs", "rules": rules}},
         "automationDetails": {"id": f"cataphract/{d.get('id', '')}"}, "results": results}]}, indent=1)
+
+
+def code_sarif(findings) -> str:
+    """SARIF 2.1.0 for repository code findings, with file/line regions and taint traces as codeFlows, so GitHub and
+    GitLab code scanning show them inline on the source."""
+    level = {"critical": "error", "high": "error", "medium": "warning", "low": "note", "info": "note"}
+    sec = {"critical": 9.5, "high": 7.5, "medium": 5.0, "low": 2.5, "info": 0.0}
+    rules, seen, results = [], {}, []
+    for f in findings:
+        cid = f.get("check_id") or f.get("rule") or "CATAPHRACT"
+        if cid not in seen:
+            seen[cid] = len(rules)
+            rules.append({"id": cid, "name": cid.replace("-", ""), "shortDescription": {"text": (f.get("title") or "")[:200]},
+                          "fullDescription": {"text": (f.get("description") or "")[:1000]},
+                          "help": {"text": ((f.get("remediation") or "") + ("\n\nSecure example:\n" + f["secure_example"] if f.get("secure_example") else ""))[:3000]},
+                          **({"helpUri": f["references"][0]} if f.get("references") else {}),
+                          "properties": {"tags": ["security", f.get("owasp", "")] + ([f["cwe"]] if f.get("cwe") else []),
+                                         "security-severity": str(sec.get(f.get("severity"), 0.0))}})
+        loc = {"physicalLocation": {"artifactLocation": {"uri": f.get("file") or ""},
+                                    **({"region": {"startLine": int(f["line"]), "endLine": int(f.get("end_line") or f["line"])}} if f.get("line") else {})}}
+        r = {"ruleId": cid, "ruleIndex": seen[cid], "level": level.get(f.get("severity"), "note"),
+             "message": {"text": (f.get("title") or "") + (f" — {f['description']}" if f.get("description") else "")[:900]},
+             "locations": [loc], "partialFingerprints": {"cataphract/v1": f.get("fingerprint", "")},
+             "properties": {"engines": f.get("engines") or [f.get("engine")], "confidence": f.get("confidence"),
+                            "baseline": f.get("baseline", "new")}}
+        if f.get("trace"):
+            r["codeFlows"] = [{"threadFlows": [{"locations": [
+                {"location": {"physicalLocation": {"artifactLocation": {"uri": s.get("file") or ""},
+                                                   "region": {"startLine": int(s.get("line") or 1)}},
+                              "message": {"text": s.get("note") or s.get("code") or ""}}} for s in f["trace"]]}]}]
+        results.append(r)
+    return json.dumps({"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0", "runs": [{
+        "tool": {"driver": {"name": "Cataphract Code", "informationUri": config.PUBLIC_URL.rstrip("/") + "/docs/code-security", "rules": rules}},
+        "results": results}]}, indent=1)

@@ -322,13 +322,110 @@ async def analyze_repo(repo_id: str, request: Request):
     if not repo:
         raise HTTPException(404, "Repository not found")
     from .codeintel.engine import analyze_branch
+    from . import entitlements
+    deep = entitlements.has(p.org_id, "web.sast_deep")
+    prev_row = store.q("SELECT intel FROM repositories WHERE id=? AND org_id=?", (repo_id, p.org_id), one=True)
+    previous = (store.jload(prev_row["intel"], {}) or {}).get("code_findings") if prev_row and prev_row["intel"] else None
+    options = {"history": deep, "custom_rules": code_rules(p.org_id) if deep else [], "previous": previous}
     try:
-        intel = await asyncio.to_thread(analyze_branch, repo)
+        intel = await asyncio.to_thread(analyze_branch, repo, options)
     except (ProviderError, gitops.GitError) as e:
         _err(e)
-    from . import entitlements
     if not entitlements.has(p.org_id, "web.iac_scan"):   # plan gate: the scan ran with the analysis, the results are withheld
         intel["iac"] = {"files": 0, "by_kind": {}, "findings": [], "counts": {}, "not_in_plan": True}
+    gate_code_findings(p.org_id, intel)
     store.x("UPDATE repositories SET intel=? WHERE id=?", (json.dumps(intel), repo_id))
     store.audit(p.org_id, p.user_id, "repo.analyze", repo["full_name"], ip=security.client_ip(request))
     return intel
+
+
+# ------------------------------------------------------------------ code security scan (SAST, secrets, IaC)
+def gate_code_findings(org_id: str, intel: dict) -> None:
+    """Withhold what the plan does not include. The analysis itself runs the same for everyone."""
+    cf = intel.get("code_findings")
+    if not cf:
+        return
+    if not entitlements.has(org_id, "web.sast"):
+        intel["code_findings"] = {"findings": [], "summary": {}, "not_in_plan": True}
+        return
+    if not entitlements.has(org_id, "web.iac_scan"):
+        cf["findings"] = [f for f in cf["findings"] if f.get("engine") != "iac"]
+    if not entitlements.has(org_id, "web.sast_deep"):
+        for f in cf["findings"]:
+            if f.get("trace"):
+                f["trace_steps"] = len(f["trace"])
+                f["trace"] = []  # the sink and source are shown; the step-by-step path is a Professional feature
+        cf["deep_not_in_plan"] = True
+    from .codeintel.code_findings import summarize
+    cf["summary"] = summarize(cf["findings"])
+
+
+def code_rules(org_id: str) -> list:
+    row = store.q("SELECT settings FROM orgs WHERE id=?", (org_id,), one=True)
+    return list((store.jload(row["settings"], {}) if row else {}).get("code_rules") or [])
+
+
+class CodeRule(BaseModel):
+    id: str = Field(min_length=1, max_length=40)
+    title: str = Field(min_length=1, max_length=120)
+    pattern: str = Field(min_length=1, max_length=500)
+    extensions: List[str] = Field(default_factory=list, max_length=20)
+    severity: str = Field("medium", pattern="^(critical|high|medium|low|info)$")
+    cwe: str = Field("CWE-710", max_length=12)
+    message: str = Field("", max_length=500)
+    fix: str = Field("", max_length=500)
+
+
+class CodeRules(BaseModel):
+    rules: List[CodeRule] = Field(default_factory=list, max_length=50)
+
+
+@router.get("/code-rules")
+def get_code_rules(request: Request):
+    p = security.require(request)
+    from .codeintel import sast
+    return {"rules": code_rules(p.org_id), "builtin": [{"id": r.id, "title": r.title, "severity": r.severity, "cwe": r.cwe,
+                                                       "languages": sorted({e for e in r.langs}), "ai_pattern": r.ai_pattern}
+                                                      for r in sast.RULES + [sast.MISSING_AUTH, sast.BOLA_RULE]],
+            "editable": entitlements.has(p.org_id, "web.sast_deep")}
+
+
+@router.put("/code-rules")
+def put_code_rules(body: CodeRules, request: Request):
+    p = security.require(request, "admin")
+    entitlements.require(p.org_id, "web.sast_deep")
+    from .codeintel import sast
+    import re as _re
+    for r in body.rules:
+        try:
+            sast.custom_rule(r.model_dump())
+        except (_re.error, ValueError) as e:
+            raise HTTPException(400, f"Rule {r.id}: invalid pattern ({e})")
+    row = store.q("SELECT settings FROM orgs WHERE id=?", (p.org_id,), one=True)
+    settings = store.jload(row["settings"], {}) if row else {}
+    settings["code_rules"] = [r.model_dump() for r in body.rules]
+    store.x("UPDATE orgs SET settings=? WHERE id=?", (json.dumps(settings), p.org_id))
+    store.audit(p.org_id, p.user_id, "code_rules.saved", f"{len(body.rules)} rules", ip=security.client_ip(request))
+    return {"rules": settings["code_rules"]}
+
+
+@router.get("/repos/{repo_id}/code-findings")
+def repo_code_findings(repo_id: str, request: Request):
+    p = security.require(request)
+    r = store.q("SELECT intel FROM repositories WHERE id=? AND org_id=?", (repo_id, p.org_id), one=True)
+    if not r:
+        raise HTTPException(404, "Repository not found")
+    intel = store.jload(r["intel"], {}) if r["intel"] else {}
+    if not intel.get("code_findings"):
+        return {"findings": [], "summary": {}, "analyzed": False}
+    gate_code_findings(p.org_id, intel)  # re-applied on read: a downgrade hides what the plan no longer includes
+    return intel["code_findings"] | {"analyzed": True}
+
+
+@router.get("/repos/{repo_id}/code-findings.sarif")
+def repo_code_sarif(repo_id: str, request: Request):
+    from fastapi.responses import Response
+    cf = repo_code_findings(repo_id, request)
+    from .report import code_sarif
+    return Response(code_sarif(cf.get("findings") or []), media_type="application/sarif+json",
+                    headers={"Content-Disposition": f'attachment; filename="cataphract-code-{repo_id}.sarif"'})

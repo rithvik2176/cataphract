@@ -84,6 +84,7 @@ def start(org_id: str, user_id: str, scan_id: str, finding_id: str, headers: Dic
     vid = store.new_id("ver")
     scan = get_manager().start(doc["target"], cfg, org_id, user_id, meta={"asset_id": asset["id"], "division": "web",
                                                                          "profile": plan["profile"], "credits": charged,
+                                                                         "features": plan.get("features"),
                                                                          "retest_of": {"scan": scan_id, "finding": finding_id}})
     entitlements.count_scan(org_id, "web")
     store.x("""INSERT INTO finding_verifications (id, org_id, scan_id, finding_id, fingerprint, job_id, retest_scan_id, status, created, created_by)

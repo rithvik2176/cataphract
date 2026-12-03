@@ -57,13 +57,13 @@ reports the tests it ran and the controls it **can't** assess from outside, so g
 
 | Module | Tests | Not externally assessable |
 |---|---|---|
-| **A01 Broken Access Control** | Admin and management endpoint exposure; robots.txt-disallowed paths; CORS origin reflection and credentialed wildcards; HTTP method exposure; path traversal through file-like parameters; open redirects; IDOR indicators; CSRF tokens on state-changing forms; SSRF through URL-taking parameters (cloud metadata and loopback); GraphQL checks (below) | Privilege checks between distinct roles without test accounts; server-side object ownership |
+| **A01 Broken Access Control** | Admin and management endpoint exposure; **bypass of 401/403 paths** (X-Original-URL/X-Rewrite-URL, path normalisation tricks, spoofed loopback client); robots.txt-disallowed paths; CORS origin reflection (arbitrary, null, prefix- and suffix-matched origins) and credentialed wildcards; HTTP method exposure; path traversal through file-like parameters; open redirects; IDOR indicators; CSRF tokens on state-changing forms and, with `submit_forms`, **whether the token is enforced**; SSRF through URL-taking parameters (cloud metadata and loopback); GraphQL checks (below) | Privilege checks between distinct roles without test accounts; server-side object ownership |
 | **A02 Security Misconfiguration** | Security headers (CSP, HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy); CSP weakness analysis; version disclosure; directory listing; exposed config, VCS, backup and credential files; default pages; TRACE; exposed API documentation; **email and domain security** (below) | Hardening behind the web tier; patch levels of components that hide versions |
 | **A03 Software Supply Chain** | JavaScript library fingerprinting with OSV.dev lookup; exposed manifests and lockfiles (and their vulnerable dependencies); end-of-life server software; CMS/generator versions; third-party script inventory and known-compromised CDN domains | Server-side dependencies that hide versions; build and signing practices |
 | **A04 Cryptographic Failures** | HTTPS and HTTP→HTTPS redirect; certificate validity, hostname and expiry; TLS 1.0/1.1; cipher strength; HSTS strength; cookie Secure flag; mixed content; forms posting over HTTP; sensitive data in URLs; secrets and API keys in pages and JavaScript | Encryption at rest; server-side password hashing |
-| **A05 Injection** | Reflected XSS (HTML context and attribute breakout); stored XSS (with `submit_forms`); SQL injection (error-based and boolean differential); **NoSQL injection** (operator injection and document-database errors); **XXE** (DTD entity expansion, with `submit_forms`); OS command injection (arithmetic echo canary); template injection (expression canary); CRLF/header injection; host-header injection; DOM-XSS source→sink patterns | Blind/time-based injection in a normal scan (avoids load; attack-path validation can use a time oracle); second-order injection |
-| **A06 Insecure Design** | Rate limiting (small bounded burst); CAPTCHA on abuse-prone flows; client-controlled business fields (price, role, isAdmin); sensitive data in GET forms; file upload surfaces, plus active upload testing with `submit_forms` | Threat modelling and business-rule correctness (use [business-logic workflows](autonomous-testing.md#business-logic-workflows)) |
-| **A07 Authentication Failures** | Login surface discovery; credentials over HTTP; password autocomplete; session cookie HttpOnly/SameSite/persistence; session ID length; session IDs in URLs; JWT `alg:none` and weak-token indicators; **JWTs signed with a guessable secret**; Basic auth over cleartext; brute-force protection (active, with `submit_forms`) | Password policy and breached-password checks; MFA and session invalidation |
+| **A05 Injection** | Reflected XSS (HTML context and attribute breakout); stored XSS (with `submit_forms`); SQL injection (error-based, boolean differential and **time-based blind**); **input-filter/WAF bypass** of a blocked XSS marker (HTTP parameter pollution, case variation); **NoSQL injection** (operator injection and document-database errors); **XXE** (DTD entity expansion, with `submit_forms`); OS command injection (arithmetic echo canary); template injection (expression canary); CRLF/header injection; host-header injection; DOM-XSS source→sink patterns | Time-based injection beyond the first six inputs (bounded load); out-of-band (DNS/HTTP callback) injection; second-order injection |
+| **A06 Insecure Design** | Rate limiting (small bounded burst) and, when a limit trips, **whether spoofed client-IP headers or path variants escape it**; CAPTCHA on abuse-prone flows; client-controlled business fields (price, role, isAdmin); sensitive data in GET forms; file upload surfaces, plus active upload testing with `submit_forms` | Threat modelling and business-rule correctness (use [business-logic workflows](autonomous-testing.md#business-logic-workflows)) |
+| **A07 Authentication Failures** | Login surface discovery; credentials over HTTP; password autocomplete; session cookie HttpOnly/SameSite/persistence; session ID length; session IDs in URLs; JWT `alg:none` and weak-token indicators; **JWTs signed with a guessable secret**; on authenticated scans, **JWT verification testing** (below); Basic auth over cleartext; brute-force protection (active, with `submit_forms`) | Password policy and breached-password checks; MFA and session invalidation |
 | **A08 Integrity Failures** | SRI on cross-origin scripts and stylesheets; mutable CDN URLs (`@latest`, branch refs); scripts and downloads over HTTP; serialized-object indicators in cookies, parameters and hidden fields; ViewState MAC indicators | Pipeline and update signing; server-side deserialization (would need exploit payloads) |
 | **A09 Logging and Alerting Failures** | Public log files; debug consoles and profilers (Werkzeug, Symfony, ELMAH, pprof, actuator); debug-mode pages; security.txt; CSP/Report-To/NEL reporting | Whether failures are logged; alerting and log integrity |
 | **A10 Exceptional Conditions** | Bad percent-encoding and null bytes; parameter type confusion; oversized values (bounded); unknown methods; malformed JSON; stack traces, internal paths and unhandled 5xx anywhere in the scan | Fail-open behaviour of internal dependencies; cleanup on errors |
@@ -106,6 +106,27 @@ For every HS256/384/512 JWT the application issues (in cookies or pages), Cataph
 signature **offline** with a list of well-known default and tutorial secrets. A match (`A07-JWT-WEAK-SECRET`, critical)
 means anyone can mint tokens for any user. Nothing is sent to the target and no forged token is used; the report shows
 only the secret's length and first two characters.
+
+### JWT verification testing (authenticated scans)
+
+When the session you supply is a JWT, Cataphract checks whether the server actually verifies it. It first finds a
+crawled endpoint whose response depends on the token (a stable authenticated response, and a different one without
+the token). Then it replays that request with deliberately broken copies of **your own** token:
+
+| Variant | Finding if accepted |
+|---|---|
+| Signature bytes altered | `A07-JWT-SIG-NOT-VERIFIED` (critical) |
+| Signature removed | `A07-JWT-SIG-STRIPPED` |
+| `alg` set to `none` / `None` / `NONE` | `A07-JWT-ALG-NONE-ACCEPTED` |
+| RS/ES/PS token re-signed with HS256 using the server's own published JWKS key | `A07-JWT-ALG-CONFUSION` |
+| `kid` pointed at `/dev/null` and signed with an empty key | `A07-JWT-KID-INJECTION` |
+| The supplied token is already expired | `A07-JWT-EXPIRED-ACCEPTED` |
+| Expired, foreign-issuer or foreign-audience claims, when the offline check recovered the signing secret | `A07-JWT-EXP/ISS/AUD-NOT-VALIDATED` |
+
+A variant counts as accepted only when its response matches the authenticated baseline and differs from the
+unauthenticated one, twice in a row. Identity claims (`sub`, user id, role) are never changed, so no variant
+impersonates another user; forging privileged identities stays in attack-path validation behind the Enterprise opt-in.
+If no endpoint depends on the token, the scan reports `A07-JWT-NOT-TESTABLE` rather than a pass.
 
 ### Email and domain security
 
@@ -156,6 +177,53 @@ curated, non-intrusive template set (exposures, misconfigurations, CVEs, panels,
 brute-force and out-of-band templates are excluded. Results are third-party signature matches, so they're always
 *potential*, never confirmed. This capability is currently marked not yet available in the catalog until it has been
 verified with the real Nuclei binary.
+
+## Do your defences hold? (control effectiveness)
+
+A scan's findings say what is wrong. The **Controls** tab says what each defence did when it was tested. Every control
+gets one state:
+
+| State | Meaning |
+|---|---|
+| **Bypassed** | An attack got through it, proven by a confirmed finding |
+| **Absent** | Looked for and not there (no rate limit within the burst, no CSRF token) |
+| **Weak** | Present but misconfigured, or only a potential finding points at it |
+| **Present** | Observed, but not attacked in this scan (for example on the Basic profile) |
+| **Correct** | Configuration inspected and correct; nothing attacked it |
+| **Held under test** | Attacked in this scan and it held |
+| **Not testable** | This scan could not assess it (no forms, no session, no endpoint that depends on a token) |
+
+Controls covered: transport security, browser security headers, session cookies, session-token (JWT) verification,
+login brute-force protection, rate limiting, CSRF protection, CORS policy, access control on protected paths, output
+encoding, query parameterisation, input filtering/WAF, error handling and MFA (always *not testable* from outside).
+A control is marked held only when the module that would have found its failure actually ran; each row lists the
+tests that were run against it. The bypass tests (rate limit, 401/403, input filter, CSRF enforcement, JWT) run on the
+Advanced and Authenticated profiles; CSRF enforcement additionally needs **Submit forms**, because it submits the form.
+
+## Attack chains
+
+The **Attack chains** tab joins a scan's findings into multi-step attacks, without sending more requests: for example
+reflected XSS plus a session cookie without HttpOnly (session hijacking), an open redirect plus OAuth endpoints (token
+theft), CORS that trusts any origin with credentials (cross-origin data theft), a missing rate limit plus a password
+login (credential stuffing), BOLA plus unbounded pages (mass exfiltration), prompt injection plus high-impact tools
+(agent hijacking).
+
+Every step is either a finding from the scan, with that finding's own status, or a **hypothesis**: a victim action or
+a fact Cataphract cannot see, stated in words. A chain is *evidenced* only when every step is a confirmed finding; a
+hypothesis chain is never rated critical. Chains flagged **escalates** are more severe than any single link. Findings
+that are links in a chain get a priority boost with the reason shown. Where attack-path validation can prove a chain
+end to end, the chain says so.
+
+## Verification, confidence and reproduction
+
+- **Reproduction.** At the end of a scan, confirmed findings whose proof is an indicator in the response (an XSS
+  marker, a database error, command output, a file's contents) are replayed once with the exact recorded request. If
+  the indicator doesn't come back, the finding is downgraded to *potential* with a note. Findings proven by
+  differential or timing tests repeat their comparison inside the check and are not replayed again.
+- **Confidence score (0-100).** How sure Cataphract is, separately from how bad the issue would be: from the status,
+  the check's own confidence and the reproduction result.
+- **Reproduce.** Each actionable finding carries reproduction steps: a `curl` command with your session headers
+  replaced by placeholders, the test value and what to look for in the response.
 
 ## Authenticated scans
 

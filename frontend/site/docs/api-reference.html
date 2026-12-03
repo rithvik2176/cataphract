@@ -5,7 +5,7 @@
 </head><body>
 <header class="top"><div class="wrap"><a class="brand" href="/home"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
 <nav class="nav" aria-label="Main"><a href="/web-security">Web</a><a href="/cloud-security">Cloud</a><a href="/ai-security">AI</a><a href="/features">How it works</a><a href="/pricing">Pricing</a><a href="/docs" aria-current=page>Docs</a></nav><a class="btn" href="/?login=1">Log in</a><a class="btn primary" href="/?signup=1">Start free</a></div></header>
-<main><div class="wrap doc-layout"><nav class="doc-side" aria-label="Documentation"><div class="doc-group"><p class="doc-label">Start here</p><a href="/docs">Overview</a><a href="/docs/getting-started">Getting started</a><a href="/docs/concepts">Core concepts</a></div><div class="doc-group"><p class="doc-label">Testing</p><a href="/docs/web-and-api-security">Web and API security</a><a href="/docs/ai-security">AI application security</a><a href="/docs/cloud-security">Cloud security (AWS)</a><a href="/docs/autonomous-testing">Autonomous testing</a><a href="/docs/attack-surface-and-monitoring">Attack surface and monitoring</a></div><div class="doc-group"><p class="doc-label">Acting on results</p><a href="/docs/remediation">Remediation</a><a href="/docs/intelligence-posture-compliance">Prioritization, posture, compliance</a><a href="/docs/reports-and-agency">Reports, agencies, white-label</a><a href="/docs/integrations">Integrations</a></div><div class="doc-group"><p class="doc-label">Reference</p><a href="/docs/api-reference" aria-current=page>API reference</a><a href="/docs/plans">Plans and credits</a><a href="/docs/operations">Operations (self-hosting)</a></div></nav>
+<main><div class="wrap doc-layout"><nav class="doc-side" aria-label="Documentation"><div class="doc-group"><p class="doc-label">Start here</p><a href="/docs">Overview</a><a href="/docs/getting-started">Getting started</a><a href="/docs/concepts">Core concepts</a></div><div class="doc-group"><p class="doc-label">Testing</p><a href="/docs/web-and-api-security">Web and API security</a><a href="/docs/code-security">Code security</a><a href="/docs/ai-security">AI application security</a><a href="/docs/cloud-security">Cloud security (AWS)</a><a href="/docs/autonomous-testing">Autonomous testing</a><a href="/docs/attack-surface-and-monitoring">Attack surface and monitoring</a></div><div class="doc-group"><p class="doc-label">Acting on results</p><a href="/docs/remediation">Remediation</a><a href="/docs/intelligence-posture-compliance">Prioritization, posture, compliance</a><a href="/docs/reports-and-agency">Reports, agencies, white-label</a><a href="/docs/integrations">Integrations</a></div><div class="doc-group"><p class="doc-label">Reference</p><a href="/docs/api-reference" aria-current=page>API reference</a><a href="/docs/plans">Plans and credits</a><a href="/docs/operations">Operations (self-hosting)</a></div></nav>
 <article class="doc"><h1 id="api-reference">API reference</h1>
 <blockquote>
 <p>Generated from the application by <code>docs/generate_reference.py</code>. Do not edit by hand.</p>
@@ -1227,6 +1227,70 @@
 <h3 id="post-apireposrepo_idanalyze"><code>POST /api/repos/{repo_id}/analyze</code></h3>
 <p>Clone/fetch the selected branch and build the code-intelligence inventory.</p>
 <p>Access: <code>member</code> or above</p>
+<h3 id="get-apicode-rules"><code>GET /api/code-rules</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="put-apicode-rules"><code>PUT /api/code-rules</code></h3>
+<p>Access: <code>admin</code> or above · Plan: <code>web.sast_deep</code></p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>rules</code></td>
+<td><code>List[app.api_repos.CodeRule]</code></td>
+<td><code>[]</code></td>
+</tr>
+<tr>
+<td><code>rules[].id</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>rules[].title</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>rules[].pattern</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>rules[].extensions</code></td>
+<td><code>List[str]</code></td>
+<td><code>[]</code></td>
+</tr>
+<tr>
+<td><code>rules[].severity</code></td>
+<td><code>str</code></td>
+<td><code>'medium'</code></td>
+</tr>
+<tr>
+<td><code>rules[].cwe</code></td>
+<td><code>str</code></td>
+<td><code>'CWE-710'</code></td>
+</tr>
+<tr>
+<td><code>rules[].message</code></td>
+<td><code>str</code></td>
+<td><code>''</code></td>
+</tr>
+<tr>
+<td><code>rules[].fix</code></td>
+<td><code>str</code></td>
+<td><code>''</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apireposrepo_idcode-findings"><code>GET /api/repos/{repo_id}/code-findings</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<h3 id="get-apireposrepo_idcode-findingssarif"><code>GET /api/repos/{repo_id}/code-findings.sarif</code></h3>
+<p>Access: public</p>
 <h2 id="remediation">Remediation</h2>
 <p>Fix jobs: analysis, verified patches, approval and delivery.</p>
 <h3 id="get-apiremediationagents"><code>GET /api/remediation/agents</code></h3>

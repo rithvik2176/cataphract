@@ -31,7 +31,9 @@ never fails a scan; cached data is used and the error shows on the Threat intel 
 
 Repositories → **Dependencies** (`POST /api/repos/{id}/dependencies`, every plan including Free) scans lockfiles and
 manifests: `requirements*.txt`, `poetry.lock`, `Pipfile.lock`, `package-lock.json`, `yarn.lock`, `go.mod`,
-`Cargo.lock`, `Gemfile.lock` and `composer.lock`.
+`Cargo.lock`, `Gemfile.lock`, `composer.lock`, Maven `pom.xml` (with `${property}` versions resolved; test, provided and
+parent-managed dependencies are skipped), `gradle.lockfile`, NuGet `packages.lock.json` and `.csproj` `PackageReference`
+entries (when no lock file sits next to the project).
 
 - Exact versions are matched against OSV. Each vulnerable package is reported with the file and line that declares it.
 - The **upgrade target** is the lowest version that fixes every advisory, not just the first.

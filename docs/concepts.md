@@ -105,6 +105,13 @@ Cataphract separates what it **proved** from what it **suspects**:
 - Attack paths are *proven* (every step demonstrated) or *inferred* (a step wasn't attempted, with the reason).
 - A finding is **fixed** only when a completed retest or monitoring run, with the relevant module finishing, no longer
   finds it.
+- Indicator-based confirmed findings are **replayed** once at the end of the scan; if the indicator doesn't return,
+  the finding is downgraded to potential. Each finding has a **confidence score** (0-100) and a verification label
+  (reproduced, repeated in test, single observation, indicator).
+- **Controls** get a state (bypassed, absent, weak, present, correct, held under test, not testable). A control is
+  never shown as held unless the test that would have caught its failure ran.
+- **Attack chains** separate evidenced steps from hypotheses; a hypothesis chain is never rated critical.
+- **Code findings** from static analysis are always potential.
 
 ## Plans, capabilities and credits
 

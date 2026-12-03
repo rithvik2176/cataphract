@@ -130,3 +130,11 @@ Phase 3 code milestones are complete. What remains, in priority order:
    - the GitHub Action in a real repository.
 2. **Production rollout:** the worker image target with Chromium and the restore drill are done. What's left:
    - a load test on production hardware. (The images and the full compose stack are verified; see DEVELOPMENT_STATUS.md section 19.)
+
+## Security engine upgrade (2026-12-03): done
+
+Control effectiveness testing, attack-chain correlation, replay and confidence scoring, the code security scan
+(SAST, secrets, baselines, SARIF, custom rules) and Maven/NuGet dependencies. Details in DEVELOPMENT_STATUS.md
+section 24. Open follow-ups: JS/TS taint without Semgrep, request-smuggling and race-condition testing (design needed
+for safe, raw-socket probes), and a live run of the new checks against a staging target.
+

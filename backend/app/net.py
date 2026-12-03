@@ -232,7 +232,12 @@ class Resp:
         resp = f"HTTP/1.1 {self.status}\n" + "\n".join(
             f"{k}: {v}" for k, v in self.headers.multi_items()
         )
-        return {"request": req, "response": resp, "snippet": snippet, "url": self.url}
+        out = {"request": req, "response": resp, "snippet": snippet, "url": self.url}
+        if highlight and highlight in body:
+            out["match"] = highlight[:300]  # the indicator the reproduction pass looks for again
+        if self.history:
+            out["redirected_from"] = [u for _, u in self.history][:5]  # the request shown is not the one that was sent first
+        return out
 
 
 def _mask_header(k: str, v: str) -> str:
@@ -336,6 +341,8 @@ class SafeClient:
             h.update(self.cfg.custom_headers)
             if headers:
                 h.update(headers)
+                # None removes a header (e.g. the session header, to compare a request without credentials)
+                h = {k: v for k, v in h.items() if v is not None}
             if not any(k.lower() == "host" for k in h):
                 h["Host"] = host if port == default_port(scheme) else f"{host}:{port}"
             if send_cookies and host == self.target_host and self.cookies and not any(k.lower() == "cookie" for k in h):
