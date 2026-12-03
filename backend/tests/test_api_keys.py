@@ -41,7 +41,14 @@ def test_keys_need_enterprise_and_are_hashed(org):
     assert r.status_code == 201
     key = r.json()["key"]
     row = store.q("SELECT secret_hash FROM api_keys WHERE id=?", (r.json()["id"],), one=True)
-    assert key.split("_")[-1] not in row["secret_hash"] and len(row["secret_hash"]) == 64      # only the hash is stored
+    # only the hash is stored. The secret is token_urlsafe and may itself contain "_", so parse the key with the
+    # app's own format instead of splitting on "_" (which made this check compare a fragment, sometimes one character).
+    import hashlib
+    from app.api_keys import KEY_RX
+    m = KEY_RX.match(key)
+    assert m and m.group(1) == r.json()["id"]
+    secret = m.group(2)
+    assert secret not in row["secret_hash"] and row["secret_hash"] == hashlib.sha256(secret.encode()).hexdigest()
     assert "key" not in tc.get("/api/org/api-keys").json()[0]
 
 

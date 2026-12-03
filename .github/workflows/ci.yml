@@ -19,6 +19,10 @@ jobs:
           cache: pip
       - name: Install dependencies
         run: pip install -r requirements.txt ruff "mypy==1.13.0"
+      # The playwright package comes from requirements.txt, but its browser is a separate download; without it the
+      # browser-testing tests cannot launch Chromium.
+      - name: Install Chromium for browser-testing tests
+        run: python -m playwright install --with-deps chromium
       - name: Lint (syntax errors, undefined names)
         run: ruff check --select E9,F63,F7,F82 backend
       - name: Unit tests
@@ -55,6 +59,8 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
+      - name: Install Chromium for browser-testing tests
+        run: python -m playwright install --with-deps chromium
       - name: Unit tests against PostgreSQL
         env:
           CATAPHRACT_DATABASE_URL: postgresql://cataphract:ci-only-password@127.0.0.1:5432/cataphract
