@@ -1,0 +1,69 @@
+"""Turn an ApplicationModel into a prioritised list of hypotheses, and run them within budget.
+
+The planner is deterministic: the same model yields the same hypotheses in the same order. Each
+hypothesis is probed by the matching probe; a confirmed outcome can unlock follow-up hypotheses
+(e.g. a confirmed unauthenticated admin page makes its state-changing actions worth testing).
+"""
+from __future__ import annotations
+
+from typing import Callable, Dict, List, Optional
+
+from . import probes
+from .agents import collect_hypotheses
+from .hypotheses import CROSS_IDENTITY, UNAUTH_ACCESS, VERTICAL_ESC, Hypothesis
+from .model import ApplicationModel
+
+
+def plan_hypotheses(model: ApplicationModel, code_findings=None) -> List[Hypothesis]:
+    """Derive deterministic, prioritised hypotheses from model facts via the agent layer. Sends nothing."""
+    return collect_hypotheses(model, code_findings=code_findings)
+
+
+class Planner:
+    def __init__(self, ctx, model: ApplicationModel, budget: int, code_findings=None):
+        self.ctx = ctx
+        self.model = model
+        self.budget = budget                  # max requests this simulation may send
+        self.code_findings = code_findings
+        self.cfg_headers = dict(getattr(ctx.cfg, "custom_headers", {}) or {})
+        self._by_name = {i.name: i for i in model.identities}
+        self.used = 0
+
+    def _ident(self, name: str):
+        return self._by_name.get(name)
+
+    async def run(self, on_outcome: Callable[[Hypothesis, probes.Outcome], None]) -> List[Dict]:
+        """Probe hypotheses highest-priority first until the budget is spent. Returns a record list."""
+        queue = plan_hypotheses(self.model, self.code_findings)
+        records: List[Dict] = []
+        for h in queue:
+            # Each probe sends ~2-3 requests; stop before we would exceed the sub-budget or the scan's.
+            if self.used + 3 > self.budget or self.ctx.client.remaining() < 6:
+                break
+            outcome = await self._probe(h)
+            if outcome is None:
+                continue
+            self.used += len(outcome.evidence)
+            records.append({"hypothesis": h.to_dict(), "outcome": outcome.to_dict()})
+            on_outcome(h, outcome)
+        return records
+
+    async def _probe(self, h: Hypothesis) -> Optional[probes.Outcome]:
+        url = h.params.get("url")
+        if not url:
+            return None
+        if h.kind == UNAUTH_ACCESS:
+            who = self._ident(h.params["authed"])
+            return await probes.probe_unauth_access(self.ctx, url, who, self.cfg_headers)
+        if h.kind == CROSS_IDENTITY:
+            owner, attacker = self._ident(h.params["owner"]), self._ident(h.params["attacker"])
+            if owner is None or attacker is None:
+                return None
+            return await probes.probe_cross_identity(self.ctx, url, owner, attacker, self.cfg_headers)
+        if h.kind == VERTICAL_ESC:
+            low = self._ident(h.params["low"])
+            admin = self._ident(h.params.get("admin")) if h.params.get("admin") else None
+            if low is None:
+                return None
+            return await probes.probe_vertical_escalation(self.ctx, url, low, admin, self.cfg_headers)
+        return None

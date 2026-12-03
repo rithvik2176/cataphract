@@ -259,7 +259,7 @@ def oauth_redirect(ix: Index):
 
 @rule
 def mass_exfiltration(ix: Index):
-    b = ix.first("API1-BOLA", "API1-BOLA-ENUM", "A01-IDOR")
+    b = ix.first("SIM-IDOR-CONFIRMED", "API1-BOLA", "API1-BOLA-ENUM", "A01-IDOR")
     if not b:
         return None
     extra = ix.first("API3-EXCESSIVE-DATA", "API4-UNBOUNDED-PAGE", "API4-NO-RATE-LIMIT", "A06-NO-RATE-LIMIT")
@@ -371,6 +371,29 @@ def stored_xss_admin(ix: Index):
         step("Script performs admin actions in the administrator's browser", "Not performed", None, "impact")],
         "Privilege escalation from any user to administrator through the admin's own browser.",
         "Encode output everywhere the content is shown, including back-office views; add a strict CSP to admin pages.")
+
+
+@rule
+def confirmed_access_control(ix: Index):
+    """Attack simulation proved broken access control with live, cross-identity requests."""
+    unauth = ix.first("SIM-UNAUTH-ACCESS")
+    vesc = ix.first("SIM-PRIV-ESC-VERTICAL")
+    idor = ix.first("SIM-IDOR-CONFIRMED")
+    entry = unauth or vesc or idor
+    if not entry:
+        return None
+    steps = [step("Reach a resource authorization should protect", entry.get("title", ""), entry, "entry")]
+    if vesc:
+        steps.append(step("Act with privileges above the account's role", vesc.get("title", ""), vesc))
+    if idor:
+        steps.append(step("Read other users' objects by changing an identifier", idor.get("title", ""), idor))
+    steps.append(step("Access data or functions as another user or an administrator",
+                      "Proven by the simulation's recorded requests", None, "impact"))
+    return chain("confirmed_access_control", "Broken access control confirmed by attack simulation",
+                 "critical" if (vesc or idor) else "high", steps,
+                 "Authorization is not enforced server-side; identities reach data and functions that are not theirs.",
+                 "Enforce authentication and per-object, per-role authorization checks on every request in the "
+                 "data-access layer, server-side.")
 
 
 # ------------------------------------------------------------------ engine

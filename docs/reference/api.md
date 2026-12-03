@@ -210,6 +210,10 @@ Access: `member` or above · **API key** allowed · Success: 201
 | `config.respect_robots` | `bool` | `False` |
 | `config.check_vuln_db` | `bool` | `True` |
 | `config.custom_headers` | `Dict[str, str]` | `{}` |
+| `config.identities` | `List[ApiIdentity]` | `[]` |
+| `config.identities[].name` | `str` | **required** |
+| `config.identities[].role` | `str` | `'user'` |
+| `config.identities[].headers` | `Dict[str, str]` | `{}` |
 | `config.api` | `Optional[ApiOptions]` | `None` |
 | `config.api[].spec_url` | `Optional[str]` | `None` |
 | `config.api[].spec_text` | `Optional[str]` | `None` |
@@ -811,6 +815,10 @@ Access: `admin` or above · Success: 201
 | `config.respect_robots` | `bool` | `False` |
 | `config.check_vuln_db` | `bool` | `True` |
 | `config.custom_headers` | `Dict[str, str]` | `{}` |
+| `config.identities` | `List[ApiIdentity]` | `[]` |
+| `config.identities[].name` | `str` | **required** |
+| `config.identities[].role` | `str` | `'user'` |
+| `config.identities[].headers` | `Dict[str, str]` | `{}` |
 | `config.api` | `Optional[ApiOptions]` | `None` |
 | `config.api[].spec_url` | `Optional[str]` | `None` |
 | `config.api[].spec_text` | `Optional[str]` | `None` |

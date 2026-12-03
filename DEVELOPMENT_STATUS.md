@@ -605,3 +605,37 @@ Full report: `PRODUCTION_READINESS_AUDIT.md`. Fixed on branch `post-merge-audit-
 - **High:** password change (`POST /api/auth/password`, Settings → Your account). The headless browser is pinned to the validated IP (DNS rebinding).
 - **Medium/Low:** request-body limit (app and Caddy), repository analysis counted as an expensive start, indexes on hot tables, sandboxed HTML report CSP, http(s)-only reference links.
 - **Open (see the report's roadmap):** e-mail verification and password reset, MFA, per-org scan fairness, lock file, versioned migrations, observability, key rotation, data deletion; no production deployment yet.
+
+## 26. Advanced attack simulation engine (2026-12-03)
+
+Branch `attack-simulation-engine` (cut from `post-merge-audit-fixes`). Design and roadmap:
+`ATTACK_SIMULATION_DESIGN.md`. A context-aware layer on top of the web scan — not a separate product.
+
+- **Package `backend/app/simulation/`:**
+  - `model.py` — `ApplicationModel` built passively from the crawl, findings, controls and configured
+    identities: route templates, object resources, roles, auth mechanisms, trust boundaries. Sends no requests.
+  - `hypotheses.py` / `agents.py` — an extensible agent layer (recon, authz, API, code) proposes
+    prioritised hypotheses from model facts; no agent generates free text.
+  - `probes.py` — deterministic, read-only (GET/HEAD), origin-pinned probes through the scan's
+    SafeClient; each returns confirmed/refuted/inconclusive with recorded request/response evidence.
+  - `planner.py` — priority queue, bounded by a sub-budget of the scan's request allowance.
+  - `paths.py` — ranks confirmed outcomes into attack paths (impact × evidence × exposure).
+  - `regression.py` — replays confirmed probe recipes for security regression testing.
+  - `engine.py` — orchestrates the above inside `_validate`; writes `extra["simulation"]`.
+- **Findings:** `SIM-UNAUTH-ACCESS`, `SIM-IDOR-CONFIRMED`, `SIM-PRIV-ESC-VERTICAL`. A confirmed probe
+  upgrades an existing indicator (e.g. potential `A01-IDOR`, not-assessable authorization matrix)
+  rather than duplicating. Confirmed and hypothetical results stay distinct in data and UI.
+- **Config/catalog:** `ScanConfig.identities` (≤5, redacted); capabilities `web.attack_surface_map`
+  (Free, passive) and `web.attack_simulation` (Professional, active); gated via `scan.meta["features"]`.
+- **Chains:** new `confirmed_access_control` rule; `SIM-IDOR-CONFIRMED` feeds mass-exfiltration.
+- **Console/report:** **Attack simulation** tab (`frontend/assurance.js`, cache-bust `intaglio-51`),
+  HTML report section 4c.
+- **Docs/site:** `docs/attack-simulation.md`, added to the site nav.
+- **Tests:** `testlab/sim_lab.py` (vulnerable + hardened twin), `tests/test_simulation_model.py`,
+  `tests/test_simulation_engine.py` (agents, paths, regression, finding upgrade, no-false-positive).
+  Full suite **312 passing** on SQLite.
+- **Safety:** origin-pinned, read-only by default, bounded sub-budget under the scan throttle, audit
+  logged, config redacted; developed and tested against the local labs only.
+- **Not done / limits:** write-based role-tampering probes are designed but gated off (reuse
+  `submit_forms`) and not yet implemented; per-identity crawling is not done (object sample URLs come
+  from the single-identity crawl), so IDOR coverage depends on the crawl surfacing object URLs.

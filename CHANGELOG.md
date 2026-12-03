@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-03: advanced attack simulation engine
+
+### Added
+- Attack simulation: a context-aware layer on the web scan (`backend/app/simulation/`). It builds an
+  application model (routes, object resources, roles, auth mechanisms, trust boundaries), derives
+  prioritised attack hypotheses through an extensible agent layer, and confirms or refutes each with
+  deterministic, read-only, origin-pinned probes.
+- New evidence-backed findings `SIM-UNAUTH-ACCESS`, `SIM-IDOR-CONFIRMED`, `SIM-PRIV-ESC-VERTICAL`;
+  confirmed probes upgrade existing indicators (e.g. potential `A01-IDOR`) instead of duplicating.
+- Multi-identity web authorization testing via `config.identities` (redacted in stored config).
+- Attack-path ranking and probe-recipe regression replay; a new chains rule for confirmed access
+  control; an **Attack simulation** console tab and HTML report section.
+- Capabilities: `web.attack_surface_map` (Free, passive model) and `web.attack_simulation`
+  (Professional, active probes). Vulnerable+hardened test lab `testlab/sim_lab.py`.
+
 ## 2026-12-03: post-merge audit fixes
 
 ### Security

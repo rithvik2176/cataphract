@@ -63,6 +63,19 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
     "web.api_advanced": {"division": "web", "label": "Advanced API authorization testing",
                          "detail": "Cross-user BOLA and BFLA testing with two to five identities, mass assignment and opt-in "
                                    "write-method replay.", "implemented": True},
+    "web.attack_surface_map": {"division": "web", "label": "Attack surface mapping",
+                               "detail": "Builds an application model from the scan — route templates, parameters, object "
+                                         "resources, user roles, authentication mechanisms and trust boundaries "
+                                         "(anonymous↔authenticated, user↔admin, origin↔third-party, client↔internal API) — "
+                                         "so attacks are reasoned about in context. Passive: builds the model from data the "
+                                         "scan already gathered, sending no extra requests.", "implemented": True},
+    "web.attack_simulation": {"division": "web", "label": "Advanced attack simulation",
+                              "detail": "Derives prioritised attack hypotheses from the application model and confirms or "
+                                        "refutes each with deterministic, read-only, origin-pinned probes: unauthenticated "
+                                        "access to protected resources, object-level authorization (IDOR) confirmed across two "
+                                        "test identities, and vertical privilege escalation. Confirmations carry the recorded "
+                                        "request/response evidence and stay distinct from hypotheses; no mocked results.",
+                              "implemented": True},
     "web.autonomous_pentest": {"division": "web", "label": "Attack-path validation",
                                "detail": "Re-exploits proven findings and chains them into end-to-end attack paths with evidence "
                                          "(file read, database access, secret harvesting), within the scanned origin.",
@@ -205,9 +218,10 @@ def _tier(price, caps, **limits):
 # Free matches the basics competitors give away (dependencies, licences, IaC, container images, one active scan a
 # month through credits, weekly rescans), using checks that are cheap to run. Depth stays paid.
 _WEB_FREE = ["web.passive_scan", "web.remediation_suggest", "web.active_scan", "web.dependency_scan", "web.license_risk",
-             "web.iac_scan", "web.container_scan", "web.scheduled_scans", "web.sast", "web.control_validation", "web.attack_chains"]
+             "web.iac_scan", "web.container_scan", "web.scheduled_scans", "web.sast", "web.control_validation", "web.attack_chains",
+             "web.attack_surface_map"]
 _WEB_ESS = _WEB_FREE + ["web.api_basic", "web.asm_discovery", "web.nuclei"]
-_WEB_PRO = _WEB_ESS + ["web.authenticated_scan", "web.api_advanced", "web.autonomous_pentest", "web.continuous_monitoring",
+_WEB_PRO = _WEB_ESS + ["web.authenticated_scan", "web.api_advanced", "web.autonomous_pentest", "web.attack_simulation", "web.continuous_monitoring",
                        "web.browser_testing",
                        "web.source_correlation", "web.remediation_assisted", "web.remediation_ai", "web.sast_deep"]
 _WEB_ENT = _WEB_PRO + ["web.pentest_high_impact", "web.remediation_autonomous"]

@@ -331,6 +331,23 @@ class Scan:
         except Exception as e:
             self.log(f"Control assessment skipped: {type(e).__name__}: {e}", "warn")
 
+        # Attack simulation: build the application model and (if entitled and identities are configured)
+        # confirm prioritised authorization hypotheses with read-only probes. Runs while the client is open.
+        if ctx.feature("web.attack_surface_map"):
+            try:
+                from .simulation import engine as sim_engine
+                identities = list(self.cfg.identities) if ctx.feature("web.attack_simulation") else []
+                self.extra["simulation"] = await sim_engine.run_simulation(ctx, identities=identities)
+                c = self.extra["simulation"]["counts"]
+                self.log(f"Attack simulation: {c['hypotheses']} hypotheses probed, {c['confirmed']} confirmed "
+                         f"({c['findings_added']} new, {c['findings_upgraded']} upgraded)", "info")
+            except BudgetExceeded:
+                self.log("Request budget exhausted during attack simulation", "warn")
+            except ScanCancelled:
+                raise
+            except Exception as e:
+                self.log(f"Attack simulation skipped: {type(e).__name__}: {e}", "warn")
+
     async def _browser(self, ctx):
         """Headless-browser checks (see browser.py). Supplementary: a failure never fails the scan."""
         from .browser import BrowserTester

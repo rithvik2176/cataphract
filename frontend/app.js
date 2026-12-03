@@ -391,6 +391,7 @@
       <div class="tabs">${[["overview", "Overview"], ["findings", "Findings", actionable.length],
         ...(d.status === "completed" && d.kind !== "api" && d.kind !== "llm" ? [["controls", "Controls", d.extra?.controls ? (d.extra.controls.counts?.bypassed || 0) : null]] : []),
         ...(d.status === "completed" ? [["chains", "Attack chains", d.extra?.chains ? d.extra.chains.length : null]] : []),
+        ...(d.status === "completed" && d.kind !== "api" && d.kind !== "llm" && d.extra?.simulation ? [["simulation", "Attack simulation", d.extra.simulation.counts?.confirmed || null]] : []),
         ["coverage", "Coverage"], d.kind === "api" ? ["site", "API inventory", (d.site?.operations || []).length] : d.kind === "llm" ? ["site", "Probe transcript", (d.site?.transcript || []).length] : ["site", "Site map", (d.site?.pages || []).length], ...(d.kind !== "llm" && d.status === "completed" ? [["paths", "Attack paths"]] : []), ["activity", "Activity", state.eventCount]]
         .map(([k, l, c]) => `<div class="tab ${state.tab === k ? "active" : ""}" data-tab="${k}">${l}${c != null ? `<span class="c" data-k="${k}">${c}</span>` : ""}</div>`).join("")}</div>
       <div id="tab-body"></div>`;
@@ -407,6 +408,7 @@
     else if (state.tab === "coverage") body.innerHTML = coverage(d);
     else if (state.tab === "controls") window.CataphractAssurance.renderControls(body, d);
     else if (state.tab === "chains") window.CataphractAssurance.renderChains(body, d);
+    else if (state.tab === "simulation") window.CataphractAssurance.renderSimulation(body, d);
     else if (state.tab === "site") body.innerHTML = d.kind === "api" ? apiInventory(d) : d.kind === "llm" ? llmTranscript(d) : sitemap(d);
     else if (state.tab === "activity") body.innerHTML = activity();
     else if (state.tab === "paths") window.CataphractPentest.render(body, d);

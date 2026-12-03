@@ -124,6 +124,9 @@ class ScanConfig(BaseModel):
     check_vuln_db: bool = True
     # Extra headers (e.g. Cookie / Authorization) for authenticated scans.
     custom_headers: Dict[str, str] = Field(default_factory=dict)
+    # Test identities for attack simulation (multi-identity web authorization testing). Each carries
+    # its own session headers; used only by the simulation engine, never destructively.
+    identities: List[ApiIdentity] = Field(default_factory=list, max_length=5)
     # Present => API security scan (OWASP API Top 10) instead of a web application scan.
     api: Optional[ApiOptions] = None
     # Present => AI application (LLM endpoint) security scan.
@@ -150,6 +153,8 @@ class ScanConfig(BaseModel):
         """Config safe to persist/display: credential header values and spec bodies removed."""
         d = self.model_dump()
         d["custom_headers"] = {k: "[redacted]" for k in d.get("custom_headers") or {}}
+        for ident in d.get("identities") or []:
+            ident["headers"] = {k: "[redacted]" for k in ident.get("headers") or {}}
         if d.get("api"):
             for i in d["api"]["identities"]:
                 i["headers"] = {k: "[redacted]" for k in i["headers"]}
