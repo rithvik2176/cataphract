@@ -116,6 +116,7 @@ class Crawler:
         self.shapes: Dict[str, int] = {}
         self.form_keys: Set = set()
         self.script_srcs: Set[str] = set()
+        self._script_counts: Dict[str, int] = {}
 
     def _shape(self, url: str) -> str:
         p = urlsplit(url)
@@ -329,11 +330,12 @@ class Crawler:
                 self.site.js_endpoints.add(u)
 
     def _add_script(self, s: Script):
-        key = (s.src, s.page)
-        if s.src and s.src in self.script_srcs and any(x.src == s.src for x in self.site.scripts):
-            # keep one record per page for SRI reporting, but cap duplicates
-            if sum(1 for x in self.site.scripts if x.src == s.src) >= 3:
+        # Keep up to three records per external script (one per page, for SRI reporting); count in O(1).
+        if s.src:
+            n = self._script_counts.get(s.src, 0)
+            if n >= 3:
                 return
+            self._script_counts[s.src] = n + 1
         self.script_srcs.add(s.src)
         self.site.scripts.append(s)
 

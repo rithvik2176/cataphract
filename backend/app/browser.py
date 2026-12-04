@@ -18,7 +18,7 @@ import asyncio
 import re
 import secrets
 import time
-from typing import Dict, List, Optional
+from typing import Dict, List
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from .models import CONFIRMED, INFORMATIONAL, POTENTIAL

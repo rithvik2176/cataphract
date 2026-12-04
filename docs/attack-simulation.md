@@ -86,22 +86,27 @@ real scanning primitives — none generate free text:
 - **API** — object-level authorization (IDOR) across identities on discovered object routes
   (spec-based API scans use the dedicated API engine's BOLA/BFLA instead).
 - **Code** — correlates repository analysis findings (missing authorization) to live routes to raise
-  their probe priority; it confirms nothing on its own.
+  their probe priority; it confirms nothing on its own. *Not yet connected:* web assets are not linked
+  to repositories, so web scans run without repository findings and this agent has no effect today.
 
 ## Attack paths and regression
 
 Confirmed outcomes are ranked into **attack paths** (entry point → goal), scored by
-impact × evidence × exposure, so the most serious attack leads. A confirmed outcome can also be saved
-as a **recipe** and replayed on a later scan for **security regression testing**: the exact
-deterministic probe re-runs and reports whether the issue is still present (a regression) or now
-fixed.
+impact × evidence × exposure, so the most serious attack leads.
+
+**Security regression testing.** When you rescan an asset with test identities, the confirmations
+from the most recent earlier scan of that asset are replayed as **recipes**: the exact deterministic
+probe re-runs with the identities of the same names, and each one is reported as *still present*,
+*fixed* or *inconclusive* (for example, when an identity it needs is no longer supplied). Up to ten
+are re-tested per scan, within the scan's request budget. The results appear under **Regression
+check** in the Attack simulation tab.
 
 ## Safety
 
 Simulation reuses the scanner's safety model in full:
 
-- **Scope**: every probe goes through the origin-pinned, SSRF-safe scan client; off-origin URLs are
-  refused.
+- **Scope**: every probe goes through the SSRF-safe scan client, and the probe itself refuses any URL
+  whose scheme, host or port differs from the scan target's origin.
 - **Read-only by default**: probes send only `GET`/`HEAD`. Any write-based test stays behind the
   existing opt-ins.
 - **Budget, rate and timeout**: the simulation spends a bounded sub-budget of the scan's request

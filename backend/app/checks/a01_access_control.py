@@ -1,10 +1,8 @@
 """A01:2025 Broken Access Control."""
-import json
 import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from .base import CONFIRMED, NOT_ASSESSABLE, POTENTIAL, INFORMATIONAL, Check, V, rand_token, similarity
-from .signatures import mask
 
 SSRF_PARAM = re.compile(r"^(?:url|uri|src|source|link|href|fetch|preview|proxy|image_?url|img_?url|feed|rss|callback_?url|"
                         r"webhook(?:_?url)?|endpoint|remote|load_?url|page_?url|site|host_?url|target_?url|dest(?:ination)?)$", re.I)

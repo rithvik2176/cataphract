@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import shlex
 from typing import Dict, List, Optional
-from urllib.parse import urlsplit
 
 REPLAYABLE = {"A05-XSS-REFLECTED", "A05-XSS-ATTR", "A05-XSS-FILTER-BYPASS", "A05-SQLI-ERROR", "A05-CMDI", "A05-SSTI",
               "A01-PATH-TRAVERSAL", "A05-NOSQLI-ERROR", "A01-SSRF"}

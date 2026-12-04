@@ -59,6 +59,7 @@ Access: public
 |---|---|---|
 | `email` | `str` | **required** |
 | `password` | `str` | **required** |
+| `otp` | `str` | `''` |
 
 ### `POST /api/auth/logout`
 
@@ -74,6 +75,60 @@ Access: `viewer` or above
 |---|---|---|
 | `current_password` | `str` | **required** |
 | `new_password` | `str` | **required** |
+
+### `POST /api/auth/password-reset/request`
+
+E-mail a single-use reset link. The answer is the same whether or not the account exists.
+
+Access: public
+
+Query parameters: `background`
+
+| Body field | Type | Default |
+|---|---|---|
+| `email` | `str` | **required** |
+
+### `POST /api/auth/password-reset/confirm`
+
+Access: public
+
+| Body field | Type | Default |
+|---|---|---|
+| `token` | `str` | **required** |
+| `new_password` | `str` | **required** |
+
+### `POST /api/org/members/{user_id}/reset-link`
+
+Admin fallback when the server cannot send e-mail: a single-use link to hand to the member.
+
+Access: `admin` or above
+
+### `POST /api/auth/mfa/setup`
+
+Start enrolment: returns a new secret to add to an authenticator app. Nothing changes until /enable.
+
+Access: public
+
+| Body field | Type | Default |
+|---|---|---|
+| `password` | `str` | **required** |
+
+### `POST /api/auth/mfa/enable`
+
+Access: public
+
+| Body field | Type | Default |
+|---|---|---|
+| `code` | `str` | **required** |
+
+### `POST /api/auth/mfa/disable`
+
+Access: public
+
+| Body field | Type | Default |
+|---|---|---|
+| `password` | `str` | **required** |
+| `code` | `str` | **required** |
 
 ### `POST /api/auth/switch-org`
 

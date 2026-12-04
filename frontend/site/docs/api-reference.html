@@ -93,6 +93,11 @@
 <td><code>str</code></td>
 <td><strong>required</strong></td>
 </tr>
+<tr>
+<td><code>otp</code></td>
+<td><code>str</code></td>
+<td><code>''</code></td>
+</tr>
 </tbody>
 </table>
 <h3 id="post-apiauthlogout"><code>POST /api/auth/logout</code></h3>
@@ -116,6 +121,112 @@
 </tr>
 <tr>
 <td><code>new_password</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="post-apiauthpassword-resetrequest"><code>POST /api/auth/password-reset/request</code></h3>
+<p>E-mail a single-use reset link. The answer is the same whether or not the account exists.</p>
+<p>Access: public</p>
+<p>Query parameters: <code>background</code></p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>email</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="post-apiauthpassword-resetconfirm"><code>POST /api/auth/password-reset/confirm</code></h3>
+<p>Access: public</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>token</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>new_password</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="post-apiorgmembersuser_idreset-link"><code>POST /api/org/members/{user_id}/reset-link</code></h3>
+<p>Admin fallback when the server cannot send e-mail: a single-use link to hand to the member.</p>
+<p>Access: <code>admin</code> or above</p>
+<h3 id="post-apiauthmfasetup"><code>POST /api/auth/mfa/setup</code></h3>
+<p>Start enrolment: returns a new secret to add to an authenticator app. Nothing changes until /enable.</p>
+<p>Access: public</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>password</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="post-apiauthmfaenable"><code>POST /api/auth/mfa/enable</code></h3>
+<p>Access: public</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>code</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="post-apiauthmfadisable"><code>POST /api/auth/mfa/disable</code></h3>
+<p>Access: public</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>password</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>code</code></td>
 <td><code>str</code></td>
 <td><strong>required</strong></td>
 </tr>

@@ -1,7 +1,7 @@
 """A02:2025 Security Misconfiguration."""
 import re
 
-from .base import CONFIRMED, INFORMATIONAL, POTENTIAL, Check, V
+from .base import CONFIRMED, INFORMATIONAL, Check, V
 from .signatures import DEFAULT_PAGES, DIR_LISTING
 
 OW = "A02"

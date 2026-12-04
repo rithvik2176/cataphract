@@ -22,6 +22,9 @@ forward below where still open; everything else here is new.
 
 ---
 
+The remaining items (P1-3 to P1-6, P2-1, P2-3 to P2-5, P2-9, P3, L2 to L5) are fixed on `full-audit-fixes`; see
+`FULL_AUDIT.md` for the fix status and what is still open.
+
 ## Verdict
 
 **Not ready for general availability. Fit for a closed beta only after the two P0 items are fixed.**

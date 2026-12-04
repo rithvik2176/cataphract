@@ -15,7 +15,8 @@
    - <code>CATAPHRACT_PLATFORM_ADMINS</code>, for operator access to <code>/#/admin</code>.</li>
 <li>Optional integrations, each listed in <code>.env.example</code>:
    - billing: <code>CATAPHRACT_BILLING=1</code> plus the Razorpay and/or Stripe keys;
-   - SMTP;
+   - SMTP (<code>CATAPHRACT_SMTP_HOST</code> and related): alert e-mail and self-service password reset. Without it, admins hand
+     out reset links from <strong>Settings → Members</strong>. Reset links point at <code>CATAPHRACT_PUBLIC_URL</code>;
    - the GitHub App;
    - <code>CATAPHRACT_AWS_PRINCIPAL_ARN</code> and AWS credentials for the Cloud division;
    - <code>ANTHROPIC_API_KEY</code> for AI-assisted remediation;
@@ -27,6 +28,8 @@
    - Razorpay: <code>https://&lt;domain&gt;/api/billing/razorpay/webhook</code>.</li>
 </ol>
 <p>Events and plan IDs are listed in <code>PRODUCT_CATALOG.md</code> and <code>billing_razorpay.py</code>.</p>
+<p>Sessions last <code>CATAPHRACT_SESSION_HOURS</code> (default 12) and end sooner after <code>CATAPHRACT_SESSION_IDLE_MINUTES</code> (default
+120) without use; set it to 0 to turn the idle limit off.</p>
 <p>Behind Caddy, compose sets <code>CATAPHRACT_TRUST_PROXY=1</code> and <code>CATAPHRACT_PROXY_HOPS=1</code>, so per-IP limits see real client addresses. If you add a load balancer in front of Caddy, set <code>CATAPHRACT_PROXY_HOPS=2</code>. Never enable proxy trust when clients can reach the app directly.</p>
 <h2 id="back-up">Back up</h2>
 <p>Back up three things, all of them encrypted and off-host:</p>
@@ -81,6 +84,9 @@
 <li><strong>Workers</strong> (<code>CATAPHRACT_ROLE=worker</code>):</li>
 <li>claim tasks with leases and heartbeats; one worker holds the scheduler lease;</li>
 <li><code>CATAPHRACT_WORKER_CONCURRENCY</code> sets parallel jobs per worker;</li>
+<li><code>CATAPHRACT_MAX_TASKS_PER_ORG</code> (default 2) caps how many tasks one organization runs at once across all workers,
+    and the queue serves the organization with the fewest running tasks first, so one tenant's batch cannot starve
+    the others;</li>
 <li>use the <code>worker</code> image target, which adds headless Chromium for browser testing. Compose builds it with <code>shm_size: 256m</code>.</li>
 <li>Chromium runs with its own sandbox off (Playwright's default), so the container is the isolation boundary: non-root, read-only root filesystem, all capabilities dropped, <code>no-new-privileges</code>.</li>
 <li>Nuclei is optional. Build with <code>--build-arg NUCLEI_VERSION=&lt;x.y.z&gt; --build-arg NUCLEI_SHA256=&lt;sha256 of nuclei_&lt;x.y.z&gt;_linux_amd64.zip&gt;</code>. The build fails if the checksum doesn't match. Templates are fetched at build time, so rebuild to update them.</li>

@@ -82,7 +82,6 @@ def overview(request: Request):
     p = security.require(request)
     now = time.time()
     mons = [_public(load_monitor(p.org_id, r["id"])) for r in store.q("SELECT id FROM monitors WHERE org_id=? ORDER BY created", (p.org_id,))]
-    run = get_scheduler().running
     for m in mons:
         m["running"] = get_scheduler().is_running(m["id"])
         m["open"] = {r["severity"]: r["n"] for r in store.q(

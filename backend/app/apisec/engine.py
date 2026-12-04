@@ -18,11 +18,10 @@ import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import quote, urlencode
 
-import httpx
 
 from ..checks.base import CONFIRMED, INFORMATIONAL, NOT_ASSESSABLE, POTENTIAL, ScanContext, rand_token, similarity
 from ..checks.signatures import SQL_ERRORS, mask
-from ..net import BudgetExceeded, Resp, ScanCancelled, TargetError
+from ..net import Resp
 from ..risk import V
 from .spec import ApiSpec, Operation, example_for
 

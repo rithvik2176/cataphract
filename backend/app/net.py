@@ -170,6 +170,24 @@ async def validate_url(url: str) -> Dict:
     return {"url": url, "host": host, "port": port, "scheme": parts.scheme, "ips": ips}
 
 
+class PinnedTransport(httpx.AsyncHTTPTransport):
+    """For integration clients (Jira, container registries): every request's host is resolved and checked against the
+    SSRF policy, and the connection goes to the address that was checked, so DNS cannot be re-pointed at an internal
+    address between the check and the connect. TLS still verifies the certificate against the real host name."""
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        url = request.url
+        try:
+            info = await validate_url(str(url))
+        except TargetError as e:  # surfaces like any connection failure, so callers' httpx error handling applies
+            raise httpx.ConnectError(f"Blocked by network policy: {e}", request=request) from e
+        if not _is_ip(url.host):
+            request.url = url.copy_with(host=info["ips"][0])  # the Host header keeps the name
+            if url.scheme == "https":
+                request.extensions = {**request.extensions, "sni_hostname": url.host}
+        return await super().handle_async_request(request)
+
+
 # ---------------------------------------------------------------------------
 @dataclass
 class Resp:

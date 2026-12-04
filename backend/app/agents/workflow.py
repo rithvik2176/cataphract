@@ -23,7 +23,7 @@ import logging
 import time
 from typing import Dict, List, Optional
 
-from .. import config, store
+from .. import background, store
 from . import logic, runtime
 
 log = logging.getLogger("cataphract.agents")
@@ -51,7 +51,7 @@ def start(org_id: str, run_id: str):
     if taskqueue.distributed():
         taskqueue.enqueue("agent_run", org_id, run_id, {})
     else:
-        asyncio.get_running_loop().create_task(execute(org_id, run_id))
+        background.spawn(execute(org_id, run_id))
 
 
 def _headers(run: runtime.Run) -> Dict[str, str]:
@@ -160,11 +160,23 @@ async def execute(org_id: str, run_id: str):
             hi_ok = hi_ok or (kind == "high" and ok)
 
         # ---- mapping + auth + injection + logic + recon config checks on ONE shared crawl
+        from ..models import ApiIdentity
+        from ..scan_gate import web_features
+        features = web_features(org_id)
+        # The run's identities also drive the web scan's attack simulation (when the plan includes it).
+        sim_idents: List = []
+        if "web.attack_simulation" in features:
+            secret_ids = _identity_headers(run)
+            for meta_ident in o.get("identities_meta") or []:
+                ident = ApiIdentity(**meta_ident)
+                ident.headers = secret_ids.get(ident.name, {})
+                sim_idents.append(ident)
         cfg = ScanConfig(max_pages=int(o.get("max_pages", 60)), max_requests=int(o.get("max_requests", 3000)), max_depth=3,
-                         custom_headers=headers, submit_forms=writes_ok, concurrency=4)
+                         custom_headers=headers, submit_forms=writes_ok, concurrency=4, identities=sim_idents[:5])
         tools = [t for t in ("nuclei", "browser") if t in (o.get("tools") or [])]
         scan = Scan(run.target, cfg, org_id, row["created_by"] or "", meta={"asset_id": row["asset_id"], "division": "web",
-                                                                              "profile": "autonomous", "credits": 0, "tools": tools})
+                                                                              "profile": "autonomous", "credits": 0, "tools": tools,
+                                                                              "features": features})
         open_steps: Dict[str, int] = {}
 
         def crawled(site):
@@ -198,7 +210,8 @@ async def execute(org_id: str, run_id: str):
             acfg = ScanConfig(max_requests=int(o.get("max_requests", 3000)) // 2, custom_headers=headers,
                               api=ApiOptions(spec_url=run.state["facts"]["api_spec"], identities=idents))
             ascan = Scan(run.target, acfg, org_id, row["created_by"] or "", meta={"asset_id": row["asset_id"], "division": "web",
-                                                                                   "profile": "autonomous_api", "credits": 0})
+                                                                                   "profile": "autonomous_api", "credits": 0,
+                                                                                   "features": features})
             seq = run.step("api", "api assessment", run.state["facts"]["api_spec"])
             get_manager().run_local(ascan)
             run.state["scans"]["api"] = ascan.id

@@ -9,7 +9,8 @@ The production deployment is `docker-compose.yml`: Caddy (TLS) → `cataphract` 
    - `CATAPHRACT_PLATFORM_ADMINS`, for operator access to `/#/admin`.
 2. Optional integrations, each listed in `.env.example`:
    - billing: `CATAPHRACT_BILLING=1` plus the Razorpay and/or Stripe keys;
-   - SMTP;
+   - SMTP (`CATAPHRACT_SMTP_HOST` and related): alert e-mail and self-service password reset. Without it, admins hand
+     out reset links from **Settings → Members**. Reset links point at `CATAPHRACT_PUBLIC_URL`;
    - the GitHub App;
    - `CATAPHRACT_AWS_PRINCIPAL_ARN` and AWS credentials for the Cloud division;
    - `ANTHROPIC_API_KEY` for AI-assisted remediation;
@@ -21,6 +22,9 @@ The production deployment is `docker-compose.yml`: Caddy (TLS) → `cataphract` 
    - Razorpay: `https://<domain>/api/billing/razorpay/webhook`.
 
    Events and plan IDs are listed in `PRODUCT_CATALOG.md` and `billing_razorpay.py`.
+
+Sessions last `CATAPHRACT_SESSION_HOURS` (default 12) and end sooner after `CATAPHRACT_SESSION_IDLE_MINUTES` (default
+120) without use; set it to 0 to turn the idle limit off.
 
 Behind Caddy, compose sets `CATAPHRACT_TRUST_PROXY=1` and `CATAPHRACT_PROXY_HOPS=1`, so per-IP limits see real client addresses. If you add a load balancer in front of Caddy, set `CATAPHRACT_PROXY_HOPS=2`. Never enable proxy trust when clients can reach the app directly.
 
@@ -62,6 +66,9 @@ Run it from any host with the PostgreSQL 16 client tools that can reach the data
 - **Workers** (`CATAPHRACT_ROLE=worker`):
   - claim tasks with leases and heartbeats; one worker holds the scheduler lease;
   - `CATAPHRACT_WORKER_CONCURRENCY` sets parallel jobs per worker;
+  - `CATAPHRACT_MAX_TASKS_PER_ORG` (default 2) caps how many tasks one organization runs at once across all workers,
+    and the queue serves the organization with the fewest running tasks first, so one tenant's batch cannot starve
+    the others;
   - use the `worker` image target, which adds headless Chromium for browser testing. Compose builds it with `shm_size: 256m`.
   - Chromium runs with its own sandbox off (Playwright's default), so the container is the isolation boundary: non-root, read-only root filesystem, all capabilities dropped, `no-new-privileges`.
   - Nuclei is optional. Build with `--build-arg NUCLEI_VERSION=<x.y.z> --build-arg NUCLEI_SHA256=<sha256 of nuclei_<x.y.z>_linux_amd64.zip>`. The build fails if the checksum doesn't match. Templates are fetched at build time, so rebuild to update them.

@@ -10,7 +10,7 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 if ($DataDir) { $env:CATAPHRACT_DATA_DIR = (New-Item -ItemType Directory -Force $DataDir).FullName }
 if (-not (Test-Path "$root\.venv")) {
     python -m venv "$root\.venv"
-    & "$root\.venv\Scripts\python.exe" -m pip install -r "$root\requirements.txt"
+    & "$root\.venv\Scripts\python.exe" -m pip install -r "$root\requirements-dev.txt"
 }
 if (-not (Test-Path "$root\.venv-tools")) {
     python -m venv "$root\.venv-tools"

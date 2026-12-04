@@ -189,7 +189,8 @@ class Scan:
                 except Exception as e:  # suspected exposures are informational; never fail a finished scan
                     self.log(f"NVD lookup skipped: {type(e).__name__}", "warn")
             feats = self.meta.get("features")
-            if self.status == "completed" and (feats is None or "web.attack_chains" in feats):
+            # Same fail-closed rule as ScanContext.feature: an org-owned scan without a feature list gets no chains.
+            if self.status == "completed" and ("web.attack_chains" in feats if feats is not None else not self.org_id):
                 try:
                     from . import chains as chains_mod, validation
                     found = chains_mod.correlate([f.to_dict() for f in self.findings], self.site_summary, self.target_info,
@@ -323,21 +324,17 @@ class Scan:
             self.log("Request budget exhausted during reproduction", "warn")
         except ScanCancelled:
             raise
-        try:
-            ran = [m for m, v in self.modules.items() if v["status"] in ("completed", "partial")]
-            self.extra["controls"] = controls.build([f.to_dict() for f in self.findings], ran, ctx.shared.get("controls"),
-                                                    self.site_summary, active=self.cfg.max_injection_points > 0,
-                                                    authenticated=bool(self.cfg.custom_headers))
-        except Exception as e:
-            self.log(f"Control assessment skipped: {type(e).__name__}: {e}", "warn")
 
         # Attack simulation: build the application model and (if entitled and identities are configured)
-        # confirm prioritised authorization hypotheses with read-only probes. Runs while the client is open.
+        # confirm prioritised authorization hypotheses with read-only probes. Runs while the client is open,
+        # and before the control assessment so that the Controls tab reflects what the simulation proved.
         if ctx.feature("web.attack_surface_map"):
             try:
                 from .simulation import engine as sim_engine
                 identities = list(self.cfg.identities) if ctx.feature("web.attack_simulation") else []
-                self.extra["simulation"] = await sim_engine.run_simulation(ctx, identities=identities)
+                recipes = (await asyncio.to_thread(sim_engine.previous_recipes, self.org_id, self.meta.get("asset_id"), self.id)
+                           if identities else [])
+                self.extra["simulation"] = await sim_engine.run_simulation(ctx, identities=identities, previous_recipes=recipes)
                 c = self.extra["simulation"]["counts"]
                 self.log(f"Attack simulation: {c['hypotheses']} hypotheses probed, {c['confirmed']} confirmed "
                          f"({c['findings_added']} new, {c['findings_upgraded']} upgraded)", "info")
@@ -347,6 +344,14 @@ class Scan:
                 raise
             except Exception as e:
                 self.log(f"Attack simulation skipped: {type(e).__name__}: {e}", "warn")
+
+        try:
+            ran = [m for m, v in self.modules.items() if v["status"] in ("completed", "partial")]
+            self.extra["controls"] = controls.build([f.to_dict() for f in self.findings], ran, ctx.shared.get("controls"),
+                                                    self.site_summary, active=self.cfg.max_injection_points > 0,
+                                                    authenticated=bool(self.cfg.custom_headers))
+        except Exception as e:
+            self.log(f"Control assessment skipped: {type(e).__name__}: {e}", "warn")
 
     async def _browser(self, ctx):
         """Headless-browser checks (see browser.py). Supplementary: a failure never fails the scan."""
@@ -388,6 +393,12 @@ class ScanManager:
     def __init__(self):
         self.active: Dict[str, Scan] = {}
         self.sem = asyncio.Semaphore(config.MAX_CONCURRENT_SCANS)
+        self.org_sems: Dict[str, asyncio.Semaphore] = {}
+
+    def _org_sem(self, org_id: str) -> asyncio.Semaphore:
+        if org_id not in self.org_sems:
+            self.org_sems[org_id] = asyncio.Semaphore(config.MAX_TASKS_PER_ORG)
+        return self.org_sems[org_id]
 
     def start(self, target: str, cfg: ScanConfig, org_id: str, user_id: str = "", monitor_id: Optional[str] = None,
               meta: Optional[Dict] = None) -> Scan:
@@ -406,7 +417,8 @@ class ScanManager:
 
         async def runner():
             try:
-                async with self.sem:
+                # The organization's own slot first, so its queued scans never hold global slots others could use.
+                async with self._org_sem(scan.org_id or ""), self.sem:
                     if scan.cancel_event.is_set():
                         scan.status = "cancelled"
                         scan.finished = time.time()

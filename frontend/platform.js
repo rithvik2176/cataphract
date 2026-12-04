@@ -25,7 +25,7 @@
       await githubCallback();
       return false;
     }
-    if (!st.authenticated) { showAuth(st.signup_open); return false; }
+    if (!st.authenticated) { showAuth(st.signup_open, st.password_reset_email); return false; }
     me = st;
     renderFoot();
     refreshJobCount();
@@ -49,61 +49,127 @@
     if (sw) sw.onchange = async () => { await S().api("/api/auth/switch-org", { method: "POST", body: JSON.stringify({ org_id: sw.value }) }); location.hash = ""; location.reload(); };
   }
 
-  function showAuth(signupOpen) {
+  function showAuth(signupOpen, resetByEmail) {
     const el = document.getElementById("auth-screen");
     if (!el.hidden) return;
     el.hidden = false;
     const qs = new URLSearchParams(location.search);
     let mode = qs.has("login") ? "login" : qs.has("signup") && signupOpen ? "register" : signupOpen ? "register" : "login";
-    const ssoErr = new URLSearchParams(location.search).get("sso_error");
+    const ssoErr = qs.get("sso_error");
     if (ssoErr) { mode = "sso"; history.replaceState(null, "", "/"); }
+    const resetToken = qs.get("reset");
+    if (resetToken) { mode = "reset"; history.replaceState(null, "", "/"); }  // keep the token out of history and Referer
+    if (resetByEmail === undefined) {  // shown after a session expired: the caller did not have the server state
+      fetch("/api/auth/state", { credentials: "same-origin" }).then((r) => r.json())
+        .then((st) => { resetByEmail = !!st.password_reset_email; if (mode === "forgot") draw(); }).catch(() => {});
+    }
+    let pending = null;  // e-mail and password held while the authenticator code is asked for
+    let notice = "";
+    const brand = `<div class="brand"><img class="mark" src="/static/brand/mark.svg" alt=""><div><b>CATAPHRACT</b><span>Security intelligence &amp; remediation</span></div></div>`;
+    const fld = (id, label, input) => `<label class="lbl" for="${id}">${label}</label>${input.replace("<input ", `<input id="${id}" `)}`;
+    const btn = (text) => `<button class="btn accent" style="width:100%;justify-content:center;height:38px;margin-top:8px">${text}</button>`;
+    const link = (id, text, top = 12) => `<div class="small muted" style="margin-top:${top}px;text-align:center"><a href="#" id="${id}">${text}</a></div>`;
+    const post = async (path, data) => {
+      const r = await fetch(path, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Cataphract-CSRF": "1" }, body: JSON.stringify(data) });
+      return { r, b: await r.json().catch(() => ({})) };
+    };
+    const fail = (b, fallback) => { const d = b.detail; document.getElementById("auth-err").textContent = typeof d === "string" ? d : d?.message || fallback; };
+    const go = (m) => { mode = m; notice = ""; draw(); };
     const draw = () => {
       if (mode === "sso") {
-        el.innerHTML = `<div class="auth-card">
-          <div class="brand"><img class="mark" src="/static/brand/mark.svg" alt=""><div><b>CATAPHRACT</b><span>Security intelligence &amp; remediation</span></div></div>
-          <h2>Sign in with SSO</h2>
-          <form id="sso-form"><label class="lbl">Work e-mail</label><input class="inp" type="email" name="email" autocomplete="username" required>
-            <div class="auth-err" id="auth-err" role="alert"></div>
-            <button class="btn accent" style="width:100%;justify-content:center;height:38px;margin-top:8px">Continue</button></form>
-          <div class="small muted" style="margin-top:14px;text-align:center"><a href="#" id="to-pw">Sign in with a password instead</a></div></div>`;
+        el.innerHTML = `<div class="auth-card">${brand}<h2>Sign in with SSO</h2>
+          <form id="sso-form">${fld("auth-email", "Work e-mail", `<input class="inp" type="email" name="email" autocomplete="username" required>`)}
+            <div class="auth-err" id="auth-err" role="alert"></div>${btn("Continue")}</form>
+          ${link("to-pw", "Sign in with a password instead", 14)}</div>`;
         if (ssoErr) document.getElementById("auth-err").textContent = ssoErr;
-        document.getElementById("to-pw").addEventListener("click", (e) => { e.preventDefault(); mode = "login"; draw(); });
+        document.getElementById("to-pw").addEventListener("click", (e) => { e.preventDefault(); go("login"); });
         document.getElementById("sso-form").addEventListener("submit", async (e) => {
           e.preventDefault();
-          const r = await fetch("/api/auth/sso/start", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Cataphract-CSRF": "1" },
-            body: JSON.stringify({ email: new FormData(e.target).get("email") }) });
-          const b = await r.json().catch(() => ({}));
+          const { r, b } = await post("/api/auth/sso/start", { email: new FormData(e.target).get("email") });
           if (r.ok && b.url) location.href = b.url;
-          else document.getElementById("auth-err").textContent = typeof b.detail === "string" ? b.detail : "Single sign-on is unavailable";
+          else fail(b, "Single sign-on is unavailable");
         });
         el.querySelector("input")?.focus();
         return;
       }
-      el.innerHTML = `<div class="auth-card">
-        <div class="brand"><img class="mark" src="/static/brand/mark.svg" alt=""><div><b>CATAPHRACT</b><span>Security intelligence &amp; remediation</span></div></div>
-        <h2>${mode === "register" ? "Create your organization" : "Sign in"}</h2>
+      if (mode === "forgot") {
+        el.innerHTML = `<div class="auth-card">${brand}<h2>Reset your password</h2>
+          ${resetByEmail ? `<form id="forgot-form">${fld("auth-email", "Email", `<input class="inp" type="email" name="email" autocomplete="username" required>`)}
+            <div class="hint">We will e-mail a link that sets a new password. It works once, for one hour.</div>
+            <div class="auth-err" id="auth-err" role="alert"></div><div class="auth-ok small" id="auth-ok" role="status"></div>${btn("Send reset link")}</form>`
+            : `<p class="small muted" style="text-wrap:pretty">This server does not send e-mail, so ask an administrator of your organization for a reset link. Admins create one in Settings → Members, next to your name.</p>`}
+          ${link("to-login", "Back to sign in", 14)}</div>`;
+        document.getElementById("to-login").addEventListener("click", (e) => { e.preventDefault(); go("login"); });
+        document.getElementById("forgot-form")?.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          document.getElementById("auth-err").textContent = "";
+          const { r, b } = await post("/api/auth/password-reset/request", { email: new FormData(e.target).get("email") });
+          if (r.ok) { document.getElementById("auth-ok").textContent = b.message; e.target.querySelector("button").disabled = true; }
+          else fail(b, "Could not send a reset link");
+        });
+        el.querySelector("input")?.focus();
+        return;
+      }
+      if (mode === "reset") {
+        el.innerHTML = `<div class="auth-card">${brand}<h2>Choose a new password</h2>
+          <form id="reset-form">${fld("auth-newpw", "New password", `<input class="inp" type="password" name="new_password" autocomplete="new-password" required minlength="12">`)}
+            <div class="hint">At least 12 characters. Every session of this account is signed out.</div>
+            <div class="auth-err" id="auth-err" role="alert"></div>${btn("Set password")}</form>
+          ${link("to-login", "Back to sign in", 14)}</div>`;
+        document.getElementById("to-login").addEventListener("click", (e) => { e.preventDefault(); go("login"); });
+        document.getElementById("reset-form").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const { r, b } = await post("/api/auth/password-reset/confirm", { token: resetToken, new_password: new FormData(e.target).get("new_password") });
+          if (r.ok) { mode = "login"; notice = "Password changed. Sign in with the new password."; draw(); }
+          else fail(b, "Could not reset the password");
+        });
+        el.querySelector("input")?.focus();
+        return;
+      }
+      if (mode === "mfa") {
+        el.innerHTML = `<div class="auth-card">${brand}<h2>Two-step sign-in</h2>
+          <form id="mfa-form">${fld("auth-otp", "Authentication code", `<input class="inp mono" name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required>`)}
+            <div class="hint">The 6-digit code your authenticator app shows for Cataphract.</div>
+            <div class="auth-err" id="auth-err" role="alert"></div>${btn("Verify")}</form>
+          ${link("to-login", "Use a different account", 14)}</div>`;
+        document.getElementById("to-login").addEventListener("click", (e) => { e.preventDefault(); pending = null; go("login"); });
+        document.getElementById("mfa-form").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const { r, b } = await post("/api/auth/login", { ...pending, otp: new FormData(e.target).get("otp") });
+          if (r.ok) { location.reload(); return; }
+          if (!b.detail?.mfa_required) { pending = null; mode = "login"; draw(); }
+          fail(b, "Could not sign in");
+        });
+        el.querySelector("input")?.focus();
+        return;
+      }
+      const reg = mode === "register";
+      el.innerHTML = `<div class="auth-card">${brand}
+        <h2>${reg ? "Create your organization" : "Sign in"}</h2>
+        ${notice ? `<div class="auth-ok small" role="status">${notice}</div>` : ""}
         <form id="auth-form" autocomplete="on">
-          ${mode === "register" ? `<label class="lbl">Organization</label><input class="inp" name="org_name" autocomplete="organization" required maxlength="120">
-          <label class="lbl">Your name</label><input class="inp" name="name" autocomplete="name" maxlength="120">` : ""}
-          <label class="lbl">Email</label><input class="inp" type="email" name="email" autocomplete="username" required>
-          <label class="lbl">Password</label><input class="inp" type="password" name="password" autocomplete="${mode === "register" ? "new-password" : "current-password"}" required minlength="${mode === "register" ? 12 : 1}">
-          ${mode === "register" ? `<div class="hint">At least 12 characters.</div>` : ""}
+          ${reg ? fld("auth-org", "Organization", `<input class="inp" name="org_name" autocomplete="organization" required maxlength="120">`)
+            + fld("auth-name", "Your name", `<input class="inp" name="name" autocomplete="name" maxlength="120">`) : ""}
+          ${fld("auth-email", "Email", `<input class="inp" type="email" name="email" autocomplete="username" required>`)}
+          ${fld("auth-pw", "Password", `<input class="inp" type="password" name="password" autocomplete="${reg ? "new-password" : "current-password"}" required minlength="${reg ? 12 : 1}">`)}
+          ${reg ? `<div class="hint">At least 12 characters.</div>` : ""}
           <div class="auth-err" id="auth-err" role="alert"></div>
-          <button class="btn accent" style="width:100%;justify-content:center;height:38px;margin-top:8px">${mode === "register" ? "Create account" : "Sign in"}</button>
+          ${btn(reg ? "Create account" : "Sign in")}
         </form>
-        ${mode === "login" ? `<div class="small muted" style="margin-top:12px;text-align:center"><a href="#" id="to-sso">Sign in with SSO</a></div>` : ""}
-        ${signupOpen ? `<div class="small muted" style="margin-top:14px;text-align:center">${mode === "register" ? "Already have an account?" : "New to Cataphract?"} <a href="#" id="auth-toggle">${mode === "register" ? "Sign in" : "Create an organization"}</a></div>`
+        ${!reg ? `<div class="small muted" style="margin-top:12px;display:flex;justify-content:center;gap:16px"><a href="#" id="to-forgot">Forgot password?</a><a href="#" id="to-sso">Sign in with SSO</a></div>` : ""}
+        ${signupOpen ? `<div class="small muted" style="margin-top:14px;text-align:center">${reg ? "Already have an account?" : "New to Cataphract?"} <a href="#" id="auth-toggle">${reg ? "Sign in" : "Create an organization"}</a></div>`
           : `<div class="small muted" style="margin-top:14px;text-align:center;text-wrap:balance">New accounts are created by an admin of your organization. Sign-up is closed on this server${location.hostname === "127.0.0.1" || location.hostname === "localhost" ? " (its operator can open it with CATAPHRACT_OPEN_SIGNUP=1)" : ""}.</div>`}
       </div>`;
-      document.getElementById("to-sso")?.addEventListener("click", (e) => { e.preventDefault(); mode = "sso"; draw(); });
-      document.getElementById("auth-toggle")?.addEventListener("click", (e) => { e.preventDefault(); mode = mode === "login" ? "register" : "login"; draw(); });
+      document.getElementById("to-sso")?.addEventListener("click", (e) => { e.preventDefault(); go("sso"); });
+      document.getElementById("to-forgot")?.addEventListener("click", (e) => { e.preventDefault(); go("forgot"); });
+      document.getElementById("auth-toggle")?.addEventListener("click", (e) => { e.preventDefault(); go(mode === "login" ? "register" : "login"); });
       document.getElementById("auth-form").addEventListener("submit", async (e) => {
         e.preventDefault();
         const data = Object.fromEntries(new FormData(e.target).entries());
-        const r = await fetch(`/api/auth/${mode}`, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-Cataphract-CSRF": "1" }, body: JSON.stringify(data) });
+        const { r, b } = await post(`/api/auth/${mode}`, data);
         if (r.ok) { location.reload(); return; }
-        const b = await r.json().catch(() => ({}));
-        document.getElementById("auth-err").textContent = typeof b.detail === "string" ? b.detail : "Please check the form";
+        if (b.detail?.mfa_required) { pending = { email: data.email, password: data.password }; go("mfa"); return; }
+        fail(b, "Please check the form");
       });
       el.querySelector("input")?.focus();
     };
@@ -538,17 +604,19 @@
         </div></div>
         <div class="card"><div class="card-h"><h2>Members</h2></div><div class="card-b">
           ${members.map((m) => `<div class="row" style="padding:5px 0"><span class="grow">${esc(m.email)}</span>
-            ${admin && m.id !== me.user.id ? `<select class="inp" style="width:110px;height:30px" data-role="${esc(m.id)}">${["viewer", "member", "admin", "owner"].map((r) => `<option ${r === m.role ? "selected" : ""}>${r}</option>`).join("")}</select>
+            ${admin && m.id !== me.user.id ? `<select class="inp" style="width:110px;height:30px" data-role="${esc(m.id)}" aria-label="Role of ${esc(m.email)}">${["viewer", "member", "admin", "owner"].map((r) => `<option ${r === m.role ? "selected" : ""}>${r}</option>`).join("")}</select>
+            ${m.managed ? `<button class="btn ghost" data-reset="${esc(m.id)}" title="Create a single-use link that sets a new password">Reset link</button>` : ""}
             <button class="btn ghost danger" data-rm="${esc(m.id)}">Remove</button>` : `<span class="tag">${esc(m.role)}</span>`}</div>`).join("")}
-          ${admin ? `<form id="add-member" class="row" style="margin-top:12px;flex-wrap:wrap"><input class="inp" name="email" type="email" placeholder="email" required style="flex:1 1 220px;min-width:0">
-            <select class="inp" name="role" style="width:110px"><option>member</option><option>viewer</option><option>admin</option></select>
-            <input class="inp" name="password" type="password" placeholder="initial password (new users)" autocomplete="new-password" style="flex:1 1 220px;min-width:0"><button class="btn">Add</button></form>` : ""}
+          ${admin ? `<form id="add-member" class="row" style="margin-top:12px;flex-wrap:wrap"><input class="inp" name="email" type="email" placeholder="email" aria-label="New member's email" required style="flex:1 1 220px;min-width:0">
+            <select class="inp" name="role" style="width:110px" aria-label="New member's role"><option>member</option><option>viewer</option><option>admin</option></select>
+            <input class="inp" name="password" type="password" placeholder="initial password (new users)" aria-label="Initial password, for new users" autocomplete="new-password" style="flex:1 1 220px;min-width:0"><button class="btn">Add</button></form>` : ""}
         </div></div>
       </div>
       <div class="card" style="margin-top:16px"><div class="card-h"><h2>Your account</h2><span class="small muted">${esc(me.user.email)}</span></div><div class="card-b">
-        <form id="change-pw" class="row" style="flex-wrap:wrap"><input class="inp" name="current_password" type="password" placeholder="current password" autocomplete="current-password" required style="flex:1 1 200px;min-width:0">
-          <input class="inp" name="new_password" type="password" placeholder="new password (12+ characters)" autocomplete="new-password" minlength="12" required style="flex:1 1 200px;min-width:0"><button class="btn">Change password</button></form>
-        <div class="hint">Changing your password signs out your other sessions.</div></div></div>
+        <form id="change-pw" class="row" style="flex-wrap:wrap"><input class="inp" name="current_password" type="password" placeholder="current password" aria-label="Current password" autocomplete="current-password" required style="flex:1 1 200px;min-width:0">
+          <input class="inp" name="new_password" type="password" placeholder="new password (12+ characters)" aria-label="New password" autocomplete="new-password" minlength="12" required style="flex:1 1 200px;min-width:0"><button class="btn">Change password</button></form>
+        <div class="hint">Changing your password signs out your other sessions.</div>
+        <div id="mfa-box" style="margin-top:16px;padding-top:14px;border-top:1px solid var(--line)"></div></div></div>
       <div class="card" style="margin-top:16px" id="billing-card"><div class="card-h"><h2>Plan &amp; usage</h2></div><div class="card-b small muted">Loading…</div></div>
       <div class="card" style="margin-top:16px" id="trust-card"><div class="card-h"><h2>Trust page &amp; badge</h2></div><div class="card-b small muted">Loading…</div></div>
       ${admin ? '<div class="card" style="margin-top:16px" id="tickets-card"><div class="card-h"><h2>Ticketing</h2></div><div class="card-b small muted">Loading…</div></div>' : ""}
@@ -566,6 +634,7 @@
     if (admin) { ssoCard(); keysCard(); ticketsCard(); }
     billingCard();
     trustCard();
+    mfaBox(me);
     document.getElementById("llm-toggle")?.addEventListener("change", async (e) => {
       try { me.settings = await api("/api/org/settings", { method: "PUT", body: JSON.stringify({ llm_enabled: e.target.checked }) }); toast(e.target.checked ? "LLM agents enabled" : "LLM agents disabled"); }
       catch (err) { toast(err.message); e.target.checked = !e.target.checked; }
@@ -586,10 +655,57 @@
       try { await api(`/api/org/members/${s.dataset.role}`, { method: "PUT", body: JSON.stringify({ role: s.value }) }); toast("Role updated"); } catch (err) { toast(err.message); viewSettings(); }
     };
     view.onclick = async (e) => {
+      const rs = e.target.closest("[data-reset]");
+      if (rs) {
+        try {
+          const r = await api(`/api/org/members/${rs.dataset.reset}/reset-link`, { method: "POST" });
+          const row = rs.closest(".row");
+          row.insertAdjacentHTML("afterend", `<div class="small" style="padding:4px 0 8px"><span class="muted">Single-use link, valid for one hour. Send it to the member privately:</span>
+            <input class="inp mono" readonly value="${esc(r.url)}" aria-label="Password reset link" style="width:100%;margin-top:4px"></div>`);
+          row.nextElementSibling.querySelector("input").select();
+        } catch (err) { toast(err.message); }
+        return;
+      }
       const b = e.target.closest("[data-rm]");
       if (!b || !confirm("Remove this member from the organization?")) return;
       try { await api(`/api/org/members/${b.dataset.rm}`, { method: "DELETE" }); toast("Removed"); viewSettings(); } catch (err) { toast(err.message); }
     };
+  }
+
+  /** Two-step sign-in with an authenticator app (TOTP). */
+  function mfaBox(me) {
+    const { api, esc, toast } = S();
+    const box = document.getElementById("mfa-box");
+    if (!box) return;
+    const on = !!me.user.mfa_enabled;
+    box.innerHTML = `<div class="row"><b class="grow">Two-step sign-in</b><span class="tag">${on ? "on" : "off"}</span></div>
+      <p class="small muted" style="margin:6px 0 10px;text-wrap:pretty">${on ? "Signing in with a password also asks for a code from your authenticator app." : "Ask for a code from an authenticator app (1Password, Google Authenticator, Authy…) after the password. Single sign-on is not affected."}</p>
+      <form id="mfa-form" class="row" style="flex-wrap:wrap">
+        <input class="inp" name="password" type="password" placeholder="current password" aria-label="Current password" autocomplete="current-password" required style="flex:1 1 200px;min-width:0">
+        ${on ? `<input class="inp mono" name="code" placeholder="6-digit code" aria-label="Authentication code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required style="flex:0 1 140px;min-width:0">` : ""}
+        <button class="btn">${on ? "Turn off" : "Set up"}</button></form>`;
+    box.querySelector("#mfa-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const data = Object.fromEntries(new FormData(e.target).entries());
+      try {
+        if (on) { await api("/api/auth/mfa/disable", { method: "POST", body: JSON.stringify(data) }); me.user.mfa_enabled = false; toast("Two-step sign-in is off"); mfaBox(me); return; }
+        const r = await api("/api/auth/mfa/setup", { method: "POST", body: JSON.stringify(data) });
+        box.innerHTML = `<b>Set up two-step sign-in</b>
+          <ol class="small" style="margin:8px 0 10px;padding-left:18px;line-height:1.6">
+            <li>In your authenticator app, add an account by key (or open the <a href="${esc(r.otpauth_uri)}">setup link</a> on this device).</li>
+            <li>Key: <code class="mono" style="user-select:all;word-break:break-all">${esc(r.secret.replace(/(.{4})/g, "$1 ").trim())}</code></li>
+            <li>Enter the code the app shows to confirm.</li></ol>
+          <form id="mfa-confirm" class="row" style="flex-wrap:wrap"><input class="inp mono" name="code" placeholder="6-digit code" aria-label="Authentication code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required style="flex:0 1 160px;min-width:0">
+            <button class="btn accent">Turn on</button><button class="btn ghost" type="button" id="mfa-cancel">Cancel</button></form>`;
+        box.querySelector("#mfa-cancel").onclick = () => mfaBox(me);
+        box.querySelector("#mfa-confirm").addEventListener("submit", async (ev) => {
+          ev.preventDefault();
+          try { await api("/api/auth/mfa/enable", { method: "POST", body: JSON.stringify({ code: new FormData(ev.target).get("code") }) }); me.user.mfa_enabled = true; toast("Two-step sign-in is on. Other sessions were signed out."); mfaBox(me); }
+          catch (err) { toast(err.message); }
+        });
+        box.querySelector("input").focus();
+      } catch (err) { toast(err.message); }
+    });
   }
 
   /** Public trust page and embeddable badge per website/API asset (opt-in, admins only). */

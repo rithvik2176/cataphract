@@ -1,5 +1,4 @@
 """A06:2025 Insecure Design."""
-import asyncio
 import re
 
 from .base import INFORMATIONAL, NOT_ASSESSABLE, POTENTIAL, Check, V

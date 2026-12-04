@@ -98,19 +98,23 @@ real scanning primitives — none generate free text:</p>
 <li><strong>API</strong> — object-level authorization (IDOR) across identities on discovered object routes
   (spec-based API scans use the dedicated API engine's BOLA/BFLA instead).</li>
 <li><strong>Code</strong> — correlates repository analysis findings (missing authorization) to live routes to raise
-  their probe priority; it confirms nothing on its own.</li>
+  their probe priority; it confirms nothing on its own. <em>Not yet connected:</em> web assets are not linked
+  to repositories, so web scans run without repository findings and this agent has no effect today.</li>
 </ul>
 <h2 id="attack-paths-and-regression">Attack paths and regression</h2>
 <p>Confirmed outcomes are ranked into <strong>attack paths</strong> (entry point → goal), scored by
-impact × evidence × exposure, so the most serious attack leads. A confirmed outcome can also be saved
-as a <strong>recipe</strong> and replayed on a later scan for <strong>security regression testing</strong>: the exact
-deterministic probe re-runs and reports whether the issue is still present (a regression) or now
-fixed.</p>
+impact × evidence × exposure, so the most serious attack leads.</p>
+<p><strong>Security regression testing.</strong> When you rescan an asset with test identities, the confirmations
+from the most recent earlier scan of that asset are replayed as <strong>recipes</strong>: the exact deterministic
+probe re-runs with the identities of the same names, and each one is reported as <em>still present</em>,
+<em>fixed</em> or <em>inconclusive</em> (for example, when an identity it needs is no longer supplied). Up to ten
+are re-tested per scan, within the scan's request budget. The results appear under <strong>Regression
+check</strong> in the Attack simulation tab.</p>
 <h2 id="safety">Safety</h2>
 <p>Simulation reuses the scanner's safety model in full:</p>
 <ul>
-<li><strong>Scope</strong>: every probe goes through the origin-pinned, SSRF-safe scan client; off-origin URLs are
-  refused.</li>
+<li><strong>Scope</strong>: every probe goes through the SSRF-safe scan client, and the probe itself refuses any URL
+  whose scheme, host or port differs from the scan target's origin.</li>
 <li><strong>Read-only by default</strong>: probes send only <code>GET</code>/<code>HEAD</code>. Any write-based test stays behind the
   existing opt-ins.</li>
 <li><strong>Budget, rate and timeout</strong>: the simulation spends a bounded sub-budget of the scan's request

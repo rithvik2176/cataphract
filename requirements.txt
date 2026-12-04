@@ -1,3 +1,4 @@
+# Runtime dependencies only: the production image installs this file. Tests and labs: requirements-dev.txt.
 fastapi>=0.110
 uvicorn[standard]>=0.27
 httpx>=0.27
@@ -8,18 +9,13 @@ anthropic>=2.0
 cryptography>=42
 pyjwt[crypto]>=2.8
 tree-sitter-language-pack>=0.7
-pytest>=8,<9
 # Semgrep and Ruff are installed into a separate tools venv (.venv-tools) because
 # Semgrep pins OpenTelemetry versions that conflict with FastAPI. See run.ps1.
 dnspython>=2.6
 psycopg[binary]>=3.2
 psycopg_pool>=3.2
-# Test labs (testlab/graphql_lab.py) and their unit tests
-graphql-core==3.2.5
 # Phase 3: Cloud Security division (AWS, read-only)
 boto3>=1.34
-# Tests: moto mocks AWS for the cloud division suite
-moto[s3,iam,ec2,sts,cloudtrail,kms,rds]>=5.0
 # Browser-based testing (Professional+). After install: python -m playwright install chromium
 playwright>=1.45
 # Documentation site build (frontend/site/build.py renders docs/*.md)

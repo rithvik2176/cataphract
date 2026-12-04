@@ -11,7 +11,7 @@ from typing import Dict, List, Optional, Set
 
 import httpx
 
-from .. import config, store
+from .. import background, config, store
 from ..models import ScanConfig
 from ..net import SafeClient, TargetError, host_allowed
 from . import discovery as disc
@@ -117,7 +117,7 @@ class AsmRunner:
         self.running.add(did)
         store.x("INSERT INTO asm_runs (id, org_id, domain_id, status, started, log) VALUES (?,?,?,?,?,?)",
                 (rid, org_id, did, "running", time.time(), json.dumps([f"trigger: {trigger}"])))
-        asyncio.get_running_loop().create_task(self._run(dom, rid, overrides))
+        background.spawn(self._run(dom, rid, overrides))
         return rid
 
     async def run_task(self, org_id: str, did: str, rid: str):

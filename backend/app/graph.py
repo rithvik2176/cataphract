@@ -18,7 +18,6 @@ Rules:
 """
 from __future__ import annotations
 
-import json
 from typing import Dict, List, Optional, Tuple
 
 from . import db, store

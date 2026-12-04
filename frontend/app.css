@@ -66,6 +66,7 @@ input, textarea { caret-color: var(--intaglio); }
 ::-webkit-scrollbar { width: 11px; height: 11px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 0; border: 3px solid var(--bg); }
+::-webkit-scrollbar-corner { background: transparent; }  /* default is a white square where two scrollbars meet */
 .mono { font-family: var(--mono); font-size: 12.5px; }
 .muted { color: var(--muted); }
 .dim { color: var(--dim); }
@@ -226,7 +227,9 @@ details.adv[open] summary svg { transform: rotate(90deg); }
 .stats { display: flex; gap: 22px; margin-top: 10px; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
 .stats b { color: var(--fg); font-family: var(--mono); font-weight: 600; }
 
-.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line-2); margin-bottom: 20px; overflow-x: auto; }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line-2); margin-bottom: 20px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.tabs::-webkit-scrollbar { height: 5px; }
+.tabs::-webkit-scrollbar-thumb { border: 0; }
 .tab { padding: 10px 14px; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; font-weight: 600; white-space: nowrap; transition: color .15s var(--ease), border-color .2s var(--ease); }
 .tab:hover { color: var(--fg); }
 .tab.active { color: var(--intaglio); border-bottom-color: var(--intaglio); }
@@ -402,6 +405,8 @@ details.adv[open] summary svg { transform: rotate(90deg); }
 .auth-card h2 { margin: 0 0 16px; font-size: 19px; letter-spacing: -.01em; color: var(--fg); }
 .auth-card .lbl { margin-top: 12px; }
 .auth-err { color: var(--err); font-size: 13px; min-height: 18px; margin-top: 8px; }
+.auth-ok { color: var(--ok); margin: 8px 0; text-wrap: pretty; }
+.auth-ok:empty { display: none; }
 .who { display: flex; align-items: center; gap: 9px; }
 .who .btn { padding: 0 8px; }
 .avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--intaglio-tint); color: var(--intaglio); display: grid; place-items: center; font-weight: 750; flex: none; }

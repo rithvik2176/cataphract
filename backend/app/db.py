@@ -10,7 +10,6 @@ Rows are always returned as plain dicts.
 from __future__ import annotations
 
 import json
-import re
 import sqlite3
 import threading
 from typing import Any, Dict, List, Optional, Sequence
@@ -104,7 +103,7 @@ class Database:
     def add_column(self, table: str, coldef: str):
         name = coldef.split()[0]
         if name not in self.columns(table):
-            self.execute(f"ALTER TABLE {table} ADD COLUMN {coldef}")
+            self.execute(self.ddl(f"ALTER TABLE {table} ADD COLUMN {coldef}"))
 
     def ping(self) -> bool:
         return bool(self.query("SELECT 1 AS ok"))

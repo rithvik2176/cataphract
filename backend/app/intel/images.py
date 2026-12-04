@@ -86,8 +86,9 @@ class Registry:
         self.base = f"https://{registry}"
         self.repo = repository
         self.token: Optional[str] = None
+        from ..net import PinnedTransport  # registry, token realm and blob storage hosts are all checked and pinned
         self.client = httpx.AsyncClient(timeout=httpx.Timeout(30, read=120), follow_redirects=False,
-                                        headers={"User-Agent": config.USER_AGENT})
+                                        headers={"User-Agent": config.USER_AGENT}, transport=PinnedTransport())
 
     async def close(self):
         await self.client.aclose()

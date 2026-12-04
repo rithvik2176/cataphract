@@ -34,7 +34,7 @@ def _ts(t):
 
 def to_json(doc):
     out = {k: v for k, v in doc.items() if k != "events"}
-    out["report_generated"] = dt.datetime.now().isoformat()
+    out["report_generated"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     out["owasp_catalog"] = _catalog(doc)
     return json.dumps(out, indent=2, default=str)
 
@@ -178,7 +178,7 @@ pre{{background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:8px;white-
 <table>{na_rows}</table>
 <h2>6. Methodology & limitations</h2>
 <p class="disclaimer">This report was produced by an automated, non-destructive external scanner. Payloads are inert markers, syntax probes and arithmetic canaries; time-based SQL injection probes (a few seconds of delay, sequential, on at most six inputs) are the only timing tests, and no data-modifying or denial-of-service tests were executed. Confirmed findings whose proof is a response indicator were replayed once at the end of the scan and downgraded if the indicator did not return. Attack chains are correlations of this scan's findings; steps marked hypothesis were not performed. <b>Confirmed</b> findings were verified automatically with evidence. <b>Needs verification</b> findings are indicators that require manual confirmation. Automated scanning cannot prove the absence of vulnerabilities; business-logic, authorization between roles and internal controls require manual testing. CVSS v3.1 base scores are estimates for the observed issue class and should be adjusted to the environment. Only scan systems you own or are explicitly authorised to test.</p>
-<p class="small">{(e(brand.get("footer") or ("Prepared by " + brand["name"])) + " · ") if brand else ""}Generated {e(dt.datetime.now().strftime('%Y-%m-%d %H:%M'))}</p>
+<p class="small">{(e(brand.get("footer") or ("Prepared by " + brand["name"])) + " · ") if brand else ""}Generated {e(dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"))}</p>
 </div></body></html>"""
 
 

@@ -40,6 +40,11 @@ def init():
     db.database().script(SCHEMA)
 
 
+def _client() -> httpx.AsyncClient:
+    from .net import PinnedTransport  # Jira's host is customer-chosen: connect only to the address that was checked
+    return httpx.AsyncClient(timeout=20, transport=PinnedTransport())
+
+
 async def _check_jira(base: str) -> str:
     from .net import TargetError, validate_url
     base = base.strip().rstrip("/")
@@ -113,7 +118,7 @@ async def create(org_id: str, iid: str, scan: Dict, f: Dict, client: Optional[ht
     title = f"[{(f.get('severity') or 'info').upper()}] {f.get('title', 'Security finding')}"[:240]
     text = body_text(f, scan)
     own = client is None
-    client = client or httpx.AsyncClient(timeout=20)
+    client = client or _client()
     try:
         p, cfg, tok = integ["provider"], integ["config"], integ["token"]
         if p == "github":
@@ -187,7 +192,7 @@ async def sync_one(t: Dict, client: httpx.AsyncClient) -> Optional[str]:
 
 async def sync_due(client: Optional[httpx.AsyncClient] = None, min_age_s: int = 900) -> int:
     own = client is None
-    client = client or httpx.AsyncClient(timeout=20)
+    client = client or _client()
     n = 0
     try:
         for t in store.q("SELECT * FROM finding_tickets WHERE status<>'done' AND (synced IS NULL OR synced < ?) LIMIT 50",

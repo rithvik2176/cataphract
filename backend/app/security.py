@@ -111,8 +111,8 @@ def _th(token: str) -> str:
 def create_session(user_id: str, org_id: str, ip: str, ua: str, method: str = "password") -> str:
     token = secrets.token_urlsafe(32)
     now = time.time()
-    store.x("INSERT INTO sessions (token_hash, user_id, org_id, created, expires, ip, ua, method) VALUES (?,?,?,?,?,?,?,?)",
-            (_th(token), user_id, org_id, now, now + config.SESSION_HOURS * 3600, ip, ua[:200], method))
+    store.x("INSERT INTO sessions (token_hash, user_id, org_id, created, expires, ip, ua, method, last_seen) VALUES (?,?,?,?,?,?,?,?,?)",
+            (_th(token), user_id, org_id, now, now + config.SESSION_HOURS * 3600, ip, ua[:200], method, now))
     store.x("DELETE FROM sessions WHERE expires < ?", (now,))
     return token
 
@@ -146,12 +146,20 @@ def principal_from_request(request: Request) -> Optional[Principal]:
     token = request.cookies.get(SESSION_COOKIE)
     if not token or len(token) > 200:
         return None
-    row = store.q("""SELECT s.user_id, s.org_id, s.expires, s.method, u.email, u.name, u.disabled, m.role, o.name AS org_name, o.settings
+    row = store.q("""SELECT s.user_id, s.org_id, s.expires, s.method, s.created, s.last_seen, u.email, u.name, u.disabled, m.role, o.name AS org_name, o.settings
                      FROM sessions s JOIN users u ON u.id=s.user_id
                      JOIN memberships m ON m.user_id=s.user_id AND m.org_id=s.org_id
                      JOIN orgs o ON o.id=s.org_id WHERE s.token_hash=?""", (_th(token),), one=True)
-    if not row or row["expires"] < time.time() or row["disabled"]:
+    now = time.time()
+    if not row or row["expires"] < now or row["disabled"]:
         return None
+    if config.SESSION_IDLE_MINUTES > 0:
+        seen = row["last_seen"] or row["created"]
+        if now - seen > config.SESSION_IDLE_MINUTES * 60:
+            store.x("DELETE FROM sessions WHERE token_hash=?", (_th(token),))
+            return None
+        if now - seen > 60:  # refresh at most once a minute, so requests do not each write
+            store.x("UPDATE sessions SET last_seen=? WHERE token_hash=?", (now, _th(token)))
     sso_cfg = (store.jload(row["settings"], {}) or {}).get("sso") or {}
     if sso_cfg.get("enabled") and sso_cfg.get("enforce") and row["method"] != f"sso:{row['org_id']}" and row["role"] != "owner":
         return None  # org requires SSO: password sessions (except owner break-glass) are not accepted
