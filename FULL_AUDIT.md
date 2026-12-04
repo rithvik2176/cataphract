@@ -5,10 +5,9 @@
 gating, simulation, workers, authentication, integrations and code-security rules. Everything ran against local labs
 (`testlab/vuln_lab.py`, `testlab/sim_lab.py`) and a throwaway data directory.
 
-**Result:** 348 tests pass on SQLite (up from 322). That includes 26 new tests for this branch, in
-`tests/test_full_audit.py` and `tests/test_auth_recovery.py`. The CI lint selection, `node --check`, the reference
-check and the docs-freshness test are clean. PostgreSQL was not run locally because Docker was not running; the
-`backend-postgres` CI job covers it on the PR.
+**Result:** 348 tests pass on both SQLite and PostgreSQL 16 (up from 322). That includes 26 new tests for this
+branch, in `tests/test_full_audit.py` and `tests/test_auth_recovery.py`. The CI lint selection, `node --check`, the
+reference check and the docs-freshness test are clean.
 
 Items from `STABILIZATION_AUDIT.md` are named by their IDs there. The audit's open items are now:
 - **fixed:** everything in the first table;
