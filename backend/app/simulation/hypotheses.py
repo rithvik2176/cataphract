@@ -7,7 +7,7 @@ by a real request/response; only then does the engine emit or upgrade a finding.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 # Hypothesis kinds the deterministic agents raise.
 UNAUTH_ACCESS = "unauth_access"          # an authenticated route is reachable with no session

@@ -1,7 +1,6 @@
 """Repository providers: GitHub App, GitLab (project access token) and local git."""
 from __future__ import annotations
 
-import json
 import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple

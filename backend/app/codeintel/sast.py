@@ -110,6 +110,16 @@ RULES: List[Rule] = [
       "high", "CWE-798", "auth", "session", "Known or short session secrets let attackers forge or tamper with sessions.",
       "Generate a random 32+ byte secret per environment and load it from the environment or a secret manager.",
       "app.config['SECRET_KEY'] = os.environ['SECRET_KEY']", flags=re.I | re.S),
+    R("named-signing-key", "Signing secret hard-coded in a named variable", PY + JS + GO + JAVA,
+      # Long, word-like secrets in custom names (SESSION_SECRET = "acme-shop-dev-signing-key-2024") that the rules above
+      # miss. Short SECRET_KEY values are left to session-hardcoded-secret; env-var *names* ("JWT_SECRET") are not values.
+      r"(?<![\w.])(?!secret_key\b)[A-Za-z_]*(?:secret|signing_?key|jwt_?key|hmac_?key|token_?key)[A-Za-z_]*(?<!name)(?<!path)(?<!file)(?<!url)(?<!id)(?<!arn)(?<!ref)(?<!env)(?<!header)(?<!field)(?<!type)\s*(?::=|=|:)\s*"
+      r"[\"'](?!(?-i:[A-Z0-9_]+)[\"'])(?=[^\"'\n]*[A-Za-z])[^\"'\n\s]{16,128}[\"']",
+      "high", "CWE-798", "auth", "session",
+      "A signing secret in the source is known to everyone with the code or its history, who can then forge sessions or tokens.",
+      "Load the secret from the environment or a secret manager at runtime, and rotate the exposed value.",
+      "SESSION_SECRET = os.environ['SESSION_SECRET']",
+      unless_near=r"process\.env|os\.environ|getenv|example|placeholder|your[-_ ]"),
     R("cookie-flags-disabled", "Session cookie protection explicitly disabled", PY + JS,
       r"SESSION_COOKIE_(?:SECURE|HTTPONLY)\s*=\s*False|CSRF_COOKIE_SECURE\s*=\s*False|httpOnly\s*:\s*false|(?<![\w.])secure\s*:\s*false",
       "medium", "CWE-1004", "auth", "session", "Cookies become readable by scripts or are sent over plain HTTP.",

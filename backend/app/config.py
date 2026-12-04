@@ -41,6 +41,9 @@ WORK_DIR = DATA_DIR / "worktrees"      # isolated per-job worktrees
 # SSRF guard: private / loopback / link-local targets are refused unless enabled.
 ALLOW_PRIVATE = _flag("CATAPHRACT_ALLOW_PRIVATE", "OWASPSCAN_ALLOW_PRIVATE")
 MAX_CONCURRENT_SCANS = int(_env("CATAPHRACT_MAX_SCANS", "OWASPSCAN_MAX_SCANS", default="3"))
+# Fair share: no organization holds more than this many scan slots (in-process) or running queue tasks (workers) at
+# once, so one tenant's batch cannot starve the others. Queued work beyond it waits for that organization's own slots.
+MAX_TASKS_PER_ORG = max(1, int(_env("CATAPHRACT_MAX_TASKS_PER_ORG", default="2")))
 USER_AGENT = _env("CATAPHRACT_UA", "OWASPSCAN_UA", default="Cataphract/2.0 (authorized security assessment)")
 OSV_ENABLED = _env("CATAPHRACT_OSV", "OWASPSCAN_OSV", default="1") == "1"
 OSV_API = _env("CATAPHRACT_OSV_API", default="https://api.osv.dev/v1").rstrip("/")
@@ -133,6 +136,8 @@ OPEN_SIGNUP = _flag("CATAPHRACT_OPEN_SIGNUP")
 REQUIRE_VERIFIED_TARGETS = _env("CATAPHRACT_REQUIRE_VERIFIED_TARGETS") == "1" if _env("CATAPHRACT_REQUIRE_VERIFIED_TARGETS") \
     else (OPEN_SIGNUP or _flag("CATAPHRACT_BILLING"))
 SESSION_HOURS = int(_env("CATAPHRACT_SESSION_HOURS", default="12"))
+# A session unused for this long is signed out, whatever its absolute lifetime (0 turns the idle limit off).
+SESSION_IDLE_MINUTES = int(_env("CATAPHRACT_SESSION_IDLE_MINUTES", default="120"))
 MASTER_KEY = _env("CATAPHRACT_MASTER_KEY")  # Fernet key; generated into DATA_DIR if unset
 PUBLIC_URL = _env("CATAPHRACT_PUBLIC_URL", default="http://127.0.0.1:8000")
 

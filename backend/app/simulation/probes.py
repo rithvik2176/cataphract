@@ -8,7 +8,7 @@ confirmation can be reproduced and can never be fabricated.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Dict, List
 from urllib.parse import urlsplit
 
 from ..checks.base import similarity
@@ -68,6 +68,10 @@ async def request_as(ctx, method: str, url: str, identity, cfg_headers: Dict[str
     jar is not attached, so an 'anonymous' probe is genuinely unauthenticated and identity A never
     carries identity B's session.
     """
+    sp, op = urlsplit(url), urlsplit(ctx.origin)
+    if (sp.scheme, sp.hostname, sp.port) != (op.scheme, op.hostname, op.port):
+        ctx.log(f"Attack simulation refused an off-origin URL: {url[:120]}", "warn")
+        return None              # probes never leave the scanned origin
     headers = dict(getattr(identity, "headers", {}) or {})
     for k in cfg_headers or {}:
         if k not in headers and not any(h.lower() == k.lower() for h in headers):
@@ -85,22 +89,36 @@ def _denied(resp) -> bool:
                                  or (resp.status in (301, 302, 303, 307, 308)))
 
 
-async def probe_unauth_access(ctx, url: str, authed_identity, cfg_headers) -> Outcome:
-    """Confirmed when the same resource an authenticated identity sees is also served to no session."""
+async def probe_unauth_access(ctx, url: str, identities, cfg_headers) -> Outcome:
+    """Confirmed only with a contrast: the application refuses (401/403) at least one signed-in identity, which proves
+    the route is meant to be protected, yet an anonymous request receives the content an entitled identity sees.
+    A route that answers everyone alike may simply be public, so that is reported as inconclusive, never confirmed."""
     ev: List[Evidence] = []
-    authed = await request_as(ctx, "GET", url, authed_identity, cfg_headers)
     anon = await request_as(ctx, "GET", url, _Anon(), cfg_headers)
-    if authed is None or anon is None:
+    if anon is None:
         return Outcome(INCONCLUSIVE, "No response to compare.", ev)
-    ev.append(Evidence("authenticated", "GET", url, authed_identity.name, authed.status, len(authed.body)))
-    ev.append(Evidence("anonymous", "GET", url, "anonymous", anon.status, len(anon.body),
-                        note="no session / no credentials"))
-    if not _accessible(authed):
-        return Outcome(INCONCLUSIVE, "The authenticated identity could not load the resource either.", ev)
-    if _accessible(anon) and similarity(authed.text, anon.text) >= 0.9:
-        return Outcome(CONFIRMED, "An unauthenticated request received the same protected content as an "
-                                  "authenticated one.", ev)
-    return Outcome(REFUTED, "The resource is withheld from unauthenticated requests.", ev)
+    ev.append(Evidence("anonymous", "GET", url, "anonymous", anon.status, len(anon.body), note="no session / no credentials"))
+    entitled, refused = [], []
+    for ident in identities:
+        r = await request_as(ctx, "GET", url, ident, cfg_headers)
+        if r is None:
+            continue
+        if _accessible(r):
+            entitled.append((ident, r))
+            ev.append(Evidence("entitled", "GET", url, ident.name, r.status, len(r.body)))
+        elif r.status in (401, 403):
+            refused.append((ident, r))
+            ev.append(Evidence("refused", "GET", url, ident.name, r.status, len(r.body), note="the application refuses this identity"))
+    if not entitled:
+        return Outcome(INCONCLUSIVE, "No identity could load the resource, so there is nothing to compare.", ev)
+    if not (_accessible(anon) and any(similarity(r.text, anon.text) >= 0.9 for _, r in entitled)):
+        return Outcome(REFUTED, "The resource is withheld from unauthenticated requests.", ev)
+    if not refused:
+        return Outcome(INCONCLUSIVE, "Anonymous requests receive the same content as every signed-in identity. It may be public "
+                                     "by design: no identity was refused, so nothing shows the route is meant to be protected.", ev)
+    who, by = entitled[0][0].name, refused[0][0].name
+    return Outcome(CONFIRMED, f"The application refuses {by} (status {refused[0][1].status}) but serves an anonymous request the "
+                              f"same content {who} is entitled to: the authorization check is skipped when there is no session.", ev)
 
 
 async def probe_cross_identity(ctx, url: str, owner, attacker, cfg_headers) -> Outcome:
@@ -112,6 +130,8 @@ async def probe_cross_identity(ctx, url: str, owner, attacker, cfg_headers) -> O
     anon = await request_as(ctx, "GET", url, _Anon(), cfg_headers)
     if o is None or a is None or anon is None:
         return Outcome(INCONCLUSIVE, "No response to compare.", ev)
+    if dict(owner.headers) == dict(attacker.headers):
+        return Outcome(INCONCLUSIVE, f"{owner.name} and {attacker.name} use the same credentials; they are not distinct users.", ev)
     ev.append(Evidence("owner", "GET", url, owner.name, o.status, len(o.body)))
     ev.append(Evidence("attacker", "GET", url, attacker.name, a.status, len(a.body)))
     ev.append(Evidence("anonymous", "GET", url, "anonymous", anon.status, len(anon.body)))
@@ -128,8 +148,14 @@ async def probe_cross_identity(ctx, url: str, owner, attacker, cfg_headers) -> O
 
 
 async def probe_vertical_escalation(ctx, url: str, low_identity, admin_identity, cfg_headers) -> Outcome:
-    """Confirmed when a non-administrative identity reaches an administrative resource."""
+    """Confirmed only against an administrator baseline: an administrator identity loads the resource, anonymous
+    requests are refused (so it is privileged), and a non-administrative identity receives the same content. Without
+    an administrator identity there is nothing to compare with, so no confirmation is possible (a signed-in user's
+    own pages would otherwise look exactly like escalation)."""
     ev: List[Evidence] = []
+    if admin_identity is None:
+        return Outcome(INCONCLUSIVE, "No administrator identity was configured to compare against, so escalation "
+                                     "cannot be confirmed (add one with an administrative role).", ev)
     low = await request_as(ctx, "GET", url, low_identity, cfg_headers)
     anon = await request_as(ctx, "GET", url, _Anon(), cfg_headers)
     if low is None:
@@ -137,25 +163,20 @@ async def probe_vertical_escalation(ctx, url: str, low_identity, admin_identity,
     ev.append(Evidence("non-admin", "GET", url, low_identity.name, low.status, len(low.body)))
     ev.append(Evidence("anonymous", "GET", url, "anonymous", anon.status if anon else 0,
                         len(anon.body) if anon else 0))
-    admin = None
-    if admin_identity is not None:
-        admin = await request_as(ctx, "GET", url, admin_identity, cfg_headers)
-        if admin is not None:
-            ev.append(Evidence("admin", "GET", url, admin_identity.name, admin.status, len(admin.body)))
+    admin = await request_as(ctx, "GET", url, admin_identity, cfg_headers)
+    if admin is not None:
+        ev.append(Evidence("admin", "GET", url, admin_identity.name, admin.status, len(admin.body)))
     if not _accessible(low):
         return Outcome(REFUTED, f"The administrative resource is withheld from {low_identity.name} "
                                 f"(status {low.status}).", ev)
-    # low got in. If an admin baseline exists it must match; otherwise anon must be denied (so the
-    # route really is privileged) to avoid flagging a public page an admin-pattern URL happens to match.
-    if admin is not None and _accessible(admin):
-        if similarity(low.text, admin.text) >= 0.85:
-            return Outcome(CONFIRMED, f"{low_identity.name} (non-admin) received the same administrative "
-                                      f"content as {admin_identity.name}.", ev)
-        return Outcome(INCONCLUSIVE, "The non-admin response differs from the admin view.", ev)
-    if _denied(anon):
-        return Outcome(CONFIRMED, f"{low_identity.name} (non-admin) reached an administrative resource that "
-                                  f"is withheld from anonymous requests.", ev)
-    return Outcome(INCONCLUSIVE, "Could not establish that the resource is privileged.", ev)
+    if admin is None or not _accessible(admin):
+        return Outcome(INCONCLUSIVE, f"{admin_identity.name} could not load the resource, so there is no administrative view to compare.", ev)
+    if not _denied(anon):
+        return Outcome(INCONCLUSIVE, "Anonymous requests are not refused either; the resource may not be privileged.", ev)
+    if similarity(low.text, admin.text) >= 0.9:
+        return Outcome(CONFIRMED, f"{low_identity.name} (non-admin) received the same administrative content as "
+                                  f"{admin_identity.name}, while anonymous requests are refused.", ev)
+    return Outcome(INCONCLUSIVE, "The non-admin response differs from the administrator's view.", ev)
 
 
 class _Anon:

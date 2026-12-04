@@ -123,16 +123,33 @@
         <span class="ap-status proven">confirmed</span><h2>${esc(h.title)}</h2></div>
         <div class="card-b"><p style="margin:0 0 8px">${esc(o.detail)}</p>
         <table class="mini"><thead><tr><th>identity</th><th>request</th><th>status</th><th>bytes</th></tr></thead><tbody>
-        ${(o.evidence || []).map((e) => `<tr><td>${esc(e.identity)}</td><td class="mono small">${esc(e.method)} ${esc(e.url)}</td><td>${e.status}</td><td>${e.length}</td></tr>`).join("")}
+        ${(o.evidence || []).map((e) => `<tr><td>${esc(e.identity)}</td><td class="mono small">${esc(e.method)} ${esc(e.url)}</td><td>${esc(e.status)}</td><td>${esc(e.length)}</td></tr>`).join("")}
         </tbody></table></div></div>`;
     }).join("");
 
     const hypo = (sim.hypothetical || []).map((r) => `<li class="small muted">${esc(r.hypothesis.title)} — <b>${esc(r.outcome.result)}</b>: ${esc(r.outcome.detail)}</li>`).join("");
+    const skippedMsg = { budget: "Live probing was skipped: the scan's request budget was spent before the simulation ran. Rescan with a larger budget.",
+      no_identities: "No test identities were configured, so only the surface model was built." }[sim.skipped] || "";
+    const notes = [skippedMsg, ...(sim.notes || [])].filter(Boolean);
+    const notesCard = notes.length ? `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>Not tested</h2></div><div class="card-b"><ul style="margin:0">${notes.map((n) => `<li class="small">${esc(n)}</li>`).join("")}</ul></div></div>` : "";
+    const reg = sim.regression;
+    const regState = { regression: "still present", fixed: "fixed", inconclusive: "inconclusive" };
+    const regCard = reg && (reg.results || []).length ? `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>Regression check</h2>
+        <span class="small muted">${reg.previous_scan ? `re-tested from <a href="#/scan/${esc(reg.previous_scan)}">the previous scan</a>` : "re-tested from the previous scan"}</span></div>
+      <div class="card-b"><p class="small muted" style="margin:0 0 8px">Each authorization failure the previous scan of this asset confirmed was replayed with the same probe:
+        <b>${Number(reg.regressions) || 0}</b> still present, <b>${Number(reg.fixed) || 0}</b> fixed, <b>${Number(reg.inconclusive) || 0}</b> inconclusive.</p>
+      <table class="mini"><thead><tr><th>issue</th><th>route</th><th>result</th></tr></thead><tbody>
+      ${reg.results.map((x) => `<tr><td>${esc(x.title)}</td><td class="mono small">${esc(x.route)}</td><td>${esc(regState[x.state] || x.state)}</td></tr>`).join("")}
+      </tbody></table></div></div>` : "";
 
     body.innerHTML = `<p class="small muted" style="margin:0 0 14px">The engine derives prioritised attack hypotheses from the application model and confirms or refutes each with deterministic, read-only, origin-pinned probes. Confirmed results are proven with the recorded requests shown; hypotheses that were not confirmed are listed separately and are never presented as findings.</p>
       ${modelCard}
+      ${notesCard}
+      ${regCard}
       ${sim.paths && sim.paths.length ? `<h2 class="sec">Prioritised attack paths</h2>${paths}` : ""}
-      ${confirmed ? `<h2 class="sec">Confirmed (evidence-backed)</h2>${confirmed}` : `<div class="card"><div class="empty">No authorization failure was confirmed by live probing${(c.identities || 0) <= 1 ? " (no test identities were configured, so only the surface model was built)" : ""}.</div></div>`}
+      ${confirmed ? `<h2 class="sec">Confirmed (evidence-backed)</h2>${confirmed}`
+        : sim.skipped ? ""  /* the "Not tested" card above already says why nothing was probed */
+        : `<div class="card"><div class="empty">No authorization failure was confirmed by live probing.</div></div>`}
       ${hypo ? `<h2 class="sec">Probed but not confirmed</h2><ul>${hypo}</ul>` : ""}`;
   }
 

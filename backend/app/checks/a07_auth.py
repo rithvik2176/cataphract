@@ -2,7 +2,7 @@
 import base64
 import json
 import re
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode
 
 from ..net import parse_set_cookie
 from .base import CONFIRMED, INFORMATIONAL, NOT_ASSESSABLE, POTENTIAL, Check, V, default_value, rand_token, similarity

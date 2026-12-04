@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from . import entitlements, security, store
 from .repos import gitops, providers
-from .remediation import agents, llm, mapping
+from .remediation import agents, llm
 from .repos import policy as repo_policy
 from .remediation.orchestrator import get_jobs
 

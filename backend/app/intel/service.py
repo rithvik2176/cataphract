@@ -6,12 +6,11 @@ subscribed to the `exploited` event. The first-ever load of the catalog never al
 """
 from __future__ import annotations
 
-import asyncio
 import logging
 import time
 from typing import Dict, List, Optional
 
-from .. import config, store
+from .. import background, config, store
 from . import feeds
 
 log = logging.getLogger("cataphract.intel")
@@ -37,7 +36,7 @@ def start_dep_scan(org_id: str, repo_id: str) -> Optional[str]:
         taskqueue.enqueue("dep_scan", org_id, sid, {"repo_id": repo_id})
     else:
         _running.add(repo_id)  # claim before the task starts so a second request is refused
-        asyncio.get_running_loop().create_task(run_dep_scan(org_id, sid, repo_id))
+        background.spawn(run_dep_scan(org_id, sid, repo_id))
     return sid
 
 
@@ -77,7 +76,7 @@ def start_image_scan(org_id: str, image: str) -> Optional[str]:
     if taskqueue.distributed():
         taskqueue.enqueue("image_scan", org_id, sid, {})
     else:
-        asyncio.get_running_loop().create_task(run_image_scan(org_id, sid))
+        background.spawn(run_image_scan(org_id, sid))
     return sid
 
 

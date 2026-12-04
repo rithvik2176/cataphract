@@ -11,6 +11,14 @@ from . import assets, db, entitlements
 
 AI_REDTEAM_PROBES = 60  # AI assessments above this many probes are billed as extended red-team assessments
 
+# Plan-gated depth inside a web scan. Every org-owned web scan carries the granted subset in scan.meta["features"];
+# ScanContext.feature() fails closed when an org-owned scan has none (see checks/base.py).
+WEB_FEATURES = ("web.control_validation", "web.attack_chains", "web.attack_surface_map", "web.attack_simulation")
+
+
+def web_features(org_id: str) -> list:
+    return [c for c in WEB_FEATURES if entitlements.has(org_id, c)]
+
 
 def plan_scan(org_id: str, cfg, profile: Optional[str] = None, quota: bool = True) -> Dict:
     """Server-side gate for every scan (API-started or scheduled): capability, depth limits, monthly quota and
@@ -37,16 +45,17 @@ def plan_scan(org_id: str, cfg, profile: Optional[str] = None, quota: bool = Tru
     else:
         prof = assets.web_profile(cfg, profile, org_id)
         entitlements.require(org_id, assets.PROFILES[prof]["capability"])
+        if getattr(cfg, "identities", None):
+            # Test identities only drive active attack simulation: refuse them rather than ignore them silently.
+            entitlements.require(org_id, "web.attack_simulation")
         out = {"division": "web", "asset_kind": "website", "profile": prof, "op": assets.PROFILES[prof]["op"], "tools": []}
-        out["features"] = [c for c in ("web.control_validation", "web.attack_chains",
-                                        "web.attack_surface_map", "web.attack_simulation")
-                            if entitlements.has(org_id, c)]
         from .tools import nuclei
         if prof in ("advanced", "authenticated") and nuclei.available() and entitlements.has(org_id, "web.nuclei"):
             out["tools"].append("nuclei")
         from . import browser
         if prof in ("advanced", "authenticated") and browser.available() and entitlements.has(org_id, "web.browser_testing"):
             out["tools"].append("browser")
+    out["features"] = web_features(org_id)  # every scan kind: chains etc. are gated the same way for API and AI scans
     if not quota:
         return out
     entitlements.check_scan_quota(org_id, out["division"])

@@ -10,7 +10,7 @@ from __future__ import annotations
 import ast
 import re
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Optional, Tuple
 
 HTTP_VERBS = {"get", "post", "put", "delete", "patch", "head", "options"}
 NON_SOURCE_ANN = re.compile(r"\b(Request|Response|BackgroundTasks|Session|AsyncSession|WebSocket|HTTPConnection|Connection)\b")

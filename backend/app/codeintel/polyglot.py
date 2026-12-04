@@ -3,7 +3,7 @@ extraction for Express/Koa/Next, Spring, Laravel, Gin and Rails-style routers.""
 from __future__ import annotations
 
 import re
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 from .pyindex import route_regex
 

@@ -170,6 +170,24 @@ async def validate_url(url: str) -> Dict:
     return {"url": url, "host": host, "port": port, "scheme": parts.scheme, "ips": ips}
 
 
+class PinnedTransport(httpx.AsyncHTTPTransport):
+    """For integration clients (Jira, container registries): every request's host is resolved and checked against the
+    SSRF policy, and the connection goes to the address that was checked, so DNS cannot be re-pointed at an internal
+    address between the check and the connect. TLS still verifies the certificate against the real host name."""
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        url = request.url
+        try:
+            info = await validate_url(str(url))
+        except TargetError as e:  # surfaces like any connection failure, so callers' httpx error handling applies
+            raise httpx.ConnectError(f"Blocked by network policy: {e}", request=request) from e
+        if not _is_ip(url.host):
+            request.url = url.copy_with(host=info["ips"][0])  # the Host header keeps the name
+            if url.scheme == "https":
+                request.extensions = {**request.extensions, "sni_hostname": url.host}
+        return await super().handle_async_request(request)
+
+
 # ---------------------------------------------------------------------------
 @dataclass
 class Resp:
@@ -265,7 +283,10 @@ class SafeClient:
                  on_response: Optional[Callable[[Resp], None]] = None):
         self.cfg = cfg
         self.cancel = cancel_event
-        self.target_host = urlsplit(target_url).hostname
+        tp = urlsplit(target_url)
+        self.target_host = tp.hostname
+        self.target_scheme = (tp.scheme or "http").lower()
+        self.target_port = tp.port or default_port(self.target_scheme)
         self.sem = asyncio.Semaphore(cfg.concurrency)
         self.count = 0
         self.errors = 0
@@ -298,6 +319,17 @@ class SafeClient:
                 raise TargetError(f"{host} resolves to blocked address {bad[0]}")
             self._dns[key] = ips
         return self._dns[key]
+
+    def credentialed(self, scheme: str, host: str, port: int) -> bool:
+        """May the customer's session (custom headers, caller-supplied headers, cookie jar) be sent here?
+        Only to the scanned origin itself. An http->https upgrade on the same host is allowed (the default HTTPS
+        port, or the target's own port); a downgrade to http, another port, or any other host is not, so a
+        redirect off the origin (SSO, outbound links, an open redirect) never carries the test session."""
+        if host != self.target_host:
+            return False
+        if scheme == self.target_scheme:
+            return port == self.target_port
+        return self.target_scheme == "http" and scheme == "https" and port in (443, self.target_port)
 
     async def _throttle(self):
         if self.cfg.delay_ms <= 0:
@@ -338,14 +370,16 @@ class SafeClient:
                 "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
                 "Accept-Language": "en-US,en;q=0.8",
             }
-            h.update(self.cfg.custom_headers)
-            if headers:
-                h.update(headers)
-                # None removes a header (e.g. the session header, to compare a request without credentials)
-                h = {k: v for k, v in h.items() if v is not None}
+            own = self.credentialed(scheme, host, port)
+            if own:  # the customer's session and the caller's headers stay on the scanned origin
+                h.update(self.cfg.custom_headers)
+                if headers:
+                    h.update(headers)
+                    # None removes a header (e.g. the session header, to compare a request without credentials)
+                    h = {k: v for k, v in h.items() if v is not None}
             if not any(k.lower() == "host" for k in h):
                 h["Host"] = host if port == default_port(scheme) else f"{host}:{port}"
-            if send_cookies and host == self.target_host and self.cookies and not any(k.lower() == "cookie" for k in h):
+            if send_cookies and own and self.cookies and not any(k.lower() == "cookie" for k in h):
                 h["Cookie"] = "; ".join(f"{k}={v}" for k, v in self.cookies.items())
             ext = {"sni_hostname": host} if scheme == "https" and not _is_ip(host) else {}
             async with self.sem:

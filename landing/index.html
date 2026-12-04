@@ -285,6 +285,7 @@ footer .grow { flex: 1; }
     <div><dt>Coverage</dt><dd>17 vulnerability classes organised by CWE, mapped to the OWASP Top 10, API Top 10 and LLM Top 10.</dd></div>
     <div><dt>Evidence</dt><dd>Confirmed, potential and not-assessable are kept apart. Nothing untested is ever reported as passing.</dd></div>
     <div><dt>Attack paths</dt><dd>Proven findings are re-exploited in isolation and chained, each step tagged with MITRE ATT&amp;CK.</dd></div>
+    <div><dt>Access control</dt><dd>Read-only probes as several test users confirm IDOR and privilege escalation only when the responses prove access should have been refused, and every defence gets a verdict: held, bypassed, weak or absent.</dd></div>
     <div><dt>Agents</dt><dd>Specialised agents share one map of the target, within budgets, with human approval before anything risky.</dd></div>
     <div><dt>AI applications</dt><dd>Prompt injection (direct and through documents and URLs), leakage, unsafe output and excessive agency, proven with canaries.</dd></div>
     <div><dt>Cloud</dt><dd>Read-only AWS access through an external-ID role, with every non-read call refused before it is signed.</dd></div>

@@ -7,7 +7,7 @@ import ssl
 from urllib.parse import parse_qsl, urlsplit
 
 from ..net import parse_set_cookie
-from .base import CONFIRMED, INFORMATIONAL, NOT_ASSESSABLE, POTENTIAL, Check, V
+from .base import CONFIRMED, NOT_ASSESSABLE, POTENTIAL, Check, V
 from .signatures import SECRETS, mask
 
 OW = "A04"
@@ -100,7 +100,7 @@ class A04(Check):
             exp = cert.get("notAfter")
             if exp:
                 exp_dt = dt.datetime.strptime(exp, "%b %d %H:%M:%S %Y %Z")
-                days = (exp_dt - dt.datetime.utcnow()).days
+                days = (exp_dt - dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)).days  # notAfter is GMT
                 ctx.shared["tls"]["expires_days"] = days
                 issuer = dict(x[0] for x in cert.get("issuer", []))
                 ctx.shared["tls"]["issuer"] = issuer.get("organizationName", "")

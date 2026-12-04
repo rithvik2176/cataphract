@@ -40,24 +40,24 @@ class AuthzAgent:
     def propose(self, model: ApplicationModel) -> List[Hypothesis]:
         hyps: List[Hypothesis] = []
         non_anon = model.non_anon_identities()
-        admins = [i for i in non_anon if i.role in ("admin", "administrator", "superuser", "root", "staff")]
-        non_admins = [i for i in non_anon if i not in admins]
+        admins, users = model.admin_identities(), model.user_identities()
         for r in model.routes.values():
             for url in _samples(model, r):
                 if (r.is_admin or r.is_api) and non_anon:
                     hyps.append(Hypothesis(
                         UNAUTH_ACCESS, f"Unauthenticated access to {r.template}", r.template,
-                        rationale=("Administrative route; test whether it is served without a session."
-                                   if r.is_admin else "API route; test whether it enforces authentication."),
+                        rationale=("Administrative route; test whether it is served without a session while signed-in "
+                                   "identities are refused." if r.is_admin else
+                                   "API route; test whether it is served without a session while signed-in identities are refused."),
                         priority=80 if r.is_admin else 65, boundary="anonymous->authenticated",
-                        params={"url": url, "authed": non_anon[0].name}))
-                if r.is_admin and non_admins:
+                        params={"url": url}))
+                if r.is_admin and users:
                     hyps.append(Hypothesis(
                         VERTICAL_ESC, f"Vertical privilege escalation to {r.template}", r.template,
-                        rationale="Administrative route; test whether a non-administrative identity can reach it.",
+                        rationale="Administrative route; test whether a non-administrative identity receives the "
+                                  "administrator's view.",
                         priority=90, boundary="user->admin",
-                        params={"url": url, "low": non_admins[0].name,
-                                "admin": admins[0].name if admins else ""}))
+                        params={"url": url, "low": users[0].name, "admin": admins[0].name if admins else ""}))
         return hyps
 
 
@@ -70,19 +70,27 @@ class ApiAgent:
     division = "api"
 
     def propose(self, model: ApplicationModel) -> List[Hypothesis]:
+        """Only objects with ownership evidence (recon.discover_ownership) are tested, and only between two
+        non-administrative identities: an administrator may legitimately read everyone's objects, and an object every
+        user is shown may be shared by design, so neither can demonstrate broken object-level authorization."""
         hyps: List[Hypothesis] = []
-        non_anon = model.non_anon_identities()
-        if len(non_anon) < 2:
+        users = model.user_identities()
+        if len(users) < 2:
             return hyps
-        owner, attacker = non_anon[0], non_anon[1]
-        for r in model.routes.values():
-            if not (r.has_path_id or r.id_params):
-                continue
-            for url in _samples(model, r):
+        from .model import template_of
+        from urllib.parse import urlsplit
+        for owner in users:
+            attacker = next(u for u in users if u is not owner)
+            per_route: Dict[str, int] = {}
+            for url in sorted(model.owned_objects.get(owner.name, ())):
+                tmpl = template_of(urlsplit(url).path or "/")
+                if per_route.get(tmpl, 0) >= 2:
+                    continue
+                per_route[tmpl] = per_route.get(tmpl, 0) + 1
                 hyps.append(Hypothesis(
-                    CROSS_IDENTITY, f"Object-level authorization on {r.template}", r.template,
-                    rationale="Route exposes an object identifier; test whether one identity can read another's object.",
-                    priority=85, boundary="user->admin" if r.is_admin else "anonymous->authenticated",
+                    CROSS_IDENTITY, f"Object-level authorization on {tmpl}", tmpl,
+                    rationale=f"{url.rsplit('/', 1)[-1]} was shown only to {owner.name}; test whether {attacker.name} can read it.",
+                    priority=85, boundary="user->user",
                     params={"url": url, "owner": owner.name, "attacker": attacker.name}))
         return hyps
 

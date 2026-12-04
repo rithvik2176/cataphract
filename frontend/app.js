@@ -67,7 +67,33 @@
 
   // ---------------------------------------------------------------- Router
   function stopPoll() { if (state.poll) { clearTimeout(state.poll); state.poll = null; } window.CataphractViews?.stopPoll?.(); window.CataphractMonitoring?.stop?.(); window.CataphractAsm?.stop?.(); window.CataphractIntel?.stop?.(); window.CataphractPentest?.stop?.(); window.CataphractCloud?.stop?.(); window.CataphractAgents?.stop?.(); }
+  // Every view runs inside one boundary: a view that fails to load (unknown id, network error) shows an error
+  // in place of the page, and a view that never set a breadcrumb gets its section's name instead of the
+  // previous page's.
+  let routeSeq = 0;
   async function route() {
+    const seq = ++routeSeq;
+    state.crumbsSet = false;
+    // The section's own nav label, without icons or count badges.
+    const section = () => {
+      const a = $(".nav a.active");
+      if (!a) return null;
+      const label = [...a.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
+      return { label: label || a.textContent.trim(), href: a.getAttribute("href") || "#/" };
+    };
+    try {
+      await dispatch();
+    } catch (e) {
+      if (seq !== routeSeq) return;  // the user has already moved on to another page
+      const s = section() || { label: "Scans", href: "#/" };
+      $("#view").innerHTML = `<div class="empty">${esc(e?.message || "This page could not be loaded")}. <a href="${esc(s.href)}">Back to ${esc(s.label)}</a></div>`;
+    }
+    if (seq === routeSeq && !state.crumbsSet) {
+      const s = section();
+      crumbs(`<b>${esc(s ? s.label : "Not found")}</b>`);
+    }
+  }
+  async function dispatch() {
     stopPoll();
     $("#view").onclick = null;
     $("#view").onchange = null;
@@ -78,6 +104,7 @@
     const parts = h.split("/").filter(Boolean);
     $$(".nav a[data-nav]").forEach((a) => a.classList.remove("active"));
     $("#top-actions").innerHTML = "";
+    $("#crumbs").innerHTML = "";
     if (parts[0] === "new") { nav("new"); const pf = state.prefill; state.prefill = null; return viewNew(pf); }
     if (parts[0] === "coverage") { nav("coverage"); return viewCoverage(); }
     const V = window.CataphractViews;
@@ -107,12 +134,12 @@
       return parts[1] ? window.CataphractIntel.viewImage(parts[1]) : window.CataphractIntel.viewImages();
     }
     if (parts[0] === "monitoring") { nav("monitoring"); return parts[1] ? window.CataphractMonitoring.viewMonitor(parts[1]) : window.CataphractMonitoring.viewMonitoring(); }
-    if (parts[0] === "scan" && parts[1]) { state.tab = parts[2] || state.tab || "overview"; return viewScan(parts[1]); }
+    if (parts[0] === "scan" && parts[1]) { nav("scans"); state.tab = parts[2] || "overview"; return viewScan(parts[1]); }
     nav("scans");
     return viewScans();
   }
   function nav(id) { const a = $(`.nav a[data-nav="${id}"]`); if (a) a.classList.add("active"); }
-  function crumbs(html) { $("#crumbs").innerHTML = html; }
+  function crumbs(html) { $("#crumbs").innerHTML = html; state.crumbsSet = true; }
 
   async function refreshSidebar() {
     try {
@@ -144,12 +171,12 @@
           ? "Import an OpenAPI/Swagger spec, add two or more identities, and Cataphract proves authorization flaws by learning which objects each identity owns."
           : `Automated crawling, ${cats.reduce((n, c) => n + c.tests.length, 0)} safe security tests across all ten 2025 categories, evidence-backed findings with CVSS scoring and exportable reports.`}</p></div>
       <form class="scanbox" id="scan-form" autocomplete="off">
-        <div class="urlbar"><input id="target" placeholder="${mode === "api" ? "https://api.example.com (base URL)" : mode === "llm" ? "https://app.example.com/api/chat (chat endpoint)" : "https://app.example.com"}" value="${esc(prefill?.target || "")}" spellcheck="false" required>
+        <div class="urlbar"><input id="target" aria-label="Target URL" placeholder="${mode === "api" ? "https://api.example.com (base URL)" : mode === "llm" ? "https://app.example.com/api/chat (chat endpoint)" : "https://app.example.com"}" value="${esc(prefill?.target || "")}" spellcheck="false" required>
           <button type="button" class="btn" id="btn-validate">Check target</button>
           <button type="submit" class="btn accent" id="btn-start">${I.play}Start scan</button></div>
         <div class="validate-msg" id="vmsg"></div>
-        <label class="auth-box check"><input type="checkbox" id="authorized">
-          <div><b>Authorization required.</b> I confirm I own this ${mode === "api" ? "API" : mode === "llm" ? "AI application" : "website"} or have explicit written permission to perform security testing against it${mode === "api" ? ", and that the identities below are test accounts I control" : ""}. Unauthorized scanning may be illegal.</div></label>
+        <label class="auth-box check"><input type="checkbox" id="authorized" aria-labelledby="authorized-text">
+          <div id="authorized-text"><b>Authorization required.</b> I confirm I own this ${mode === "api" ? "API" : mode === "llm" ? "AI application" : "website"} or have explicit written permission to perform security testing against it${mode === "api" ? ", and that the identities below are test accounts I control" : ""}. Unauthorized scanning may be illegal.</div></label>
         ${mode === "api" ? `
         <div class="card" style="margin-top:14px"><div class="card-b">
           <label class="lbl">API specification</label>
@@ -198,7 +225,11 @@
             <label class="check"><input type="checkbox" id="c-robots" ${cfg.respect_robots ? "checked" : ""}><div><div>Respect robots.txt while crawling</div><div class="hint">Disallowed paths are still checked for access-control exposure.</div></div></label>
           </div>
           <div style="margin-top:16px"><label class="lbl">Custom headers for authenticated scanning (one per line, <span class="mono">Name: value</span>)</label>
-            <textarea class="inp" id="c-headers" rows="3" placeholder="Cookie: session=...&#10;Authorization: Bearer ...">${hdrText(cfg.custom_headers)}</textarea></div>` : ""}
+            <textarea class="inp" id="c-headers" rows="3" placeholder="Cookie: session=...&#10;Authorization: Bearer ...">${hdrText(cfg.custom_headers)}</textarea></div>
+          <div style="margin-top:16px"><label class="lbl">Test identities for attack simulation <span class="dim">(optional; needs the Attack simulation capability)</span></label>
+            <div class="hint" style="margin:0 0 6px">Add test accounts you control, for example two users and an administrator. Cataphract then confirms IDOR and privilege escalation with read-only probes. Header values are never stored in scan results.</div>
+            <div id="idents">${(cfg.identities || []).map((i, n) => identRow(i, n, hdrText)).join("")}</div>
+            <button type="button" class="btn ghost" id="add-ident" style="margin-top:6px">+ Add identity</button></div>` : ""}
         </details>
       </form>
       <div class="features">${cats.map((c) => `<div class="feat"><b>${c.id}</b><div>${esc(c.name)}</div><div class="dim small">${c.tests.length} tests</div></div>`).join("")}</div>`;
@@ -212,7 +243,15 @@
       setSrc(src);
       $("#spec-src").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) setSrc(b.dataset.s); });
       $("#spec-file").addEventListener("change", async (e) => { const f = e.target.files[0]; if (f) { if (f.size > 5e6) return toast("Spec larger than 5 MB"); $("#spec-text").value = await f.text(); } });
-      $("#add-ident").addEventListener("click", () => { const n = $$("#idents .ident").length; if (n >= 5) return toast("Maximum 5 identities"); $("#idents").insertAdjacentHTML("beforeend", identRow({ name: `user-${String.fromCharCode(97 + n)}`, role: "user", headers: {} }, n, hdrText)); });
+    }
+    if (mode === "api" || mode === "web") {
+      $("#add-ident").addEventListener("click", () => {
+        const n = $$("#idents .ident").length;
+        if (n >= 5) return toast("Maximum 5 identities");
+        const used = new Set($$('#idents [data-f="name"]').map((x) => x.value.trim()));
+        let k = 0; while (used.has(`user-${String.fromCharCode(97 + k)}`)) k++;
+        $("#idents").insertAdjacentHTML("beforeend", identRow({ name: `user-${String.fromCharCode(97 + k)}`, role: "user", headers: {} }, n, hdrText));
+      });
       $("#idents").addEventListener("click", (e) => { const x = e.target.closest("[data-rm-ident]"); if (x) x.closest(".ident").remove(); });
     }
     $("#target").focus();
@@ -221,7 +260,11 @@
     return `<div class="ident"><div class="row"><input class="inp" data-f="name" value="${esc(i.name)}" maxlength="60" style="width:150px" aria-label="Identity name">
       <select class="inp" data-f="role" style="width:120px" aria-label="Role">${["user", "admin"].map((r) => `<option ${r === i.role ? "selected" : ""}>${r}</option>`).join("")}</select>
       <button type="button" class="btn ghost" data-rm-ident title="Remove identity">${I.x}</button></div>
-      <textarea class="inp" data-f="headers" rows="2" placeholder="Authorization: Bearer eyJ…   (or X-API-Key: …, Cookie: …)">${hdrText(i.headers)}</textarea></div>`;
+      <textarea class="inp" data-f="headers" rows="2" aria-label="Request headers for this identity" placeholder="Authorization: Bearer eyJ…   (or X-API-Key: …, Cookie: …)">${hdrText(i.headers)}</textarea></div>`;
+  }
+  function readIdents() {
+    return $$("#idents .ident").map((row) => ({ name: $('[data-f="name"]', row).value.trim(), role: $('[data-f="role"]', row).value,
+      headers: parseHeaders($('[data-f="headers"]', row).value) })).filter((i) => i.name);
   }
   function parseHeaders(text) {
     const h = {};
@@ -254,16 +297,18 @@
         body_template: $("#l-body").value, headers: parseHeaders($("#l-headers").value),
         system_prompt_canary: $("#l-canary").value.trim() || null, render_url: $("#l-render").value.trim() || null };
     } else if (isApi) {
-      const identities = $$("#idents .ident").map((row) => ({ name: $('[data-f="name"]', row).value.trim(), role: $('[data-f="role"]', row).value,
-        headers: parseHeaders($('[data-f="headers"]', row).value) })).filter((i) => i.name);
-      config.api = { identities, allow_write_tests: $("#c-writes").checked,
+      config.api = { identities: readIdents(), allow_write_tests: $("#c-writes").checked,
         spec_url: state.specSrc === "url" ? $("#spec-url").value.trim() || null : null,
         spec_text: state.specSrc === "text" ? $("#spec-text").value.trim() || null : null };
     } else {
       Object.assign(config, { max_depth: +$("#c-depth").value, max_pages: +$("#c-pages").value, max_injection_points: +$("#c-points").value,
         submit_forms: $("#c-forms").checked, check_vuln_db: $("#c-osv").checked, respect_robots: $("#c-robots").checked,
         custom_headers: parseHeaders($("#c-headers").value) });
+      const identities = readIdents();
+      if (identities.length) config.identities = identities;
     }
+    const names = (config.identities || config.api?.identities || []).map((i) => i.name);
+    if (new Set(names).size !== names.length) { $("#vmsg").className = "validate-msg err"; $("#vmsg").textContent = "✕ Each identity needs a different name."; return; }
     const body = { target: $("#target").value.trim(), authorized: true, config };
     const btn = $("#btn-start"); btn.disabled = true;
     try {
@@ -549,11 +594,11 @@
     const fr = e.target.closest("[data-fid]");
     if (fr) { e.preventDefault(); return openFinding(fr.dataset.fid); }
     const g = e.target.closest("[data-goto]");
-    if (g) { e.preventDefault(); state.tab = g.dataset.goto; renderScan(); return; }
+    if (g) { e.preventDefault(); state.tab = g.dataset.goto; history.replaceState(null, "", `#/scan/${state.scan.id}/${state.tab}`); renderScan(); return; }
     const cv = e.target.closest("[data-cv]");
     if (cv) { state.catView = cv.dataset.cv; renderScan(); return; }
     const cb = e.target.closest("[data-cat]");
-    if (cb) { state.filters.cat = cb.dataset.cat; state.filters.status = "actionable"; state.tab = "findings"; renderScan(); }
+    if (cb) { state.filters.cat = cb.dataset.cat; state.filters.status = "actionable"; state.tab = "findings"; history.replaceState(null, "", `#/scan/${state.scan.id}/findings`); renderScan(); }
   }
 
   function codeBlock(text, hl) {

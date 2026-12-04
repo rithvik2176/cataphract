@@ -100,9 +100,12 @@ def init():
     d.script(SCHEMA)
     d.add_column("scans", "org_id TEXT")
     d.add_column("sessions", "method TEXT NOT NULL DEFAULT 'password'")
+    d.add_column("sessions", "last_seen {FLOAT}")
     # Accounts an organization admin created (and so knows the initial password of): no other organization can add them
     # or provision them through SSO (api_auth.add_member, sso.provision). NULL for self-registered and SSO accounts.
     d.add_column("users", "created_by_org TEXT")
+    from . import mfa
+    mfa.init()
     d.script(INDEXES)
     # Phase 3 commercial foundation: catalog, subscriptions/credits, unified assets (and the usage table they meter)
     from . import assets, billing, catalog, entitlements, taskqueue

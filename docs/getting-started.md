@@ -11,6 +11,15 @@ Open your Cataphract address and choose **Create account**. Registering creates 
 New organizations start on the **Free** plan, or can start a **14-day Professional trial** from **Settings → Plan &
 usage**. See [Plans](reference/plans.md). Self-hosted instances with billing turned off include every capability.
 
+**Protect the account.** Under **Settings → Your account**, turn on **two-step sign-in**: after the password, sign-in
+asks for a code from an authenticator app (1Password, Google Authenticator, Authy and others). Single sign-on is not
+affected. A session that goes unused for two hours is signed out.
+
+**Forgot your password?** Choose **Forgot password?** on the sign-in page. When the server sends e-mail, you receive a
+link that sets a new password; it works once, for one hour, and signs out every session of the account. When it does
+not, an admin of your organization can create the same kind of link from **Settings → Members** (**Reset link**), for
+accounts the organization created. Accounts that registered themselves or sign in through SSO reset their own.
+
 ## 2. Run a first scan
 
 1. Go to **New scan** and enter the URL of an application you own or are authorized to test.

@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-12-03: stabilization fixes (audit P0-1, P0-2, P1-1, P1-2)
+
+### Security
+- Authenticated scans no longer send the customer's session to other sites. Custom headers, caller-supplied headers
+  (including test-identity headers) and the cookie jar are sent only to the scanned origin, also when the target
+  redirects elsewhere (SSO, outbound links, open redirects). An `http`→`https` upgrade on the same host is still allowed.
+
+### Fixed
+- Attack simulation no longer confirms access-control flaws that do not exist. Each confirmation now needs a contrast
+  that proves access should have been refused:
+  - public routes that answer everyone alike are never "unauthenticated access";
+  - a user's own dashboard is never "privilege escalation" (an administrator baseline is required, and only
+    unambiguous admin paths count);
+  - IDOR is tested only between non-administrative identities, on objects with ownership evidence. A new
+    per-identity recon step learns which object links each identity is shown.
+- Probes refuse off-origin URLs. When the simulation can't test something, it says why in a new **Not tested** card.
+  It also reports when the request budget was spent, instead of skipping silently.
+- Confirming an existing indicator (e.g. `A01-IDOR`) no longer duplicates it in the results, reports and exports.
+- "Verify fix" no longer replays redacted identities, and it refuses attack-simulation findings instead of wrongly
+  reporting them fixed.
+
 ## 2026-12-03: advanced attack simulation engine
 
 ### Added

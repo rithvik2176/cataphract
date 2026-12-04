@@ -9,7 +9,7 @@ import random
 import time
 from typing import Dict, Optional, Set
 
-from .. import config, store
+from .. import background, config, store
 from ..models import ScanConfig
 from ..orchestrator import get_manager
 from . import alerts, diff
@@ -149,7 +149,7 @@ class Scheduler:
         run_id = store.new_id("run")
         store.x("INSERT INTO monitor_runs (id, org_id, monitor_id, status, started, trigger) VALUES (?,?,?,?,?,?)",
                 (run_id, org_id, mid, "running", time.time(), trigger))
-        asyncio.get_running_loop().create_task(self._run(mon, run_id))
+        background.spawn(self._run(mon, run_id))
         return run_id
 
     async def run_task(self, org_id: str, mid: str, run_id: str):

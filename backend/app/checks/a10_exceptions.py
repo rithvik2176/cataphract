@@ -1,9 +1,9 @@
 """A10:2025 Mishandling of Exceptional Conditions."""
 import json
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlsplit
 
 from .base import CONFIRMED, NOT_ASSESSABLE, POTENTIAL, Check, V, rand_token
-from .signatures import PATH_DISCLOSURE, STACK_TRACES
+from .signatures import STACK_TRACES
 
 OW = "A10"
 REF = ["https://owasp.org/Top10/2025/A10_2025-Mishandling_of_Exceptional_Conditions/"]

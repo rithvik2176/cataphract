@@ -7,7 +7,7 @@ import logging
 import time
 from typing import Dict, List, Optional
 
-from .. import store
+from .. import background, store
 from . import aws, checks, graph
 
 log = logging.getLogger("cataphract.cloud")
@@ -44,7 +44,7 @@ def start(org_id: str, asset: Dict, categories: List[str], user_id: Optional[str
         taskqueue.enqueue("cloud_assessment", org_id, aid, {"asset_id": asset["id"]})
     else:
         _running.add(asset["id"])
-        asyncio.get_running_loop().create_task(run(org_id, aid))
+        background.spawn(run(org_id, aid))
     return aid
 
 

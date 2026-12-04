@@ -5,7 +5,7 @@ import asyncio
 import difflib
 import re
 import secrets
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Tuple
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -112,10 +112,13 @@ class ScanContext:
         self.current_module: str = ""
 
     def feature(self, capability: str) -> bool:
-        """Plan-gated depth inside a module (scan_gate puts the org's granted features in scan.meta). Scans started
-        without the gate (tests, self-hosted tooling) get everything."""
+        """Plan-gated depth inside a module (scan_gate puts the org's granted features in scan.meta).
+        An org-owned scan without that list gets nothing (fail closed); only scans that belong to no
+        organisation (unit tests, self-hosted tooling) get everything."""
         f = (getattr(self.scan, "meta", None) or {}).get("features")
-        return f is None or capability in f
+        if f is None:
+            return not getattr(self.scan, "org_id", "")
+        return capability in f
 
     # -- logging / findings --------------------------------------------------
     def log(self, msg: str, level: str = "info"):

@@ -128,11 +128,15 @@ def build(findings: List[Dict], modules_ran: List[str], shared: Optional[Dict] =
                 ok_detail="Arbitrary, null, prefix- and suffix-matched origins were not trusted.")
 
     ac = shared.get("access_control") or {}
-    hit = _fps(findings, ("A01-AUTHZ-BYPASS", "API1-BOLA", "API5-BFLA", "A01-GQL-UNAUTH-DATA"))
+    indicator_ids = ("A01-IDOR", "A01-ADMIN-EXPOSED", "A01-API-UNAUTH", "API2-NO-AUTH")
+    # Attack simulation proves these by live probing; it also upgrades an indicator above to confirmed in place.
+    hit = (_fps(findings, ("A01-AUTHZ-BYPASS", "API1-BOLA", "API5-BFLA", "A01-GQL-UNAUTH-DATA",
+                           "SIM-UNAUTH-ACCESS", "SIM-IDOR-CONFIRMED", "SIM-PRIV-ESC-VERTICAL"))
+           + [f for f in _fps(findings, indicator_ids) if f.get("status") == "confirmed"])
     if hit:
         add("access_control", "bypassed", hit[0]["title"], hit, ac.get("tests"))
-    elif _fps(findings, ("A01-IDOR", "A01-ADMIN-EXPOSED", "A01-API-UNAUTH", "API2-NO-AUTH")):
-        hit = _fps(findings, ("A01-IDOR", "A01-ADMIN-EXPOSED", "A01-API-UNAUTH", "API2-NO-AUTH"))
+    elif _fps(findings, indicator_ids):
+        hit = _fps(findings, indicator_ids)
         add("access_control", "weak", hit[0]["title"] + " (indicator; needs confirmation)", hit, ac.get("tests"))
     elif ac:
         add("access_control", ac.get("state", "present"),

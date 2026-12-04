@@ -150,7 +150,7 @@ your plan includes each.</p>
 <td><code>custom_headers</code></td>
 <td>{}</td>
 <td></td>
-<td>Headers sent on every request, e.g. <code>Cookie</code> or <code>Authorization</code> for authenticated scans. Values are redacted from the stored config</td>
+<td>Headers sent on every request to the scanned origin, e.g. <code>Cookie</code> or <code>Authorization</code> for authenticated scans. They are never sent to another host, port or scheme, including when the target redirects elsewhere (an <code>http</code>→<code>https</code> upgrade on the same host is allowed). Values are redacted from the stored config</td>
 </tr>
 <tr>
 <td><code>api</code></td>

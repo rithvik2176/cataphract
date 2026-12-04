@@ -1,4 +1,5 @@
 """FastAPI application: REST API + static dashboard."""
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
@@ -15,7 +16,8 @@ from .models import ScanRequest
 from .net import TargetError, normalize_target, validate_url
 from .orchestrator import get_manager
 
-PUBLIC_API = {"/api/auth/state", "/api/auth/login", "/api/auth/register", "/api/auth/sso/start", "/api/billing/stripe/webhook",
+PUBLIC_API = {"/api/auth/state", "/api/auth/login", "/api/auth/register", "/api/auth/sso/start", "/api/auth/password-reset/request",
+              "/api/auth/password-reset/confirm", "/api/billing/stripe/webhook",
               "/api/catalog", "/api/billing/razorpay/webhook", "/api/contact"}
 SITE_PAGES = {"home": "index", "pricing": "pricing", "web-security": "web-security", "cloud-security": "cloud-security",
               "ai-security": "ai-security", "features": "features", "docs": "docs", "about": "about", "contact": "contact"}
@@ -311,12 +313,15 @@ def api_get(scan_id: str, request: Request, since: int = 0):
 def api_cancel(scan_id: str, request: Request):
     p = security.require(request, "member")
     from . import taskqueue
+    # Another organisation's scan (or no scan) is 404, never 409: the answer must not reveal that the id exists.
+    d = db.get(scan_id, p.org_id)
+    if not d:
+        raise HTTPException(404, "Scan not found")
     if taskqueue.distributed():
-        d = db.get(scan_id, p.org_id)
-        if not d or d["status"] not in ("queued", "running") or not taskqueue.request_cancel("scan", scan_id):
+        if d["status"] not in ("queued", "running") or not taskqueue.request_cancel("scan", scan_id):
             raise HTTPException(409, "Scan is not running")
         if not taskqueue.active("scan", scan_id):  # was still queued: cancelled before any worker picked it up
-            d.update(status="cancelled", phase="cancelled", finished=__import__("time").time())
+            d.update(status="cancelled", phase="cancelled", finished=time.time())
             db.save(d)
     else:
         live = get_manager().active.get(scan_id)

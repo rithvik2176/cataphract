@@ -11,7 +11,6 @@ import asyncio
 import logging
 import os
 import signal
-import time
 import traceback
 
 os.environ.setdefault("CATAPHRACT_ROLE", "worker")
@@ -123,6 +122,9 @@ async def main():
         except (NotImplementedError, RuntimeError):  # Windows
             pass
     log.info("worker %s ready (concurrency %d, database %s)", taskqueue.WORKER_ID, config.WORKER_CONCURRENCY, db.database().dialect)
+    # The event loop keeps only weak references to tasks: hold every running task here so a scan
+    # can't be garbage-collected mid-run.
+    running: set = set()
     while not stopping.is_set():
         await slots.acquire()
         t = await asyncio.to_thread(taskqueue.claim)
@@ -133,7 +135,9 @@ async def main():
             except asyncio.TimeoutError:
                 pass
             continue
-        asyncio.create_task(handle(t, slots))
+        task = asyncio.create_task(handle(t, slots))
+        running.add(task)
+        task.add_done_callback(running.discard)
     log.info("worker stopping; running tasks will be reaped and requeued if not finished")
 
 

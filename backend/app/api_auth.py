@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import time
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import config, security, store
+from . import config, mfa, security, store
 from .security import ROLES, SESSION_COOKIE, require
 
 router = APIRouter(prefix="/api")
@@ -22,6 +22,7 @@ class Register(BaseModel):
 class Login(BaseModel):
     email: str = Field(max_length=254)
     password: str = Field(max_length=256)
+    otp: str = Field("", max_length=12)  # authenticator code, when the account has MFA on
 
 
 def _set_cookie(resp: Response, request: Request, token: str):
@@ -34,10 +35,12 @@ def auth_state(request: Request):
     p = getattr(request.state, "principal", None)
     has_users = store.q("SELECT 1 AS x FROM users LIMIT 1", one=True) is not None
     if not p:
-        return {"authenticated": False, "signup_open": (not has_users) or config.OPEN_SIGNUP}
+        from .monitoring import mailer
+        return {"authenticated": False, "signup_open": (not has_users) or config.OPEN_SIGNUP,
+                "password_reset_email": mailer.configured()}
     orgs = store.q("""SELECT o.id, o.name, m.role FROM memberships m JOIN orgs o ON o.id=m.org_id
                       WHERE m.user_id=? ORDER BY o.created""", (p.user_id,))
-    return {"authenticated": True, "user": {"id": p.user_id, "email": p.email, "name": p.name},
+    return {"authenticated": True, "user": {"id": p.user_id, "email": p.email, "name": p.name, "mfa_enabled": mfa.enabled(p.user_id)},
             "org": {"id": p.org_id, "name": p.org_name, "role": p.role}, "orgs": orgs,
             "settings": store.org_settings(p.org_id)}
 
@@ -105,6 +108,12 @@ def login(body: Login, request: Request, response: Response):
     if not m:
         store.audit(mems[0]["org_id"], u["id"], "auth.password_blocked_sso", email, ip=ip)
         raise HTTPException(403, "Your organization requires single sign-on. Use “Sign in with SSO”.")
+    if mfa.enabled(u["id"]):
+        if not body.otp.strip():
+            raise HTTPException(401, {"mfa_required": True, "message": "Enter the 6-digit code from your authenticator app."})
+        if not mfa.verify_user_code(u["id"], body.otp):
+            store.audit(m["org_id"], u["id"], "auth.mfa_failed", email, ip=ip)
+            raise HTTPException(401, {"mfa_required": True, "message": "That code is not valid. Codes change every 30 seconds and work once."})
     store.audit(m["org_id"], u["id"], "auth.login", email, ip=ip)
     _set_cookie(response, request, security.create_session(u["id"], m["org_id"], ip, request.headers.get("user-agent", "")))
     return {"ok": True}
@@ -150,6 +159,161 @@ def change_password(body: ChangePassword, request: Request, response: Response):
     return {"ok": True}
 
 
+# --- password reset --------------------------------------------------------------
+class ResetRequest(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class ResetConfirm(BaseModel):
+    token: str = Field(max_length=200)
+    new_password: str = Field(max_length=256)
+
+
+RESET_SENT = "If an account exists for that address, a reset link is on its way. It works once, for one hour."
+
+
+def _reset_link(token: str) -> str:
+    return f"{config.PUBLIC_URL.rstrip('/')}/?reset={token}"
+
+
+def _send_reset(email: str, token: str):
+    from .monitoring import mailer
+    try:
+        mailer.send([email], "Reset your Cataphract password",
+                    "Someone asked to reset the password of your Cataphract account.\n\n"
+                    f"Choose a new password here (the link works once, for one hour):\n{_reset_link(token)}\n\n"
+                    "If this was not you, ignore this message: your password has not changed.\n")
+    except mailer.MailError as e:
+        store.audit(None, None, "auth.password_reset_mail_failed", email, {"error": str(e)[:200]})
+
+
+@router.post("/auth/password-reset/request")
+def password_reset_request(body: ResetRequest, request: Request, background: BackgroundTasks):
+    """E-mail a single-use reset link. The answer is the same whether or not the account exists."""
+    from .monitoring import mailer
+    if not mailer.configured():
+        raise HTTPException(503, "Password reset by e-mail is not set up on this server. Ask an administrator of your "
+                                 "organization for a reset link.")
+    ip = security.client_ip(request)
+    email = body.email.strip().lower()
+    if not security.login_throttle.check(f"reset:{email}") or not security.ip_throttle.check("reset:" + ip):
+        raise HTTPException(429, "Too many attempts. Try again in 15 minutes.")
+    u = store.q("SELECT id, disabled FROM users WHERE email=?", (email,), one=True)
+    if u and not u["disabled"]:
+        token = mfa.issue_reset(u["id"])
+        store.audit(None, u["id"], "auth.password_reset_requested", email, ip=ip)
+        background.add_task(_send_reset, email, token)  # sent after the response, so timing does not reveal accounts
+    return {"ok": True, "message": RESET_SENT}
+
+
+@router.post("/auth/password-reset/confirm")
+def password_reset_confirm(body: ResetConfirm, request: Request):
+    ip = security.client_ip(request)
+    if not security.ip_throttle.check("reset-confirm:" + ip):
+        raise HTTPException(429, "Too many attempts. Try again in 15 minutes.")
+    problem = security.password_problems(body.new_password)
+    if problem:
+        raise HTTPException(400, problem)
+    uid = mfa.redeem_reset(body.token)
+    if not uid:
+        raise HTTPException(400, "This reset link is invalid, already used or expired. Ask for a new one.")
+    store.x("UPDATE users SET pw_hash=? WHERE id=?", (security.hash_password(body.new_password), uid))
+    store.x("DELETE FROM sessions WHERE user_id=?", (uid,))  # signed out everywhere; MFA, if on, stays on
+    store.audit(None, uid, "auth.password_reset", ip=ip)
+    return {"ok": True}
+
+
+@router.post("/org/members/{user_id}/reset-link")
+def member_reset_link(user_id: str, request: Request):
+    """Admin fallback when the server cannot send e-mail: a single-use link to hand to the member.
+
+    Only for accounts this organization created (an admin here already chose their first password). Self-registered
+    and SSO accounts may belong to other organizations too, so another org's admin must never take them over."""
+    p = require(request, "admin")
+    u = store.q("""SELECT u.id, u.email, u.created_by_org, m.role FROM users u JOIN memberships m ON m.user_id=u.id
+                   WHERE u.id=? AND m.org_id=?""", (user_id, p.org_id), one=True)
+    if not u:
+        raise HTTPException(404, "Member not found")
+    if u["created_by_org"] != p.org_id:
+        raise HTTPException(403, "This member manages their own account. They can reset their password from the "
+                                 "sign-in page, or change it in Settings.")
+    if u["role"] == "owner" and p.role != "owner":
+        raise HTTPException(403, "Only owners can reset an owner's password")
+    token = mfa.issue_reset(u["id"], issued_by=p.user_id)
+    store.audit(p.org_id, p.user_id, "org.member_reset_link", u["email"], ip=security.client_ip(request))
+    return {"url": _reset_link(token), "expires_in": mfa.RESET_TTL}
+
+
+# --- MFA (authenticator app) -----------------------------------------------------
+class MfaPassword(BaseModel):
+    password: str = Field(max_length=256)
+
+
+class MfaCode(BaseModel):
+    code: str = Field(max_length=12)
+
+
+class MfaDisable(BaseModel):
+    password: str = Field(max_length=256)
+    code: str = Field(max_length=12)
+
+
+def _mfa_user(request: Request, password: str = ""):
+    p = require(request)
+    if p.auth_method.startswith("api_key"):
+        raise HTTPException(403, "API keys cannot change sign-in settings")
+    ip = security.client_ip(request)
+    if not security.login_throttle.check(f"mfa:{p.user_id}") or not security.ip_throttle.check("mfa:" + ip):
+        raise HTTPException(429, "Too many attempts. Try again in 15 minutes.")
+    if password is not None and password != "":
+        u = store.q("SELECT pw_hash FROM users WHERE id=?", (p.user_id,), one=True)
+        if not u or not security.verify_password(password, u["pw_hash"]):
+            raise HTTPException(400, "Password is incorrect")
+    return p, ip
+
+
+@router.post("/auth/mfa/setup")
+def mfa_setup(body: MfaPassword, request: Request):
+    """Start enrolment: returns a new secret to add to an authenticator app. Nothing changes until /enable."""
+    if not body.password:
+        raise HTTPException(400, "Password is incorrect")
+    p, _ = _mfa_user(request, body.password)
+    if mfa.enabled(p.user_id):
+        raise HTTPException(409, "Two-step sign-in is already on")
+    secret = mfa.new_secret()
+    store.x("UPDATE users SET mfa_pending=? WHERE id=?", (mfa.seal(secret), p.user_id))
+    return {"secret": secret, "otpauth_uri": mfa.otpauth_uri(secret, p.email)}
+
+
+@router.post("/auth/mfa/enable")
+def mfa_enable(body: MfaCode, request: Request):
+    p, ip = _mfa_user(request)
+    u = store.q("SELECT mfa_pending FROM users WHERE id=?", (p.user_id,), one=True)
+    if not u or not u["mfa_pending"]:
+        raise HTTPException(400, "Start set-up first")
+    step = mfa.matching_step(mfa.unseal(u["mfa_pending"]), body.code)
+    if step is None:
+        raise HTTPException(400, "That code is not valid. Check the app's clock and try the current code.")
+    store.x("UPDATE users SET mfa_secret=mfa_pending, mfa_pending=NULL, mfa_last_step=? WHERE id=?", (step, p.user_id))
+    store.x("DELETE FROM sessions WHERE user_id=? AND token_hash<>?", (p.user_id, security._th(p.token)))
+    store.audit(p.org_id, p.user_id, "auth.mfa_enabled", p.email, ip=ip)
+    return {"ok": True}
+
+
+@router.post("/auth/mfa/disable")
+def mfa_disable(body: MfaDisable, request: Request):
+    if not body.password:
+        raise HTTPException(400, "Password is incorrect")
+    p, ip = _mfa_user(request, body.password)
+    if not mfa.enabled(p.user_id):
+        raise HTTPException(400, "Two-step sign-in is not on")
+    if not mfa.verify_user_code(p.user_id, body.code):
+        raise HTTPException(400, "That code is not valid")
+    store.x("UPDATE users SET mfa_secret=NULL, mfa_pending=NULL, mfa_last_step=NULL WHERE id=?", (p.user_id,))
+    store.audit(p.org_id, p.user_id, "auth.mfa_disabled", p.email, ip=ip)
+    return {"ok": True}
+
+
 class SwitchOrg(BaseModel):
     org_id: str
 
@@ -173,8 +337,11 @@ def switch_org(body: SwitchOrg, request: Request, response: Response):
 @router.get("/org/members")
 def members(request: Request):
     p = require(request)
-    return store.q("""SELECT u.id, u.email, u.name, m.role, m.created FROM memberships m JOIN users u ON u.id=m.user_id
-                      WHERE m.org_id=? ORDER BY m.created""", (p.org_id,))
+    rows = store.q("""SELECT u.id, u.email, u.name, m.role, m.created, u.created_by_org FROM memberships m
+                      JOIN users u ON u.id=m.user_id WHERE m.org_id=? ORDER BY m.created""", (p.org_id,))
+    for r in rows:  # "managed": this organization created the account, so its admins may issue reset links
+        r["managed"] = r.pop("created_by_org") == p.org_id
+    return rows
 
 
 class AddMember(BaseModel):

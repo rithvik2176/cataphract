@@ -10,10 +10,9 @@ import asyncio
 import shutil
 import time
 import traceback
-from pathlib import Path
 from typing import Dict, Optional
 
-from .. import config, store
+from .. import background, config, store
 from ..repos import gitops, providers
 from ..repos import policy as repo_policy
 from . import agents, llm
@@ -55,7 +54,7 @@ class JobManager:
             taskqueue.enqueue("remediation", org_id, jid, {})
             return doc
         self.running[jid] = doc
-        asyncio.get_running_loop().create_task(self._run(doc))
+        background.spawn(self._run(doc))
         return doc
 
     async def run_task(self, org_id: str, job_id: str):

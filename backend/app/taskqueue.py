@@ -65,13 +65,18 @@ def enqueue(kind: str, org_id: Optional[str], ref_id: str, payload: Dict) -> str
 def claim(kinds=None) -> Optional[Dict]:
     now = time.time()
     d = db.database()
+    # Fair queuing: skip organizations already at their running-task cap, and prefer the organization with the fewest
+    # running tasks, then the oldest task. (Two workers claiming at the same instant can exceed the cap by one.)
+    pick = f"""SELECT q.id FROM tasks q WHERE q.status='queued'
+               AND (q.org_id IS NULL OR (SELECT COUNT(*) FROM tasks r WHERE r.status='running' AND r.org_id=q.org_id) < {int(config.MAX_TASKS_PER_ORG)})
+               ORDER BY (SELECT COUNT(*) FROM tasks r WHERE r.status='running' AND r.org_id=q.org_id), q.created LIMIT 1"""
     if d.dialect == "postgres":
-        rows = d.query("""UPDATE tasks SET status='running', worker_id=?, started=?, heartbeat=?, attempts=attempts+1
-                          WHERE id = (SELECT id FROM tasks WHERE status='queued' ORDER BY created LIMIT 1 FOR UPDATE SKIP LOCKED)
+        rows = d.query(f"""UPDATE tasks SET status='running', worker_id=?, started=?, heartbeat=?, attempts=attempts+1
+                          WHERE id = ({pick} FOR UPDATE SKIP LOCKED)
                           RETURNING *""", (WORKER_ID, now, now))
     else:
-        rows = d.query("""UPDATE tasks SET status='running', worker_id=?, started=?, heartbeat=?, attempts=attempts+1
-                          WHERE id = (SELECT id FROM tasks WHERE status='queued' ORDER BY created LIMIT 1) AND status='queued'
+        rows = d.query(f"""UPDATE tasks SET status='running', worker_id=?, started=?, heartbeat=?, attempts=attempts+1
+                          WHERE id = ({pick}) AND status='queued'
                           RETURNING *""", (WORKER_ID, now, now))
     if not rows:
         return None
