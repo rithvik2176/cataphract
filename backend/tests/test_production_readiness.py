@@ -165,9 +165,7 @@ def test_master_key_rotation_without_downtime(monkeypatch):
     from cryptography.fernet import Fernet
     from app import rotate_keys, security
     store.init()
-    old = security.primary_fernet()._signing_key + security.primary_fernet()._encryption_key
-    import base64
-    old_key = base64.urlsafe_b64encode(old).decode()
+    old_key = security.primary_key()
     org = store.new_id("org")
     cid = security.put_secret(org, "test", "hunter2-old")
     stray = store.new_id("cred")  # written under a key nobody configured: must be reported, never touched
