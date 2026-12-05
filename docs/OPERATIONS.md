@@ -2,7 +2,9 @@
 
 ## Deploy
 
-The production deployment is `docker-compose.yml`: Caddy (TLS) → `cataphract` (API) → PostgreSQL, plus `worker` replicas.
+The production deployment is `docker-compose.yml`: Caddy (TLS) → `cataphract` (API) → PostgreSQL, plus `worker` replicas,
+a one-shot `migrate` service and a `backup` service. Staging uses the same file with its own `.env` (its own domain,
+master key, database password and test-mode provider keys); never point staging at production data or keys.
 
 1. `cp .env.example .env` and set at least these:
    - `CATAPHRACT_DOMAIN`, `CATAPHRACT_MASTER_KEY` and `POSTGRES_PASSWORD`;
@@ -16,8 +18,16 @@ The production deployment is `docker-compose.yml`: Caddy (TLS) → `cataphract` 
    - `ANTHROPIC_API_KEY` for AI-assisted remediation;
    - `CATAPHRACT_NUCLEI_BIN`;
    - `CATAPHRACT_NVD=1`.
-3. `docker compose up -d --build`. The app refuses to start in production if the master key or HTTPS public URL is missing, or if lab-only flags such as `ALLOW_PRIVATE` are set (`deploy.enforce_production_safety`).
-4. Webhooks to register with providers:
+3. Check the configuration before starting anything:
+   `docker compose run --rm --no-deps cataphract python -m app.checkconfig`.
+   It lists every problem that would stop the server (by variable name, never printing a secret), warnings, and which
+   integrations are configured. Exit code 0 means the server would start.
+4. `docker compose up -d --build`. Order: `db` → `migrate` (applies schema migrations, then exits) → `cataphract` and
+   `worker`. The app refuses to start if the configuration is invalid (malformed numbers or flags, an invalid master
+   key, an unknown role), and in production also if the master key or HTTPS public URL is missing, if lab-only flags
+   such as `ALLOW_PRIVATE` are set, if an `api`/`worker` node has no PostgreSQL, if Stripe or Razorpay lack webhook
+   secrets, or if e-mail verification is on without SMTP (`deploy.enforce_production_safety`).
+5. Webhooks to register with providers:
    - Stripe: `https://<domain>/api/billing/stripe/webhook`;
    - Razorpay: `https://<domain>/api/billing/razorpay/webhook`.
 
@@ -28,13 +38,30 @@ Sessions last `CATAPHRACT_SESSION_HOURS` (default 12) and end sooner after `CATA
 
 Behind Caddy, compose sets `CATAPHRACT_TRUST_PROXY=1` and `CATAPHRACT_PROXY_HOPS=1`, so per-IP limits see real client addresses. If you add a load balancer in front of Caddy, set `CATAPHRACT_PROXY_HOPS=2`. Never enable proxy trust when clients can reach the app directly.
 
+## Schema migrations
+
+The schema has a version (`schema_migrations`). Version 1 is the baseline, the tables earlier releases created; later
+changes are numbered migrations in `backend/app/migrations.py`, applied once each, in order.
+
+- `python -m app.migrate status` shows what the database has and what this release would apply.
+- `python -m app.migrate upgrade` applies pending migrations under a PostgreSQL advisory lock, so two runs can't race.
+- Compose runs `upgrade` in the `migrate` service and starts the nodes with `CATAPHRACT_AUTO_MIGRATE=0`: a node whose
+  database is behind refuses to start instead of changing the schema itself. Outside compose, the default
+  (`CATAPHRACT_AUTO_MIGRATE=1`) has each node upgrade at startup, serialized by the same lock.
+- An existing database from before versioned migrations is recorded as being at the baseline the first time; no data
+  changes.
+- `/readyz` reports `schema: ok` only when nothing is pending, and `/metrics` exposes `cataphract_schema_version` and
+  `cataphract_schema_head`.
+- Migrations only add (columns, tables, indexes), so the previous release keeps working against an upgraded database.
+  Take a backup (`docker compose run --rm -e BACKUP_ONCE=1 backup`) before every upgrade anyway.
+
 ## Back up
 
 Back up three things, all of them encrypted and off-host:
 
 | What | How | Why |
 |---|---|---|
-| PostgreSQL | `docker compose exec db pg_dump -U cataphract -Fc cataphract > cataphract-$(date +%F).dump` (daily; keep 30 days) | All tenants' data, the subscriptions and the audit log |
+| PostgreSQL | The `backup` service (`deploy/backup.sh`): a daily `pg_dump`, checked with `pg_restore --list`, written with a SHA-256 file to the `cataphract-backups` volume and pruned after `BACKUP_KEEP_DAYS` (default 30; the newest dump is never pruned). One-off: `docker compose run --rm -e BACKUP_ONCE=1 backup`. **Copy the volume off-host, encrypted** (restic, borg, rclone crypt, cloud snapshots): dumps hold tenant data in clear. | All tenants' data, the subscriptions and the audit log |
 | Master key | Copy `CATAPHRACT_MASTER_KEY` into your secret manager once | Without it, stored repository tokens, alert URLs, test sessions and ticketing tokens can't be decrypted. Losing it can't be undone. |
 | `/data` volume | Snapshot the `cataphract-data` volume | Repository clones and worktrees. These can be rebuilt by reconnecting repositories, so this is optional. |
 
@@ -56,7 +83,12 @@ Test a restore every quarter. A backup you haven't restored isn't a backup. `dep
 CATAPHRACT_DATABASE_URL=... CATAPHRACT_MASTER_KEY=... python deploy/restore_drill.py --pg-bin /usr/lib/postgresql/16/bin
 ```
 
-Run it from any host with the PostgreSQL 16 client tools that can reach the database. Development result (2026-11-30): 44 tables and 4,171 rows restored in 4 s, PASS. The same database with a wrong master key: FAIL, as intended.
+Run it from any host with the PostgreSQL 16 client tools that can reach the database.
+
+To prove the *scheduled backups* restore, not just a fresh dump, pass one of them:
+`python deploy/restore_drill.py --from-dump cataphract-<timestamp>.dump`. It checks the dump against its `.sha256` file,
+restores it into a scratch database, decrypts every stored secret and initialises the app against it (which also
+applies any migrations newer than the backup). Do this monthly with a dump taken from the off-host copy. Development result (2026-11-30): 44 tables and 4,171 rows restored in 4 s, PASS. The same database with a wrong master key: FAIL, as intended.
 
 ## Scale
 
@@ -73,6 +105,11 @@ Run it from any host with the PostgreSQL 16 client tools that can reach the data
   - Chromium runs with its own sandbox off (Playwright's default), so the container is the isolation boundary: non-root, read-only root filesystem, all capabilities dropped, `no-new-privileges`.
   - Nuclei is optional. Build with `--build-arg NUCLEI_VERSION=<x.y.z> --build-arg NUCLEI_SHA256=<sha256 of nuclei_<x.y.z>_linux_amd64.zip>`. The build fails if the checksum doesn't match. Templates are fetched at build time, so rebuild to update them.
 - **Egress:** run workers on a network that only allows outbound internet. The SSRF guard blocks private and metadata ranges in code, but network policy is the second layer. Nuclei and Chromium make their own connections; Chromium is origin-pinned in code, Nuclei is not.
+- **Repository code sandbox:** customer repository tests and type checks run in Docker with `--network none`, so the
+  code under test can neither reach internal services nor send data out. Dependencies are installed first in a
+  separate container that has network access, the repository mounted read-only and no tests run. Test suites that
+  need the network fail by design. The production images ship with `CATAPHRACT_TEST_SANDBOX=none` (no Docker socket),
+  so repository tests are not executed there at all; give workers a Docker socket only on hosts dedicated to it.
 
 ## Load-test baseline
 
@@ -85,11 +122,71 @@ Measured 2026-11-30 against a single development worker (SQLite, Windows laptop)
 
 `/api/catalog` and `/api/auth/state` returned 429 after the anonymous limit of 120 per minute per IP, as designed. This is a development baseline, not a capacity plan. Repeat the test on production hardware with PostgreSQL before sizing.
 
+## Rotate the master key
+
+`CATAPHRACT_MASTER_KEY` encrypts stored secrets: repository and provider tokens, alert URLs, monitor configs, MFA
+secrets and queued task payloads. Rotate it yearly, when someone with access leaves, or on suspected exposure. There is no
+downtime:
+
+1. Take a backup and restore it with the drill.
+2. Generate a key (see `.env.example`). On every node set `CATAPHRACT_MASTER_KEY=<new>` and
+   `CATAPHRACT_MASTER_KEY_PREVIOUS=<old>` (comma-separated if several), then restart. Nodes encrypt with the new key and
+   still read data written under the old one.
+3. `docker compose run --rm cataphract python -m app.rotate_keys --dry-run`, then without `--dry-run`. It re-encrypts
+   every value row by row. A value no configured key can decrypt is reported and left untouched.
+4. When it reports nothing left on an old key and nothing unreadable, remove `CATAPHRACT_MASTER_KEY_PREVIOUS` and
+   restart. Keep the old key in the secret manager until no backup made before the rotation is still kept, because
+   those backups need it (the drill reads `CATAPHRACT_MASTER_KEY_PREVIOUS` too).
+
+Other secrets rotate at their source; none of them is stored by Cataphract in a way that needs re-encryption:
+
+| Secret | How |
+|---|---|
+| `POSTGRES_PASSWORD` | `ALTER ROLE cataphract PASSWORD '...'` in the database, update `.env`, restart the nodes |
+| Stripe / Razorpay API keys and webhook secrets | Roll in the provider dashboard, update `.env`, restart. Webhook secrets: the provider keeps the old one valid for a while |
+| GitHub App private key, client secret | Generate a new one in the App settings, replace the file / variable, restart, then delete the old key |
+| `ANTHROPIC_API_KEY`, `CATAPHRACT_NVD_API_KEY`, SMTP password | Create the new key, update `.env`, restart, revoke the old one |
+| `CATAPHRACT_METRICS_TOKEN` | Change it here and in the scraper together |
+| Organization API keys | Customers revoke and create them under Settings → API keys |
+| Sessions | Stored only as hashes. To sign everyone out, `DELETE FROM sessions` |
+
+## Data retention
+
+`python -m app.retention --dry-run` shows what the daily sweep would remove (it runs on the worker that holds the
+scheduler lease). Always removed: expired sessions, expired reset and verification tokens, expired canaries, and finished
+queue tasks after `CATAPHRACT_RETENTION_TASK_DAYS` (default 14; their payloads are encrypted scan inputs that can include
+credentials). Tenant content is kept forever unless you set a period in days:
+
+| Variable | Removes |
+|---|---|
+| `CATAPHRACT_RETENTION_SCAN_DAYS` | Finished scans and their reports (never queued or running ones) |
+| `CATAPHRACT_RETENTION_AUDIT_DAYS` | Audit log entries |
+| `CATAPHRACT_RETENTION_DELIVERY_DAYS` | The alert delivery log |
+| `CATAPHRACT_RETENTION_CONTACT_DAYS` | Contact-form requests |
+
+Choose periods at least as long as the longest plan's `history_days` (730 for Enterprise) and your compliance commitments.
+Backups keep removed data until they are pruned.
+
 ## Monitor
 
 - `/healthz` is liveness and `/readyz` is readiness. Caddy blocks both externally; probe them from the orchestrator.
 - Platform admin → Overview shows scans failed in the last 24 hours, the task queue by status, payment events and integration status.
-- Logs are structured per module, such as `cataphract.agents`, `cataphract.cloud` and `cataphract.pentest`. Alert on repeated `subscription expiry sweep failed`, `cloud schedule tick failed`, `ticket status sync failed` and `posture snapshot failed`.
+- **Logs:** JSON lines on stdout in production (`CATAPHRACT_LOG_FORMAT=json`; `text` for development;
+  `CATAPHRACT_LOG_LEVEL`). Each line has `ts`, `level`, `logger`, `msg` and, during a request, `request_id`.
+  `cataphract.access` logs every API request with method, route template (never the raw path or query string), status,
+  `duration_ms` and `org_id`; client IPs stay in the audit log. Every response carries `X-Request-ID`, kept from the
+  request when well formed, so a user's report can be traced. Alert on `level=ERROR`, and on repeated
+  `subscription expiry sweep failed`, `cloud schedule tick failed`, `ticket status sync failed`, `posture snapshot failed`,
+  `retention sweep failed` and `backup FAILED` (backup service).
+- **Metrics:** `GET /metrics` (Prometheus text format) on each API node: request counts and latency histograms by route
+  template, requests in flight, unhandled errors, queue tasks by status, active scans, schema version, database up.
+  Caddy answers `/metrics` with 404 from outside. Scrape it on the internal network; with `CATAPHRACT_METRICS_TOKEN`
+  set, the scraper must send `Authorization: Bearer <token>`. Suggested alerts: `cataphract_database_up == 0`,
+  `cataphract_schema_version < cataphract_schema_head`, a rising `cataphract_unhandled_errors_total`, 5xx rate, p95
+  latency, `cataphract_tasks{status="queued"}` growing for 15 minutes (workers down or saturated).
+- **Errors:** set `CATAPHRACT_SENTRY_DSN` (Sentry or a compatible service such as GlitchTip) to report unhandled
+  exceptions with their request ID. Cookies, authorization headers, request bodies, query strings and user details are
+  removed before sending; no performance tracing is sent.
 
 ## Incidents
 

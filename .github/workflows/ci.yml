@@ -87,9 +87,26 @@ jobs:
           docker build --target api -t cataphract:ci .
           docker build --target worker -t cataphract-worker:ci .
           docker run --rm --entrypoint python cataphract-worker:ci -c "from playwright.sync_api import sync_playwright as s; p = s().start(); b = p.chromium.launch(); print('chromium', b.version); b.close(); p.stop()"
-      - name: Smoke test (starts in production mode, health endpoint answers)
+      - name: Smoke test (production layout with PostgreSQL, migrate, api, worker)
+        run: |
+          set -u
+          KEY=$(python3 -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())")
+          PW=$(python3 -c "import secrets;print(secrets.token_urlsafe(24))")
+          DB="postgresql://cataphract:$PW@smoke-db:5432/cataphract"
+          COMMON="-e CATAPHRACT_MASTER_KEY=$KEY -e CATAPHRACT_PUBLIC_URL=https://ci.example.com -e CATAPHRACT_DATABASE_URL=$DB"
+          fail() { for c in smoke-db smoke-api smoke-worker; do echo "--- $c"; docker logs "$c" 2>&1 | tail -n 60; done; exit 1; }
+          docker network create smoke
+          docker run -d --name smoke-db --network smoke -e POSTGRES_USER=cataphract -e POSTGRES_PASSWORD="$PW" -e POSTGRES_DB=cataphract postgres:16.4-alpine
+          for i in $(seq 1 30); do docker exec smoke-db pg_isready -U cataphract -d cataphract >/dev/null 2>&1 && break; sleep 2; done
+          docker run --rm --network smoke $COMMON cataphract:ci python -m app.migrate upgrade || fail
+          docker run -d --name smoke-api --network smoke $COMMON -e CATAPHRACT_AUTO_MIGRATE=0 -p 8000:8000 cataphract:ci
+          docker run -d --name smoke-worker --network smoke $COMMON -e CATAPHRACT_AUTO_MIGRATE=0 cataphract-worker:ci
+          ok=0; for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/readyz && { ok=1; break; }; sleep 2; done
+          [ "$ok" = 1 ] || fail
+          sleep 5; [ "$(docker inspect -f '{{.State.Running}}' smoke-worker)" = true ] || fail
+      - name: Smoke test (single node on SQLite, CATAPHRACT_ROLE=all)
         run: |
           KEY=$(python3 -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())")
-          docker run -d --name cataphract-smoke -e CATAPHRACT_MASTER_KEY="$KEY" -e CATAPHRACT_PUBLIC_URL=https://ci.example.com -p 8000:8000 cataphract:ci
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/healthz && exit 0; sleep 2; done
-          docker logs cataphract-smoke; exit 1
+          docker run -d --name smoke-single -e CATAPHRACT_ROLE=all -e CATAPHRACT_MASTER_KEY="$KEY" -e CATAPHRACT_PUBLIC_URL=https://ci.example.com -p 8001:8000 cataphract:ci
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8001/readyz && exit 0; sleep 2; done
+          docker logs smoke-single; exit 1

@@ -665,3 +665,13 @@ test that fails without the fix (`tests/test_stabilization.py`, `tests/test_simu
   - P1-5: regression replay and the code agent are not wired up.
   - P1-6: password reset and MFA.
   - The P2/P3 items.
+
+## 28. Full audit (2026-12-04) and production readiness sprint (2026-12-05)
+
+- The full audit (PR #5) closed the remaining stabilization items and added password reset and MFA; see `FULL_AUDIT.md`.
+- The production readiness sprint (branch `production-readiness`) added versioned migrations, configuration checks,
+  structured logs, request IDs, metrics and error reporting, master key rotation, a network-less repository test
+  sandbox, data retention, scheduled and verified backups, e-mail verification and hash-locked image dependencies.
+  Details, verification and what remains: `PRODUCTION_READINESS_PLAN.md`. 372 tests pass on SQLite and PostgreSQL 16.
+- The real-integration matrix in section 13 is unchanged: payments, the LLM, GitHub/GitLab and AWS are still verified
+  only against mocks and local labs.

@@ -8,6 +8,10 @@ Open your Cataphract address and choose **Create account**. Registering creates 
 **owner**. (On a self-hosted instance, only the first account can self-register unless the operator sets
 `CATAPHRACT_OPEN_SIGNUP=1`; otherwise an admin adds you under **Settings → Members**.)
 
+Where anyone can sign up (the hosted service, or an instance with open sign-up or billing), Cataphract first e-mails a
+link to confirm the address. Open it, then sign in; the link works once, for 24 hours, and the sign-in page can send a
+new one. Accounts an admin adds, and single sign-on accounts, don't need this step.
+
 New organizations start on the **Free** plan, or can start a **14-day Professional trial** from **Settings → Plan &
 usage**. See [Plans](reference/plans.md). Self-hosted instances with billing turned off include every capability.
 

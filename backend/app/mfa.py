@@ -121,3 +121,37 @@ def redeem_reset(token: str) -> Optional[str]:
     if not store.x("UPDATE password_resets SET used=1 WHERE token_hash=? AND used=0", (_th(token),)):
         return None
     return row["user_id"]
+
+
+# --- e-mail verification tokens --------------------------------------------------
+VERIFY_TTL = 24 * 3600
+
+
+def issue_verification(user_id: str, email: str) -> str:
+    """A single-use token proving control of `email`, valid for a day. Issuing one revokes the user's earlier ones."""
+    token = secrets.token_urlsafe(32)
+    now = time.time()
+    store.x("DELETE FROM email_verifications WHERE user_id=? OR expires < ?", (user_id, now))
+    store.x("INSERT INTO email_verifications (token_hash, user_id, email, created, expires) VALUES (?,?,?,?,?)",
+            (_th(token), user_id, email, now, now + VERIFY_TTL))
+    return token
+
+
+def redeem_verification(token: str) -> Optional[str]:
+    """Marks the address verified and returns the user id; None if the token is unknown, used, expired, or was issued for
+    an address the account no longer has."""
+    if not token or len(token) > 200:
+        return None
+    row = store.q("SELECT user_id, email, expires, used FROM email_verifications WHERE token_hash=?", (_th(token),), one=True)
+    if not row or row["used"] or row["expires"] < time.time():
+        return None
+    if not store.x("UPDATE email_verifications SET used=1 WHERE token_hash=? AND used=0", (_th(token),)):
+        return None
+    if not store.x("UPDATE users SET email_verified=1 WHERE id=? AND email=?", (row["user_id"], row["email"])):
+        return None
+    return row["user_id"]
+
+
+def email_verified(user_id: str) -> bool:
+    u = store.q("SELECT email_verified FROM users WHERE id=?", (user_id,), one=True)
+    return bool(u and u["email_verified"])

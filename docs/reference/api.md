@@ -44,12 +44,34 @@ Access: public
 
 Access: public
 
+Query parameters: `background`
+
 | Body field | Type | Default |
 |---|---|---|
 | `email` | `str` | **required** |
 | `password` | `str` | **required** |
 | `name` | `str` | `''` |
 | `org_name` | `str` | `''` |
+
+### `POST /api/auth/verify-email/confirm`
+
+Access: public
+
+| Body field | Type | Default |
+|---|---|---|
+| `token` | `str` | **required** |
+
+### `POST /api/auth/verify-email/resend`
+
+Same answer whether or not the address has an unverified account.
+
+Access: public
+
+Query parameters: `background`
+
+| Body field | Type | Default |
+|---|---|---|
+| `email` | `str` | **required** |
 
 ### `POST /api/auth/login`
 
@@ -215,6 +237,10 @@ Query parameters: `code` (default ``), `state` (default ``), `error` (default ``
 ## Scans, findings and reports
 
 Start and manage web, API and AI-application scans; retest findings; download reports.
+
+### `GET /metrics`
+
+Access: public
 
 ### `GET /canary/{token}`
 

@@ -1,6 +1,7 @@
 """Authentication, sessions, CSRF, RBAC, login throttling and secret encryption."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import os
@@ -11,7 +12,7 @@ from collections import defaultdict, deque
 from dataclasses import dataclass
 from typing import Deque, Dict, Optional
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from fastapi import HTTPException, Request
 
 from . import config, store
@@ -191,12 +192,21 @@ def csrf_ok(request: Request) -> bool:
 
 
 # --- secret encryption -------------------------------------------------------
-_fernet: Optional[Fernet] = None
+_fernet: Optional[MultiFernet] = None
+_primary: Optional[Fernet] = None
+_primary_key: str = ""
 
 
-def fernet() -> Fernet:
-    global _fernet
-    if _fernet is None:
+def primary_key() -> str:
+    """The current master key (url-safe base64). Kept here because Fernet objects do not expose their key."""
+    primary_fernet()
+    return _primary_key
+
+
+def primary_fernet() -> Fernet:
+    """The current master key: everything new is encrypted with it."""
+    global _primary, _primary_key
+    if _primary is None:
         key = config.MASTER_KEY
         if not key:
             kf = config.DATA_DIR / "master.key"
@@ -206,8 +216,25 @@ def fernet() -> Fernet:
                 with os.fdopen(fd, "wb") as f:
                     f.write(Fernet.generate_key())
             key = kf.read_bytes().strip().decode()
-        _fernet = Fernet(key.encode() if isinstance(key, str) else key)
+        _primary_key = key.decode() if isinstance(key, bytes) else key
+        _primary = Fernet(_primary_key.encode())
+    return _primary
+
+
+def fernet() -> MultiFernet:
+    """Encrypts with the current master key; decrypts with it or any CATAPHRACT_MASTER_KEY_PREVIOUS key, so a key can
+    be rotated without downtime (see app/rotate_keys.py)."""
+    global _fernet
+    if _fernet is None:
+        _fernet = MultiFernet([primary_fernet()] + [Fernet(k.encode()) for k in config.MASTER_KEYS_PREVIOUS])
     return _fernet
+
+
+def reset_keys():
+    """Forget cached keys (tests and the rotation command after changing settings)."""
+    global _fernet, _primary, _primary_key
+    _fernet = _primary = None
+    _primary_key = ""
 
 
 def put_secret(org_id: str, kind: str, value: str, meta: Optional[Dict] = None) -> str:
@@ -234,5 +261,7 @@ def delete_secret(org_id: str, cred_id: str):
 
 def sign(value: str) -> str:
     """HMAC-sign short values (OAuth state) with a key derived from the master key."""
-    k = hashlib.sha256(b"cataphract-state" + fernet()._signing_key).digest()
+    # The first 16 bytes of a Fernet key are its signing half: the same derivation as before, so OAuth states issued
+    # by an earlier release stay valid, without reaching into Fernet's private attributes (gone in newer cryptography).
+    k = hashlib.sha256(b"cataphract-state" + base64.urlsafe_b64decode(primary_key())[:16]).digest()
     return hmac.new(k, value.encode(), hashlib.sha256).hexdigest()

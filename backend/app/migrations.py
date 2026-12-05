@@ -1,0 +1,149 @@
+"""Versioned schema migrations.
+
+Before this module the schema was created by idempotent `init()` functions (CREATE TABLE IF NOT EXISTS, add_column)
+that every node ran on every start, with no record of what a database contained, and two PostgreSQL nodes starting at
+once could race on the same ALTER TABLE. Now:
+
+  * Version 1, the baseline, is that existing idempotent schema code (store.init()'s tables). An existing database is
+    recorded as being at the baseline without any data being touched.
+  * Every later schema change is a numbered entry in MIGRATIONS, applied once, in order, and recorded in
+    `schema_migrations`. New schema changes go here, not into an init() function.
+  * All schema work runs under a lock: a PostgreSQL advisory lock held on a dedicated connection (released by the
+    server even if the process dies), or an in-process lock for SQLite (one writer process by design).
+  * Migrations must be idempotent (add_column, CREATE ... IF NOT EXISTS): SQLite and PostgreSQL differ in which DDL is
+    transactional, so a migration interrupted half-way is simply run again.
+
+    python -m app.migrate status      what the database has and what this release would apply
+    python -m app.migrate upgrade     apply pending migrations (what the compose `migrate` service runs)
+
+With CATAPHRACT_AUTO_MIGRATE=1 (the default) each node upgrades at startup, serialized by the lock. With 0, nodes
+refuse to start until the database is current, so a deployment pipeline controls exactly when the schema changes.
+"""
+from __future__ import annotations
+
+import contextlib
+import logging
+import threading
+import time
+from typing import Callable, Dict, List, Optional, Tuple
+
+from . import config, db
+
+log = logging.getLogger("cataphract.migrations")
+LOCK_ID = 0x43415441  # "CATA": the advisory-lock key for schema work
+BASELINE = 1
+
+TABLE = """CREATE TABLE IF NOT EXISTS schema_migrations (
+  version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied {FLOAT} NOT NULL)"""
+
+EMAIL_VERIFY_SCHEMA = """
+CREATE TABLE IF NOT EXISTS email_verifications (
+  token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, email TEXT NOT NULL, created {FLOAT} NOT NULL,
+  expires {FLOAT} NOT NULL, used INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS ix_email_verifications_user ON email_verifications(user_id)
+"""
+
+
+def _m2_email_verification(d: db.Database):
+    # Default 1: every account that exists before this migration (and every admin-created, SSO or operator account
+    # inserted later without the column) counts as verified. Only self-registration sets 0 when verification is on.
+    d.add_column("users", "email_verified INTEGER NOT NULL DEFAULT 1")
+    d.script(EMAIL_VERIFY_SCHEMA)
+
+
+def _m3_retention_indexes(d: db.Database):
+    # The retention sweep deletes by age; without these it would scan whole tables.
+    d.script("""
+      CREATE INDEX IF NOT EXISTS ix_audit_ts ON audit(ts);
+      CREATE INDEX IF NOT EXISTS ix_scans_created ON scans(created);
+      CREATE INDEX IF NOT EXISTS ix_alert_deliveries_ts ON alert_deliveries(ts)""")
+
+
+# (version, name, function). Append only; never renumber or edit a released entry.
+MIGRATIONS: List[Tuple[int, str, Callable[[db.Database], None]]] = [
+    (2, "email verification", _m2_email_verification),
+    (3, "retention indexes", _m3_retention_indexes),
+]
+HEAD = max([BASELINE] + [v for v, _, _ in MIGRATIONS])
+
+_local = threading.RLock()
+
+
+@contextlib.contextmanager
+def schema_lock(d: Optional[db.Database] = None):
+    d = d or db.database()
+    with _local:
+        if d.dialect != "postgres":
+            yield
+            return
+        import psycopg
+        # A connection of its own, never one from the pool: the pool may be size 1, and the lock must outlive any
+        # statement the migrations run.
+        with psycopg.connect(d.url, autocommit=True) as c:
+            c.execute("SELECT pg_advisory_lock(%s)", (LOCK_ID,))
+            try:
+                yield
+            finally:
+                c.execute("SELECT pg_advisory_unlock(%s)", (LOCK_ID,))
+
+
+def applied(d: Optional[db.Database] = None) -> Dict[int, Dict]:
+    d = d or db.database()
+    d.script(TABLE)
+    return {int(r["version"]): r for r in d.query("SELECT version, name, applied FROM schema_migrations ORDER BY version")}
+
+
+def _record(d: db.Database, version: int, name: str):
+    d.execute("INSERT INTO schema_migrations (version, name, applied) VALUES (?,?,?) ON CONFLICT (version) DO NOTHING",
+              (version, name, time.time()))
+
+
+def apply_versioned(d: Optional[db.Database] = None) -> List[int]:
+    """Apply every pending numbered migration. Callers hold the schema lock, except tests and tools that own the
+    database outright (store.init() calls this so a freshly initialised database is always at HEAD)."""
+    d = d or db.database()
+    done = applied(d)
+    if BASELINE not in done:
+        _record(d, BASELINE, "baseline")
+    ran = []
+    for version, name, fn in MIGRATIONS:
+        if version in done:
+            continue
+        log.info("applying migration %d: %s", version, name)
+        fn(d)
+        _record(d, version, name)
+        ran.append(version)
+    newer = [v for v in done if v > HEAD]
+    if newer:
+        log.warning("database schema version %d is newer than this release (%d): an older release is running against a "
+                    "newer database", max(newer), HEAD)
+    return ran
+
+
+def pending(d: Optional[db.Database] = None) -> List[int]:
+    done = applied(d)
+    return [v for v in [BASELINE] + [v for v, _, _ in MIGRATIONS] if v not in done]
+
+
+def upgrade() -> List[int]:
+    """Baseline schema plus pending migrations, under the schema lock."""
+    from . import store
+    d = db.database()
+    with schema_lock(d):
+        before = set(applied(d))
+        store.init()  # idempotent baseline; ends with apply_versioned()
+        return sorted(set(applied(d)) - before)
+
+
+def startup():
+    """Called by every node before it serves or works."""
+    if config.AUTO_MIGRATE:
+        ran = upgrade()
+        if ran:
+            log.info("schema now at version %d (applied %s)", HEAD, ", ".join(map(str, ran)))
+        return
+    missing = pending()
+    if missing:
+        raise SystemExit(f"Refusing to start: the database is missing schema migrations {missing}. Run "
+                         "`python -m app.migrate upgrade` (or the compose `migrate` service) first, or set "
+                         "CATAPHRACT_AUTO_MIGRATE=1.")

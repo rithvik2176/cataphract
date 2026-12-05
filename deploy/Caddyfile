@@ -5,7 +5,7 @@
 		-Server
 	}
 	# Health probes are for the orchestrator only.
-	@probes path /healthz /readyz
+	@probes path /healthz /readyz /metrics
 	respond @probes 404
 	# Bound every request body (the app also refuses large Content-Length values; this covers chunked uploads).
 	request_body {

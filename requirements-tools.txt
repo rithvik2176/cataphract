@@ -1,0 +1,5 @@
+# Analysis tools installed into the image's separate tools venv (/opt/tools). Semgrep pins OpenTelemetry versions
+# that conflict with FastAPI, so these never share an environment with requirements.txt. Locked in requirements-tools.lock.
+semgrep
+ruff
+mypy==1.13.0

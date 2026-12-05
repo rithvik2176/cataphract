@@ -59,12 +59,15 @@
     if (ssoErr) { mode = "sso"; history.replaceState(null, "", "/"); }
     const resetToken = qs.get("reset");
     if (resetToken) { mode = "reset"; history.replaceState(null, "", "/"); }  // keep the token out of history and Referer
+    const verifyToken = qs.get("verify");
+    if (verifyToken) { mode = "login"; history.replaceState(null, "", "/"); }
     if (resetByEmail === undefined) {  // shown after a session expired: the caller did not have the server state
       fetch("/api/auth/state", { credentials: "same-origin" }).then((r) => r.json())
         .then((st) => { resetByEmail = !!st.password_reset_email; if (mode === "forgot") draw(); }).catch(() => {});
     }
     let pending = null;  // e-mail and password held while the authenticator code is asked for
-    let notice = "";
+    let notice = "", problem = "";
+    let unverified = "";  // address waiting for its confirmation link
     const brand = `<div class="brand"><img class="mark" src="/static/brand/mark.svg" alt=""><div><b>CATAPHRACT</b><span>Security intelligence &amp; remediation</span></div></div>`;
     const fld = (id, label, input) => `<label class="lbl" for="${id}">${label}</label>${input.replace("<input ", `<input id="${id}" `)}`;
     const btn = (text) => `<button class="btn accent" style="width:100%;justify-content:center;height:38px;margin-top:8px">${text}</button>`;
@@ -74,7 +77,7 @@
       return { r, b: await r.json().catch(() => ({})) };
     };
     const fail = (b, fallback) => { const d = b.detail; document.getElementById("auth-err").textContent = typeof d === "string" ? d : d?.message || fallback; };
-    const go = (m) => { mode = m; notice = ""; draw(); };
+    const go = (m) => { mode = m; notice = ""; problem = ""; draw(); };
     const draw = () => {
       if (mode === "sso") {
         el.innerHTML = `<div class="auth-card">${brand}<h2>Sign in with SSO</h2>
@@ -126,6 +129,20 @@
         el.querySelector("input")?.focus();
         return;
       }
+      if (mode === "verify-sent") {
+        el.innerHTML = `<div class="auth-card">${brand}<h2>Confirm your e-mail address</h2>
+          <p class="small muted" style="text-wrap:pretty">${notice || "We sent a confirmation link. Open it to finish setting up your account, then sign in."}</p>
+          <div class="auth-err" id="auth-err" role="alert"></div><div class="auth-ok small" id="auth-ok" role="status"></div>
+          ${unverified ? `<button class="btn ghost" id="resend" style="width:100%;justify-content:center;height:38px;margin-top:8px">Send the link again</button>` : ""}
+          ${link("to-login", "Back to sign in", 14)}</div>`;
+        document.getElementById("to-login").addEventListener("click", (e) => { e.preventDefault(); go("login"); });
+        document.getElementById("resend")?.addEventListener("click", async (e) => {
+          const { r, b } = await post("/api/auth/verify-email/resend", { email: unverified });
+          if (r.ok) { document.getElementById("auth-ok").textContent = b.message; e.target.disabled = true; }
+          else fail(b, "Could not send the link");
+        });
+        return;
+      }
       if (mode === "mfa") {
         el.innerHTML = `<div class="auth-card">${brand}<h2>Two-step sign-in</h2>
           <form id="mfa-form">${fld("auth-otp", "Authentication code", `<input class="inp mono" name="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required>`)}
@@ -160,6 +177,7 @@
         ${signupOpen ? `<div class="small muted" style="margin-top:14px;text-align:center">${reg ? "Already have an account?" : "New to Cataphract?"} <a href="#" id="auth-toggle">${reg ? "Sign in" : "Create an organization"}</a></div>`
           : `<div class="small muted" style="margin-top:14px;text-align:center;text-wrap:balance">New accounts are created by an admin of your organization. Sign-up is closed on this server${location.hostname === "127.0.0.1" || location.hostname === "localhost" ? " (its operator can open it with CATAPHRACT_OPEN_SIGNUP=1)" : ""}.</div>`}
       </div>`;
+      if (problem) document.getElementById("auth-err").textContent = problem;
       document.getElementById("to-sso")?.addEventListener("click", (e) => { e.preventDefault(); go("sso"); });
       document.getElementById("to-forgot")?.addEventListener("click", (e) => { e.preventDefault(); go("forgot"); });
       document.getElementById("auth-toggle")?.addEventListener("click", (e) => { e.preventDefault(); go(mode === "login" ? "register" : "login"); });
@@ -167,13 +185,23 @@
         e.preventDefault();
         const data = Object.fromEntries(new FormData(e.target).entries());
         const { r, b } = await post(`/api/auth/${mode}`, data);
+        if (r.ok && b.verification_required) { unverified = data.email; go("verify-sent"); notice = b.message; draw(); return; }
         if (r.ok) { location.reload(); return; }
         if (b.detail?.mfa_required) { pending = { email: data.email, password: data.password }; go("mfa"); return; }
+        if (b.detail?.email_unverified) { unverified = data.email; go("verify-sent"); return; }
         fail(b, "Please check the form");
       });
       el.querySelector("input")?.focus();
     };
     draw();
+    if (verifyToken) {
+      post("/api/auth/verify-email/confirm", { token: verifyToken }).then(({ r, b }) => {
+        if (mode !== "login") return;
+        if (r.ok) notice = "E-mail address confirmed. Sign in to continue.";
+        else problem = typeof b.detail === "string" ? b.detail : "This confirmation link did not work.";
+        draw();
+      });
+    }
   }
 
   async function refreshJobCount() {
