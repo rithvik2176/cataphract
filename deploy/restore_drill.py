@@ -32,7 +32,7 @@ from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from psycopg import sql
 
 
@@ -67,13 +67,17 @@ def main() -> int:
     ap.add_argument("--source", default=os.environ.get("CATAPHRACT_DATABASE_URL"), help="defaults to CATAPHRACT_DATABASE_URL")
     ap.add_argument("--pg-bin", default=os.environ.get("PGBIN", ""), help="directory holding pg_dump and pg_restore")
     ap.add_argument("--keep", action="store_true", help="keep the scratch database and the dump file")
+    ap.add_argument("--from-dump", metavar="PATH", help="restore this existing dump (e.g. one from the backup volume, checked "
+                    "against its .sha256 file) instead of taking a new one; the source is then only used to reach the server")
     a = ap.parse_args()
     if not a.source or not a.source.startswith("postgres"):
         sys.exit("A PostgreSQL --source URL (or CATAPHRACT_DATABASE_URL) is required")
     key = os.environ.get("CATAPHRACT_MASTER_KEY")
     if not key:
         sys.exit("CATAPHRACT_MASTER_KEY is required: a restore without it cannot decrypt any stored secret")
-    fernet = Fernet(key.encode())
+    # During a key rotation, data may still be under CATAPHRACT_MASTER_KEY_PREVIOUS keys (see backend/app/rotate_keys.py).
+    previous = [k.strip() for k in os.environ.get("CATAPHRACT_MASTER_KEY_PREVIOUS", "").split(",") if k.strip()]
+    fernet = MultiFernet([Fernet(key.encode())] + [Fernet(k.encode()) for k in previous])
 
     scratch = "restore_drill_" + secrets.token_hex(4)
     scratch_url = with_db(a.source, scratch)
@@ -83,9 +87,25 @@ def main() -> int:
     print(f"source:  {redact(a.source)}\nscratch: {scratch}")
     ok, t0 = True, time.time()
     try:
-        subprocess.run([tool(a.pg_bin, "pg_dump"), "-Fc", "--no-owner", "-f", str(dump), "-d", a.source], check=True)
-        t_dump = time.time() - t0
-        print(f"dump:    {dump.stat().st_size / 1e6:.1f} MB in {t_dump:.1f}s")
+        if a.from_dump:
+            dump = Path(a.from_dump)
+            if not dump.is_file():
+                sys.exit(f"{dump} not found")
+            side = dump.with_name(dump.name + ".sha256")
+            if side.exists():
+                import hashlib
+                want = side.read_text().split()[0]
+                got = hashlib.sha256(dump.read_bytes()).hexdigest()
+                if want != got:
+                    ok = False
+                    print("FAIL     the dump does not match its .sha256 checksum")
+                    raise SystemExit(1)
+                print("dump:    checksum matches")
+            print(f"dump:    {dump.name}, {dump.stat().st_size / 1e6:.1f} MB (existing backup)")
+        else:
+            subprocess.run([tool(a.pg_bin, "pg_dump"), "-Fc", "--no-owner", "-f", str(dump), "-d", a.source], check=True)
+            t_dump = time.time() - t0
+            print(f"dump:    {dump.stat().st_size / 1e6:.1f} MB in {t_dump:.1f}s")
 
         with psycopg.connect(admin_url, autocommit=True) as c:
             c.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(scratch)))
@@ -99,6 +119,8 @@ def main() -> int:
         invented = {t: (src[t], dst[t]) for t in dst if t in src and dst[t] > src[t]}
         grown = {t: src[t] - dst[t] for t in dst if t in src and src[t] > dst[t]}
         print(f"tables:  {len(dst)} restored, {sum(dst.values())} rows")
+        if a.from_dump:
+            missing, invented, grown = [], {}, {}  # an older backup legitimately differs from the live database
         if missing:
             ok = False
             print(f"FAIL     tables missing from the restore: {', '.join(missing)}")

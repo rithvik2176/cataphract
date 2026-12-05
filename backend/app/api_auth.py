@@ -37,7 +37,7 @@ def auth_state(request: Request):
     if not p:
         from .monitoring import mailer
         return {"authenticated": False, "signup_open": (not has_users) or config.OPEN_SIGNUP,
-                "password_reset_email": mailer.configured()}
+                "password_reset_email": mailer.configured(), "email_verification": bool(config.EMAIL_VERIFICATION and has_users)}
     orgs = store.q("""SELECT o.id, o.name, m.role FROM memberships m JOIN orgs o ON o.id=m.org_id
                       WHERE m.user_id=? ORDER BY o.created""", (p.user_id,))
     return {"authenticated": True, "user": {"id": p.user_id, "email": p.email, "name": p.name, "mfa_enabled": mfa.enabled(p.user_id)},
@@ -46,7 +46,7 @@ def auth_state(request: Request):
 
 
 @router.post("/auth/register")
-def register(body: Register, request: Request, response: Response):
+def register(body: Register, request: Request, response: Response, background: BackgroundTasks):
     ip = security.client_ip(request)
     if not security.ip_throttle.check("reg:" + ip):
         raise HTTPException(429, "Too many attempts, try again later")
@@ -62,12 +62,24 @@ def register(body: Register, request: Request, response: Response):
     problem = security.password_problems(body.password)
     if problem:
         raise HTTPException(400, problem)
+    # The first account is the operator bootstrapping the server, before anyone else can sign up.
+    verify = config.EMAIL_VERIFICATION and has_users
+    if verify:
+        from .monitoring import mailer
+        if not mailer.configured():
+            raise HTTPException(503, "Sign-up needs e-mail verification, but this server cannot send e-mail yet.")
     if store.q("SELECT 1 AS x FROM users WHERE email=?", (email,), one=True):
+        if verify:
+            # Same answer as a new sign-up, so the form does not reveal which addresses have accounts. The owner of the
+            # address gets a note instead of a second account.
+            background.add_task(_send_already_registered, email)
+            store.audit(None, None, "user.register_existing", email, ip=ip)
+            return {"ok": True, "verification_required": True, "message": VERIFY_SENT}
         raise HTTPException(409, "An account with this email already exists")
     now = time.time()
     uid, oid = store.new_id("usr"), store.new_id("org")
-    store.x("INSERT INTO users (id, email, name, pw_hash, created) VALUES (?,?,?,?,?)",
-            (uid, email, body.name.strip()[:120], security.hash_password(body.password), now))
+    store.x("INSERT INTO users (id, email, name, pw_hash, created, email_verified) VALUES (?,?,?,?,?,?)",
+            (uid, email, body.name.strip()[:120], security.hash_password(body.password), now, 0 if verify else 1))
     store.x("INSERT INTO orgs (id, name, created, settings) VALUES (?,?,?,?)",
             (oid, (body.org_name.strip() or email.split("@")[1])[:120], now, '{"llm_enabled": false}'))
     store.x("INSERT INTO memberships (org_id, user_id, role, created) VALUES (?,?,?,?)", (oid, uid, "owner", now))
@@ -75,8 +87,76 @@ def register(body: Register, request: Request, response: Response):
         store.x("UPDATE scans SET org_id=? WHERE org_id IS NULL", (oid,))
         _adopt_legacy_docs(oid)
     store.audit(oid, uid, "user.register", email, ip=ip)
+    if verify:
+        background.add_task(_send_verification, email, mfa.issue_verification(uid, email))
+        return {"ok": True, "verification_required": True, "message": VERIFY_SENT}
     _set_cookie(response, request, security.create_session(uid, oid, ip, request.headers.get("user-agent", "")))
     return {"ok": True}
+
+
+VERIFY_SENT = "Check your inbox: we sent a link to confirm your e-mail address. It works once, for 24 hours."
+
+
+def _verify_link(token: str) -> str:
+    return f"{config.PUBLIC_URL.rstrip('/')}/?verify={token}"
+
+
+def _send_verification(email: str, token: str):
+    from .monitoring import mailer
+    try:
+        mailer.send([email], "Confirm your e-mail address for Cataphract",
+                    "Confirm this address to finish creating your Cataphract account:\n"
+                    f"{_verify_link(token)}\n\nThe link works once, for 24 hours. If you did not sign up, ignore this "
+                    "message and no account will be usable with this address.\n")
+    except mailer.MailError as e:
+        store.audit(None, None, "auth.verification_mail_failed", email, {"error": str(e)[:200]})
+
+
+def _send_already_registered(email: str):
+    from .monitoring import mailer
+    try:
+        mailer.send([email], "Your Cataphract account",
+                    "Someone tried to sign up for Cataphract with this address, which already has an account.\n\n"
+                    f"To sign in, go to {config.PUBLIC_URL.rstrip('/')}/ . If you forgot your password, use "
+                    "\"Forgot password?\" there. If this was not you, ignore this message.\n")
+    except mailer.MailError as e:
+        store.audit(None, None, "auth.verification_mail_failed", email, {"error": str(e)[:200]})
+
+
+class VerifyConfirm(BaseModel):
+    token: str = Field(max_length=200)
+
+
+class VerifyResend(BaseModel):
+    email: str = Field(max_length=254)
+
+
+@router.post("/auth/verify-email/confirm")
+def verify_email_confirm(body: VerifyConfirm, request: Request):
+    ip = security.client_ip(request)
+    if not security.ip_throttle.check("verify:" + ip):
+        raise HTTPException(429, "Too many attempts. Try again in 15 minutes.")
+    uid = mfa.redeem_verification(body.token)
+    if not uid:
+        raise HTTPException(400, "This confirmation link is invalid, already used or expired. Sign in to get a new one.")
+    store.audit(None, uid, "auth.email_verified", ip=ip)
+    return {"ok": True}
+
+
+@router.post("/auth/verify-email/resend")
+def verify_email_resend(body: VerifyResend, request: Request, background: BackgroundTasks):
+    """Same answer whether or not the address has an unverified account."""
+    from .monitoring import mailer
+    if not mailer.configured():
+        raise HTTPException(503, "This server cannot send e-mail.")
+    ip = security.client_ip(request)
+    email = body.email.strip().lower()
+    if not security.login_throttle.check(f"verify:{email}") or not security.ip_throttle.check("verify-resend:" + ip):
+        raise HTTPException(429, "Too many attempts. Try again in 15 minutes.")
+    u = store.q("SELECT id, disabled, email_verified FROM users WHERE email=?", (email,), one=True)
+    if u and not u["disabled"] and not u["email_verified"]:
+        background.add_task(_send_verification, email, mfa.issue_verification(u["id"], email))
+    return {"ok": True, "message": VERIFY_SENT}
 
 
 def _adopt_legacy_docs(oid):
@@ -95,11 +175,16 @@ def login(body: Login, request: Request, response: Response):
     if not security.login_throttle.check(f"{email}") or not security.ip_throttle.check("login:" + ip):
         store.audit(None, None, "auth.throttled", email, ip=ip)
         raise HTTPException(429, "Too many login attempts. Try again in 15 minutes.")
-    u = store.q("SELECT id, pw_hash, disabled FROM users WHERE email=?", (email,), one=True)
+    u = store.q("SELECT id, pw_hash, disabled, email_verified FROM users WHERE email=?", (email,), one=True)
     ok = security.verify_password(body.password, u["pw_hash"] if u else security._DUMMY)
     if not u or not ok or u["disabled"]:
         store.audit(None, u["id"] if u else None, "auth.login_failed", email, ip=ip)
         raise HTTPException(401, "Invalid email or password")
+    if not u["email_verified"]:
+        # Only after the password matched, so this reveals nothing to someone who does not know it.
+        store.audit(None, u["id"], "auth.login_unverified", email, ip=ip)
+        raise HTTPException(403, {"email_unverified": True,
+                                  "message": "Confirm your e-mail address first: open the link we sent you."})
     from .sso import enforced
     mems = store.q("SELECT org_id, role FROM memberships WHERE user_id=? ORDER BY created", (u["id"],))
     if not mems:

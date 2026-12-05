@@ -17,7 +17,8 @@ from .net import TargetError, normalize_target, validate_url
 from .orchestrator import get_manager
 
 PUBLIC_API = {"/api/auth/state", "/api/auth/login", "/api/auth/register", "/api/auth/sso/start", "/api/auth/password-reset/request",
-              "/api/auth/password-reset/confirm", "/api/billing/stripe/webhook",
+              "/api/auth/password-reset/confirm", "/api/auth/verify-email/confirm", "/api/auth/verify-email/resend",
+              "/api/billing/stripe/webhook",
               "/api/catalog", "/api/billing/razorpay/webhook", "/api/contact"}
 SITE_PAGES = {"home": "index", "pricing": "pricing", "web-security": "web-security", "cloud-security": "cloud-security",
               "ai-security": "ai-security", "features": "features", "docs": "docs", "about": "about", "contact": "contact"}
@@ -29,18 +30,11 @@ MAX_BODY = 8 * 1024 * 1024
 async def lifespan(app):
     from .deploy import enforce_production_safety
     enforce_production_safety()
-    db.database()
-    store.init()
-    from . import taskqueue
-    taskqueue.init()
-    from . import billing
-    billing.init()
-    from . import intel
-    intel.init()
+    from . import observability
+    observability.setup()
+    from . import migrations
+    migrations.startup()  # baseline schema + versioned migrations, under the schema lock
     from . import pentest
-    from .aisec import canary
-    pentest.init()
-    canary.init()
     if config.ROLE == "all":
         from .intel import service as intel_service
         intel_service.recover()
@@ -117,6 +111,17 @@ async def guard(request: Request, call_next):
             "font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; "
             "base-uri 'self'; form-action 'self'")
     return resp
+
+
+from . import observability  # noqa: E402
+
+# Added after `guard`, so it is the outermost middleware: request IDs and timing cover everything guard does.
+observability.install(app)
+
+
+@app.get("/metrics", include_in_schema=False)
+def metrics(request: Request):
+    return observability.metrics_response(request)
 
 
 @app.get("/canary/{token}")

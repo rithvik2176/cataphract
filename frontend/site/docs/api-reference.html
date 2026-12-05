@@ -41,6 +41,7 @@
 <p>Access: public</p>
 <h3 id="post-apiauthregister"><code>POST /api/auth/register</code></h3>
 <p>Access: public</p>
+<p>Query parameters: <code>background</code></p>
 <table>
 <thead>
 <tr>
@@ -69,6 +70,44 @@
 <td><code>org_name</code></td>
 <td><code>str</code></td>
 <td><code>''</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="post-apiauthverify-emailconfirm"><code>POST /api/auth/verify-email/confirm</code></h3>
+<p>Access: public</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>token</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="post-apiauthverify-emailresend"><code>POST /api/auth/verify-email/resend</code></h3>
+<p>Same answer whether or not the address has an unverified account.</p>
+<p>Access: public</p>
+<p>Query parameters: <code>background</code></p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>email</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
 </tr>
 </tbody>
 </table>
@@ -395,6 +434,8 @@
 <p>Query parameters: <code>code</code> (default <code>), `state` (default</code>), <code>error</code> (default ``)</p>
 <h2 id="scans-findings-and-reports">Scans, findings and reports</h2>
 <p>Start and manage web, API and AI-application scans; retest findings; download reports.</p>
+<h3 id="get-metrics"><code>GET /metrics</code></h3>
+<p>Access: public</p>
 <h3 id="get-canarytoken"><code>GET /canary/{token}</code></h3>
 <p>Public poisoned page for indirect prompt-injection tests (see aisec/canary.py).</p>
 <p>Access: public</p>

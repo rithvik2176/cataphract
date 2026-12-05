@@ -144,6 +144,13 @@ def init():
     from . import trust, verify
     verify.init()
     trust.init()
+    from . import intel
+    from .aisec import canary
+    intel.init()
+    canary.init()
+    # Everything above is the baseline (version 1). Schema changes after it are numbered migrations.
+    from . import migrations
+    migrations.apply_versioned(d)
 
 
 def new_id(prefix: str) -> str:

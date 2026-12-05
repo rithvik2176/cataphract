@@ -94,6 +94,15 @@ class Scheduler:
                 except Exception:
                     log.exception("posture snapshot failed")
                 try:
+                    from datetime import datetime, timezone
+                    from .. import retention
+                    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+                    if getattr(self, "_retention_day", None) != today:
+                        self._retention_day = today
+                        await asyncio.to_thread(retention.sweep)
+                except Exception:
+                    log.exception("retention sweep failed")
+                try:
                     from .. import ticketing
                     await ticketing.sync_due()
                 except Exception:

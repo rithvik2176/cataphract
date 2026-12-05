@@ -95,6 +95,18 @@ Tables added in Phase 3 Milestone 1 sit alongside the Phase 2 tables in `store.p
 | `scans.asset_id` and `scans.division` | Link each scan to its asset and division. |
 | `billing_events.provider` and `.outcome` | Idempotency plus an audit trail of webhook handling. |
 
+**Schema changes** are versioned (`backend/app/migrations.py`, recorded in `schema_migrations`). Version 1, the
+baseline, is the idempotent `init()` code above, frozen as it was when versioning started. Every later change is a new
+numbered entry in `MIGRATIONS`: append-only, idempotent (`add_column`, `CREATE ... IF NOT EXISTS`) because SQLite and
+PostgreSQL differ in which DDL is transactional, and additive so the previous release still runs against the upgraded
+schema. Do not add columns or tables in an `init()` function any more. All schema work runs under a PostgreSQL advisory
+lock; see `docs/OPERATIONS.md` "Schema migrations".
+
+| Migration | Adds |
+|---|---|
+| 2 | `users.email_verified` (default 1, so existing accounts count as verified) and `email_verifications` (hashed single-use tokens) |
+| 3 | Indexes on `audit.ts`, `scans.created` and `alert_deliveries.ts` for the retention sweep |
+
 ## Safety boundaries for testing
 
 - Targets require an authorization attestation, which is audited. ASM requires proof of domain ownership.

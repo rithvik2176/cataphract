@@ -15,12 +15,14 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
-# Application dependencies
-COPY requirements.txt /tmp/requirements.txt
-RUN python -m venv /opt/venv && /opt/venv/bin/pip install -r /tmp/requirements.txt
+# Application dependencies, from the hashed lock: every package and version is fixed, and pip refuses any download
+# whose SHA-256 is not in the lock (requirements.txt lists the direct dependencies; requirements.lock is generated).
+COPY requirements.lock /tmp/requirements.lock
+RUN python -m venv /opt/venv && /opt/venv/bin/pip install --require-hashes --no-deps -r /tmp/requirements.lock
 
-# Analysis tools in an isolated venv (Semgrep pins OpenTelemetry versions that conflict with FastAPI)
-RUN python -m venv /opt/tools && /opt/tools/bin/pip install semgrep ruff "mypy==1.13.0"
+# Analysis tools in an isolated venv (Semgrep pins OpenTelemetry versions that conflict with FastAPI), also hash-locked
+COPY requirements-tools.lock /tmp/requirements-tools.lock
+RUN python -m venv /opt/tools && /opt/tools/bin/pip install --require-hashes --no-deps -r /tmp/requirements-tools.lock
 
 RUN useradd --system --uid 10001 --home-dir /data --shell /usr/sbin/nologin cataphract \
  && mkdir -p /data && chown cataphract:cataphract /data

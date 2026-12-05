@@ -1,6 +1,7 @@
 # Runtime dependencies only: the production image installs this file. Tests and labs: requirements-dev.txt.
 fastapi>=0.110
 uvicorn[standard]>=0.27
+sentry-sdk>=2.40,<3  # error reporting; inert unless CATAPHRACT_SENTRY_DSN is set
 httpx>=0.27
 beautifulsoup4>=4.12
 python-multipart>=0.0.9

@@ -18,10 +18,62 @@ _DANGEROUS = [
 ]
 
 
+def _fernet_key_ok(key: str) -> bool:
+    from cryptography.fernet import Fernet
+    try:
+        Fernet(key.encode())
+        return True
+    except (ValueError, TypeError):
+        return False
+
+
+def config_problems() -> List[str]:
+    """Mistakes that make the configuration unusable in any environment. Startup refuses to continue on any of them.
+    Messages name the variable and never echo a secret."""
+    out = list(dict.fromkeys(config.CONFIG_ERRORS))
+    if config.ENV not in ("development", "production"):
+        out.append(f"CATAPHRACT_ENV must be development or production (got {config.ENV[:40]!r})")
+    if config.ROLE not in ("all", "api", "worker"):
+        out.append(f"CATAPHRACT_ROLE must be all, api or worker (got {config.ROLE[:40]!r})")
+    if config.DATABASE_URL and not config.DATABASE_URL.startswith(("postgres://", "postgresql://")):
+        out.append("CATAPHRACT_DATABASE_URL must be a postgresql:// URL (leave it empty for SQLite)")
+    if config.MASTER_KEY and not _fernet_key_ok(config.MASTER_KEY):
+        out.append("CATAPHRACT_MASTER_KEY is not a valid key (32 url-safe base64-encoded bytes; see .env.example)")
+    for i, k in enumerate(config.MASTER_KEYS_PREVIOUS, 1):
+        if not _fernet_key_ok(k):
+            out.append(f"CATAPHRACT_MASTER_KEY_PREVIOUS entry {i} is not a valid key")
+    if config.MASTER_KEYS_PREVIOUS and not config.MASTER_KEY:
+        out.append("CATAPHRACT_MASTER_KEY_PREVIOUS is set without CATAPHRACT_MASTER_KEY")
+    if not config.PUBLIC_URL.startswith(("http://", "https://")):
+        out.append("CATAPHRACT_PUBLIC_URL must start with http:// or https://")
+    for name, v, lo in (("CATAPHRACT_SESSION_HOURS", config.SESSION_HOURS, 1), ("CATAPHRACT_SESSION_IDLE_MINUTES", config.SESSION_IDLE_MINUTES, 0),
+                        ("CATAPHRACT_WORKER_CONCURRENCY", config.WORKER_CONCURRENCY, 1), ("CATAPHRACT_DB_POOL_SIZE", config.DB_POOL_SIZE, 1),
+                        ("CATAPHRACT_RATE_LIMIT_PER_MIN", config.RATE_LIMIT_PER_MIN, 1), ("CATAPHRACT_SMTP_PORT", config.SMTP_PORT, 1)):
+        if v < lo:
+            out.append(f"{name} must be at least {lo}")
+    if config.SMTP_TLS not in ("starttls", "ssl", "none"):
+        out.append("CATAPHRACT_SMTP_TLS must be starttls, ssl or none")
+    if config.LOG_FORMAT not in ("text", "json"):
+        out.append("CATAPHRACT_LOG_FORMAT must be text or json")
+    for name, days in config.RETENTION_DAYS.items():
+        if days < 0:
+            out.append(f"{name} must be 0 (keep forever) or a number of days")
+    return out
+
+
 def production_problems() -> List[str]:
     if not config.PRODUCTION:
         return []
     out = [f"{name} is enabled: {why}" for name, on, why in _DANGEROUS if why and on()]
+    if config.ROLE in ("api", "worker") and not config.DATABASE_URL:
+        out.append(f"CATAPHRACT_ROLE={config.ROLE} needs CATAPHRACT_DATABASE_URL: web nodes and workers share state through PostgreSQL")
+    if config.BILLING and config.STRIPE_SECRET_KEY and not config.STRIPE_WEBHOOK_SECRET:
+        out.append("CATAPHRACT_STRIPE_WEBHOOK_SECRET is required when Stripe is configured (plans change only on verified webhooks)")
+    if config.EMAIL_VERIFICATION and not config.SMTP_HOST:
+        out.append("E-mail verification is on (CATAPHRACT_EMAIL_VERIFICATION, or open sign-up/billing) but CATAPHRACT_SMTP_HOST is "
+                   "not set, so nobody could verify an address")
+    if config.SENTRY_DSN and not config.SENTRY_DSN.startswith("https://"):
+        out.append("CATAPHRACT_SENTRY_DSN must be an https:// URL")
     if not config.MASTER_KEY:
         out.append("CATAPHRACT_MASTER_KEY is not set (a generated key file next to the database is not acceptable in production; "
                    "store the key in your secret manager)")
@@ -48,9 +100,30 @@ def enforce_production_safety():
         import logging
         logging.getLogger("cataphract").warning(
             "Deprecated SENTINEL_* settings in use (rename them to CATAPHRACT_*): %s", ", ".join(config.LEGACY_ENV_USED))
+    problems = config_problems()
+    if problems:
+        raise SystemExit("Refusing to start: the configuration is invalid:\n  - " + "\n  - ".join(problems))
     problems = production_problems()
     if problems:
         raise SystemExit("Refusing to start in production mode:\n  - " + "\n  - ".join(problems))
+
+
+def config_warnings() -> List[str]:
+    """Not fatal, but worth an operator's attention before a deployment."""
+    out = []
+    if config.PRODUCTION and not config.PLATFORM_ADMINS:
+        out.append("CATAPHRACT_PLATFORM_ADMINS is empty: nobody can open the admin dashboard")
+    if config.PRODUCTION and not config.SMTP_HOST:
+        out.append("CATAPHRACT_SMTP_HOST is not set: no password-reset e-mails, verification e-mails or e-mail alerts")
+    if config.PRODUCTION and not config.SENTRY_DSN:
+        out.append("CATAPHRACT_SENTRY_DSN is not set: unhandled errors are only logged")
+    if config.PRODUCTION and not config.METRICS_TOKEN:
+        out.append("CATAPHRACT_METRICS_TOKEN is not set: /metrics answers only on the internal network (Caddy blocks it)")
+    if config.MASTER_KEYS_PREVIOUS:
+        out.append("CATAPHRACT_MASTER_KEY_PREVIOUS is set: run `python -m app.rotate_keys` and remove it once nothing remains")
+    if config.LEGACY_ENV_USED:
+        out.append("Deprecated SENTINEL_* settings in use: " + ", ".join(config.LEGACY_ENV_USED))
+    return out
 
 
 # ------------------------------------------------------------------ health
@@ -68,6 +141,12 @@ def readiness() -> tuple:
         checks["database"] = "ok"
     except Exception as e:  # pragma: no cover
         checks["database"] = f"error: {type(e).__name__}"
+    try:
+        from . import migrations
+        missing = migrations.pending()
+        checks["schema"] = "ok" if not missing else f"pending migrations {missing}"
+    except Exception as e:  # pragma: no cover
+        checks["schema"] = f"error: {type(e).__name__}"
     if config.ROLE == "api":
         checks["scheduler"] = "ok"  # web nodes don't schedule; workers hold the scheduler lease
     else:

@@ -98,18 +98,10 @@ async def handle(t: dict, slots: asyncio.Semaphore):
 
 
 async def main():
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     enforce_production_safety()
-    db.database()
-    store.init()
-    taskqueue.init()
-    from . import billing
-    billing.init()
-    from . import intel, pentest
-    intel.init()
-    pentest.init()
-    from .aisec import canary
-    canary.init()
+    from . import migrations, observability
+    observability.setup()
+    migrations.startup()
     security.fernet()
     from .monitoring.scheduler import get_scheduler
     get_scheduler().start()  # runs only while this worker holds the scheduler lease
