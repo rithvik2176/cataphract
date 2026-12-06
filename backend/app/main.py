@@ -19,7 +19,8 @@ from .orchestrator import get_manager
 PUBLIC_API = {"/api/auth/state", "/api/auth/login", "/api/auth/register", "/api/auth/sso/start", "/api/auth/password-reset/request",
               "/api/auth/password-reset/confirm", "/api/auth/verify-email/confirm", "/api/auth/verify-email/resend",
               "/api/billing/stripe/webhook",
-              "/api/catalog", "/api/billing/razorpay/webhook", "/api/contact"}
+              "/api/catalog", "/api/billing/razorpay/webhook", "/api/contact",
+              "/api/v1/meta", "/api/v1/auth/device", "/api/v1/auth/token"}
 SITE_PAGES = {"home": "index", "pricing": "pricing", "web-security": "web-security", "cloud-security": "cloud-security",
               "ai-security": "ai-security", "features": "features", "docs": "docs", "about": "about", "contact": "contact"}
 SIGNED_WEBHOOKS = {"/api/billing/stripe/webhook", "/api/billing/razorpay/webhook"}  # authenticated by signature, not session/CSRF
@@ -73,7 +74,16 @@ async def guard(request: Request, call_next):
         request.state.principal = security.principal_from_request(request)
         via_key = False
         auth = request.headers.get("authorization", "")
-        if request.state.principal is None and auth.startswith("Bearer ctph_"):
+        if request.state.principal is None and auth.startswith(("Bearer ctpa_", "Bearer ctpr_")):
+            # CLI device tokens: personal, scoped, and only for the versioned CLI API, whose routes check scopes.
+            from .cli_auth import principal_for as cli_principal
+            _, pc = cli_principal(auth)
+            if pc is None:
+                return JSONResponse({"detail": "Invalid or expired CLI token. Run `cataphract auth login`."}, status_code=401)
+            if not path.startswith("/api/v1/"):
+                return JSONResponse({"detail": "CLI tokens can only call the /api/v1 CLI API"}, status_code=403)
+            request.state.principal, via_key = pc, True
+        elif request.state.principal is None and auth.startswith("Bearer ctph_"):
             from .api_keys import allowed, principal_for
             pk = principal_for(auth)
             if pk is None:
@@ -195,6 +205,10 @@ app.include_router(sso_callback_router)
 app.include_router(repos_router)
 app.include_router(remediation_router)
 app.include_router(monitoring_router)
+from .api_v1 import console as cli_console_router, router as v1_router  # noqa: E402
+
+app.include_router(v1_router)
+app.include_router(cli_console_router)
 
 
 class ValidateReq(BaseModel):

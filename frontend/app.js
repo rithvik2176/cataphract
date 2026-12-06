@@ -101,7 +101,7 @@
     const v = $("#view");  // restart the short view-enter fade on every navigation
     v.classList.remove("enter"); void v.offsetWidth; v.classList.add("enter");
     const h = location.hash.replace(/^#/, "") || "/";
-    const parts = h.split("/").filter(Boolean);
+    const parts = h.split("?")[0].split("/").filter(Boolean);
     $$(".nav a[data-nav]").forEach((a) => a.classList.remove("active"));
     $("#top-actions").innerHTML = "";
     $("#crumbs").innerHTML = "";
@@ -111,6 +111,7 @@
     if (parts[0] === "repos") { nav("repos"); return V.viewRepos(parts[1]); }
     if (parts[0] === "remediation") { nav("remediation"); return parts[1] ? V.viewJob(parts[1]) : V.viewJobs(); }
     if (parts[0] === "settings") { nav("settings"); return V.viewSettings(); }
+    if (parts[0] === "device") return window.CataphractCli.viewDevice();
     if (parts[0] === "asm") { nav("asm"); return parts[1] ? window.CataphractAsm.viewDomain(parts[1]) : window.CataphractAsm.viewAsm(); }
     if (parts[0] === "agency") { nav("agency"); return window.CataphractAgency.viewAgency(); }
     if (parts[0] === "compliance") { nav("compliance"); return window.CataphractCompliance.viewCompliance(parts[1]); }

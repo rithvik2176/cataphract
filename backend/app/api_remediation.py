@@ -7,19 +7,14 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from . import entitlements, security, store
-from .repos import gitops, providers
+from . import security, store
+from .repos import providers
 from .remediation import agents, llm
-from .repos import policy as repo_policy
-from .remediation.orchestrator import get_jobs
+from .services import remediation_service
 
 router = APIRouter(prefix="/api/remediation")
 
-PUBLIC_DOC_DROP = {"org_id"}
-
-
-def _public(doc):
-    return {k: v for k, v in doc.items() if k not in PUBLIC_DOC_DROP}
+_public = remediation_service.public
 
 
 @router.get("/agents")
@@ -44,38 +39,7 @@ class StartJob(BaseModel):
 @router.post("/jobs", status_code=201)
 async def start_job(body: StartJob, request: Request):
     p = security.require(request, "member")
-    from .main import scan_doc
-    scan = scan_doc(p.org_id, body.scan_id)
-    finding = next((f for f in scan.get("findings", []) if f["id"] == body.finding_id), None)
-    if not finding:
-        raise HTTPException(404, "Finding not found")
-    if not finding.get("fingerprint"):
-        import hashlib
-        from urllib.parse import urlsplit
-        finding["fingerprint"] = hashlib.sha1(f"{finding['check_id']}|{urlsplit(finding.get('url') or '').path}|{finding.get('parameter')}".encode()).hexdigest()[:16]
-    repo = providers.load_repo(p.org_id, body.repo_id)
-    if not repo:
-        raise HTTPException(404, "Repository not found")
-    pol = repo_policy.get(repo)
-    if pol.get("mode") == "suggestion":
-        raise HTTPException(403, "This repository's policy is suggestion-only: use the remediation guidance instead of a fix job")
-    if not repo_policy.role_allows(p.role, pol["run_min_role"]):
-        raise HTTPException(403, f"This repository's policy requires the {pol['run_min_role']} role to start remediation")
-    branch = body.branch or repo.get("branch") or repo.get("default_branch")
-    if not branch or branch.startswith("-") or ".." in branch:
-        raise HTTPException(400, "Invalid branch")
-    entitlements.require(p.org_id, "web.remediation_assisted")
-    settings = store.org_settings(p.org_id)
-    use_llm = (bool(settings.get("llm_enabled")) and llm.credentials_present() and entitlements.has(p.org_id, "web.remediation_ai")
-               and pol["allow_llm"])
-    charged = entitlements.spend(p.org_id, "remediation_agent", ref=finding["check_id"], user_id=p.user_id)
-    try:
-        doc = get_jobs().create(p.org_id, p, repo, body.scan_id, finding, branch, use_llm)
-    except Exception:
-        entitlements.refund(p.org_id, "remediation_agent", charged, ref=finding["check_id"])
-        raise
-    store.audit(p.org_id, p.user_id, "remediation.start", repo["full_name"],
-                {"job": doc["id"], "finding": finding["check_id"], "llm": use_llm}, security.client_ip(request))
+    doc = remediation_service.start(p, body.scan_id, body.finding_id, body.repo_id, body.branch, security.client_ip(request))
     return _public(doc)
 
 
@@ -85,20 +49,10 @@ def list_jobs(request: Request):
     return store.list_jobs(p.org_id)
 
 
-def _job(p, job_id):
-    live = get_jobs().running.get(job_id)
-    if live and live["org_id"] == p.org_id:
-        return live
-    d = store.get_job(p.org_id, job_id)
-    if not d:
-        raise HTTPException(404, "Job not found")
-    return d
-
-
 @router.get("/jobs/{job_id}")
 def get_job(job_id: str, request: Request):
     p = security.require(request)
-    return _public(_job(p, job_id))
+    return _public(remediation_service.load(p, job_id))
 
 
 class Approve(BaseModel):
@@ -108,21 +62,7 @@ class Approve(BaseModel):
 @router.post("/jobs/{job_id}/approve")
 async def approve(job_id: str, body: Approve, request: Request):
     p = security.require(request, "admin")
-    doc = _job(p, job_id)
-    repo = providers.load_repo(p.org_id, doc["repo_id"])
-    pol = repo_policy.get(repo) if repo else repo_policy.DEFAULT
-    if not repo_policy.role_allows(p.role, pol["approve_min_role"]):
-        raise HTTPException(403, f"This repository's policy requires the {pol['approve_min_role']} role to approve fixes")
-    if doc["status"] != "ready":
-        raise HTTPException(409, f"Job is {doc['status']}; only verified patches awaiting approval can be published")
-    doc["approved_by"] = p.email
-    try:
-        doc = await asyncio.to_thread(get_jobs().publish, doc, body.draft)
-    except (providers.ProviderError, gitops.GitError, RuntimeError) as e:
-        doc.setdefault("events", []).append({"t": __import__("time").time(), "agent": "orchestrator", "msg": f"Publish failed: {e}", "level": "error"})
-        store.save_job(doc)
-        raise HTTPException(502, f"Publishing failed: {e}")
-    store.audit(p.org_id, p.user_id, "remediation.publish", doc["repo_name"], {"job": job_id, "pr": doc.get("pr_url")}, security.client_ip(request))
+    doc = await asyncio.to_thread(remediation_service.approve, p, job_id, body.draft, security.client_ip(request))
     return _public(doc)
 
 
@@ -131,7 +71,7 @@ def job_patch(job_id: str, request: Request):
     """The verified patch as a unified diff (how patch-only repositories receive fixes)."""
     from fastapi.responses import PlainTextResponse
     p = security.require(request)
-    doc = _job(p, job_id)
+    doc = remediation_service.load(p, job_id)
     diff = (doc.get("patch") or {}).get("diff")
     if not diff or doc["status"] not in ("ready", "published"):
         raise HTTPException(404, "No verified patch for this job")
@@ -142,12 +82,7 @@ def job_patch(job_id: str, request: Request):
 @router.post("/jobs/{job_id}/discard")
 async def discard(job_id: str, request: Request):
     p = security.require(request, "member")
-    doc = _job(p, job_id)
-    if doc["status"] not in ("ready",):
-        raise HTTPException(409, "Only patches awaiting approval can be discarded")
-    await asyncio.to_thread(get_jobs().discard, doc)
-    store.save_job(doc)
-    store.audit(p.org_id, p.user_id, "remediation.discard", doc["repo_name"], {"job": job_id}, security.client_ip(request))
+    doc = await asyncio.to_thread(remediation_service.discard, p, job_id, security.client_ip(request))
     return _public(doc)
 
 

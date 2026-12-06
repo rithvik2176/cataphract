@@ -38,6 +38,8 @@ def _rules(now: float) -> List[Tuple[str, str, str, tuple]]:
         ("expired password-reset tokens", "password_resets", "expires < ?", (now - DAY,)),
         ("expired e-mail verification tokens", "email_verifications", "expires < ?", (now - DAY,)),
         ("expired canaries", "canaries", "expires < ?", (now - DAY,)),
+        ("expired CLI device codes", "cli_device_codes", "expires < ?", (now - DAY,)),
+        ("expired or used CLI tokens", "cli_tokens", "expires < ? OR used < ?", (now, now - DAY)),
     ]
     days = r["CATAPHRACT_RETENTION_TASK_DAYS"]
     if days > 0:

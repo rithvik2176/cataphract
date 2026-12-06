@@ -1,0 +1,190 @@
+"""/api/v1: the versioned API the Cataphract CLI is built against.
+
+The console keeps its unversioned /api routes. Handlers here only validate input and call services or the auth
+module, so both surfaces enforce the same rules. CLI tokens (ctpa_) are accepted only under /api/v1 (main.guard), and
+every route that a CLI token can reach checks a scope with `scoped()`.
+"""
+from __future__ import annotations
+
+from typing import List, Optional
+
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+from . import cli_auth, security, store
+
+API_VERSION = 1
+MIN_CLI_VERSION = "0.1.0"
+router = APIRouter(prefix="/api/v1")
+console = APIRouter(prefix="/api")  # console-only device management (session auth)
+
+
+def scoped(request: Request, scope: str) -> security.Principal:
+    """The request's principal, required to hold `scope` and the role that scope needs. Console sessions hold every
+    scope their role allows; CLI devices hold what was approved, narrowed to their live role; org API keys hold `read`."""
+    p = security.require(request, cli_auth.SCOPES[scope])
+    if p.auth_method == "api_key" and scope != "read":
+        raise HTTPException(403, "Organization API keys cannot do this; sign in with `cataphract auth login`")
+    if not p.has_scope(scope):
+        raise HTTPException(403, f"This CLI device was not granted the '{scope}' scope. Run `cataphract auth login` again to request it.")
+    return p
+
+
+def session_only(request: Request) -> security.Principal:
+    p = security.require(request)
+    if p.auth_method in ("cli", "api_key"):
+        raise HTTPException(403, "This action needs a signed-in console session")
+    return p
+
+
+# ------------------------------------------------------------------ meta
+@router.get("/meta")
+def meta():
+    from .main import app
+    return {"api_version": API_VERSION, "server_version": app.version, "min_cli_version": MIN_CLI_VERSION,
+            "auth": {"device_flow": True, "scopes": list(cli_auth.SCOPES)},
+            # What this server implements of the CLI API, so an older server can tell a newer CLI what it lacks.
+            "features": {"projects": False, "scanning": False, "findings": False, "remediation": False, "verification": False}}
+
+
+# ------------------------------------------------------------------ device authorization (RFC 8628)
+class DeviceStart(BaseModel):
+    client: str = Field("cataphract-cli", max_length=40)
+    version: str = Field("", max_length=20)
+    hostname: str = Field("", max_length=120)
+    os: str = Field("", max_length=60)
+
+
+@router.post("/auth/device")
+def device_start(body: DeviceStart, request: Request):
+    from . import config
+    try:
+        out = cli_auth.start(body.client, body.version, body.hostname, body.os, security.client_ip(request))
+    except cli_auth.DeviceFlowError as e:
+        return JSONResponse({"error": e.code, "error_description": e.description}, status_code=e.status)
+    base = config.PUBLIC_URL.rstrip("/")
+    return {**out, "verification_uri": f"{base}/#/device",
+            "verification_uri_complete": f"{base}/#/device?code={out['user_code']}"}
+
+
+class TokenIn(BaseModel):
+    grant_type: str = Field(max_length=80)
+    device_code: Optional[str] = Field(None, max_length=200)
+    refresh_token: Optional[str] = Field(None, max_length=200)
+
+
+@router.post("/auth/token")
+def token(body: TokenIn, request: Request):
+    try:
+        if body.grant_type in ("urn:ietf:params:oauth:grant-type:device_code", "device_code"):
+            return cli_auth.exchange_device_code(body.device_code or "")
+        if body.grant_type == "refresh_token":
+            return cli_auth.refresh(body.refresh_token or "", security.client_ip(request))
+        raise cli_auth.DeviceFlowError("unsupported_grant_type", "Use device_code or refresh_token")
+    except cli_auth.DeviceFlowError as e:
+        return JSONResponse({"error": e.code, "error_description": e.description}, status_code=e.status)
+
+
+@router.get("/auth/device/{user_code}")
+def device_describe(user_code: str, request: Request):
+    p = session_only(request)
+    d = cli_auth.describe(user_code, p)
+    if not d:
+        raise HTTPException(404, "This code is unknown, already used or expired. Run `cataphract auth login` again.")
+    return d
+
+
+class DeviceDecision(BaseModel):
+    scopes: List[str] = Field(default_factory=lambda: ["read"], max_length=8)
+
+
+@router.post("/auth/device/{user_code}/approve")
+def device_approve(user_code: str, body: DeviceDecision, request: Request):
+    p = session_only(request)
+    try:
+        return cli_auth.decide(user_code, p, True, body.scopes, security.client_ip(request))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+
+
+@router.post("/auth/device/{user_code}/deny")
+def device_deny(user_code: str, request: Request):
+    p = session_only(request)
+    try:
+        return cli_auth.decide(user_code, p, False, [], security.client_ip(request))
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+
+
+@router.get("/auth/whoami")
+def whoami(request: Request):
+    p = security.require(request)
+    out = {"user": {"id": p.user_id, "email": p.email, "name": p.name}, "org": {"id": p.org_id, "name": p.org_name},
+           "role": p.role, "auth_method": p.auth_method,
+           "scopes": sorted(p.scopes) if p.scopes is not None else cli_auth.allowed_scopes(p.role),
+           "cli_approvals": (store.org_settings(p.org_id).get("cli_approvals") or "allowed")}
+    if p.auth_method == "cli":
+        out["device_id"] = p.device_id
+    if p.auth_method == "api_key":
+        out["user"] = {"id": None, "email": None, "name": p.name}  # an org key is not a person
+        out["scopes"] = ["read"]
+    return out
+
+
+class RevokeIn(BaseModel):
+    all_devices: bool = False
+
+
+@router.post("/auth/revoke")
+def revoke(body: RevokeIn, request: Request):
+    p = security.require(request)
+    if p.auth_method != "cli":
+        raise HTTPException(400, "Only CLI device tokens can be revoked here; manage devices in the console")
+    ip = security.client_ip(request)
+    if body.all_devices:
+        n = cli_auth.revoke_user(p.user_id, "signed out from the CLI (all devices)", p.org_id)
+    else:
+        n = int(cli_auth.revoke_device(p.device_id, "signed out from the CLI"))
+    store.audit(p.org_id, p.user_id, "cli.device_revoked", "all" if body.all_devices else p.device_id,
+                {"devices": n, "via": "cli", "device": p.device_id}, ip)
+    return {"revoked": n}
+
+
+# ------------------------------------------------------------------ console: device management
+@console.get("/me/cli-devices")
+def my_devices(request: Request):
+    p = session_only(request)
+    return cli_auth.list_devices(p.org_id, p.user_id)
+
+
+@console.delete("/me/cli-devices/{device_id}")
+def revoke_my_device(device_id: str, request: Request):
+    p = session_only(request)
+    if not store.q("SELECT 1 AS x FROM cli_devices WHERE id=? AND org_id=? AND user_id=?", (device_id[:40], p.org_id, p.user_id), one=True):
+        raise HTTPException(404, "Device not found")
+    cli_auth.revoke_device(device_id[:40], "signed out from the console")
+    store.audit(p.org_id, p.user_id, "cli.device_revoked", device_id[:40], {"via": "console"}, security.client_ip(request))
+    return {"ok": True}
+
+
+@console.get("/org/cli-devices")
+def org_devices(request: Request):
+    p = session_only(request)
+    if not p.can("admin"):
+        raise HTTPException(403, "Requires admin role")
+    return cli_auth.list_devices(p.org_id)
+
+
+@console.delete("/org/cli-devices/{device_id}")
+def revoke_org_device(device_id: str, request: Request):
+    p = session_only(request)
+    if not p.can("admin"):
+        raise HTTPException(403, "Requires admin role")
+    if not store.q("SELECT 1 AS x FROM cli_devices WHERE id=? AND org_id=?", (device_id[:40], p.org_id), one=True):
+        raise HTTPException(404, "Device not found")
+    cli_auth.revoke_device(device_id[:40], "revoked by an organization admin")
+    store.audit(p.org_id, p.user_id, "cli.device_revoked", device_id[:40], {"via": "console", "by_admin": True}, security.client_ip(request))
+    return {"ok": True}
