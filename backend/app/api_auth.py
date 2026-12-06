@@ -6,7 +6,7 @@ import time
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from . import config, mfa, security, store
+from . import cli_auth, config, mfa, security, store
 from .security import ROLES, SESSION_COOKIE, require
 
 router = APIRouter(prefix="/api")
@@ -239,6 +239,7 @@ def change_password(body: ChangePassword, request: Request, response: Response):
         raise HTTPException(400, "Choose a password different from the current one")
     store.x("UPDATE users SET pw_hash=? WHERE id=?", (security.hash_password(body.new_password), p.user_id))
     store.x("DELETE FROM sessions WHERE user_id=?", (p.user_id,))
+    cli_auth.revoke_user(p.user_id, "password changed")
     _set_cookie(response, request, security.create_session(p.user_id, p.org_id, ip, request.headers.get("user-agent", ""), p.auth_method))
     store.audit(p.org_id, p.user_id, "auth.password_changed", p.email, ip=ip)
     return {"ok": True}
@@ -304,6 +305,7 @@ def password_reset_confirm(body: ResetConfirm, request: Request):
         raise HTTPException(400, "This reset link is invalid, already used or expired. Ask for a new one.")
     store.x("UPDATE users SET pw_hash=? WHERE id=?", (security.hash_password(body.new_password), uid))
     store.x("DELETE FROM sessions WHERE user_id=?", (uid,))  # signed out everywhere; MFA, if on, stays on
+    cli_auth.revoke_user(uid, "password reset")
     store.audit(None, uid, "auth.password_reset", ip=ip)
     return {"ok": True}
 
@@ -504,6 +506,7 @@ def remove_member(user_id: str, request: Request):
     if target["role"] == "owner" and (p.role != "owner" or _owner_count(p.org_id) <= 1):
         raise HTTPException(400, "Cannot remove this owner")
     store.x("DELETE FROM memberships WHERE org_id=? AND user_id=?", (p.org_id, user_id))
+    cli_auth.revoke_user(user_id, "removed from the organization", p.org_id)
     store.x("DELETE FROM sessions WHERE org_id=? AND user_id=?", (p.org_id, user_id))
     store.audit(p.org_id, p.user_id, "org.member_remove", user_id, ip=security.client_ip(request))
     return {"ok": True}

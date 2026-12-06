@@ -9,6 +9,7 @@ are out of date.
 """
 from __future__ import annotations
 
+import importlib
 import inspect
 import os
 import re
@@ -42,6 +43,8 @@ AREAS = [  # (module suffix, title, intro)
     ("api_remediation", "Remediation", "Fix jobs: analysis, verified patches, approval and delivery."),
     ("api_monitoring", "Monitoring and alerts", "Scheduled re-scans, finding lifecycle and alert channels."),
     ("api_keys", "API keys and the CI/CD gate", "Organization keys for pipelines and the pass/fail gate."),
+    ("api_v1", "CLI API (v1) and CLI devices", "The versioned API the `cataphract` CLI uses: device sign-in (RFC 8628), "
+     "token refresh and revocation, and console management of signed-in CLI devices."),
     ("api_ticketing", "Ticketing", "GitHub Issues, Jira and Linear."),
     ("api_agency", "Agency, branding and executive reports", "Client organizations, white-label branding and the management summary."),
     ("api_billing", "Plans, credits and billing", "The public catalog, the organization's plan and credits, trials, checkout and webhooks."),
@@ -91,6 +94,12 @@ def _fields(model, prefix="") -> list:
 def _access(r, src: str, module: str) -> str:
     if module == "api_admin":
         return "platform admin"
+    from app import cli_auth
+    s = re.findall(r"scoped\(request,\s*\"(\w+)\"\)", src)
+    if s:
+        return f"`{cli_auth.SCOPES[s[0]]}` or above; CLI devices need the `{s[0]}` scope"
+    if "session_only(request)" in src:
+        return "signed-in console session" + (" (`admin` or above)" if 'p.can("admin")' in src else "")
     m = re.findall(r"require\(request(?:,\s*\"(\w+)\")?\)", src)
     if m:
         return f"`{m[0] or 'viewer'}` or above"
@@ -118,7 +127,9 @@ def api_md() -> str:
            "**Authentication.** Browser sessions use the `cataphract_session` cookie set by `POST /api/auth/login`; every "
            "state-changing request with a session must also send the header `X-Cataphract-CSRF: 1`. Pipelines use an "
            "organization API key, `Authorization: Bearer ctph_<id>_<secret>`, which works only on the endpoints marked "
-           "**API key** below. See [Integrations](../integrations.md).", "",
+           "**API key** below. See [Integrations](../integrations.md). The `cataphract` CLI signs in through the device "
+           "flow below and sends personal tokens, `Authorization: Bearer ctpa_<id>_<secret>`, which work only on "
+           "`/api/v1` endpoints and only within the scopes approved for that device.", "",
            "**Roles.** `viewer` < `member` < `admin` < `owner`. \"`member` or above\" means viewers get 403.", "",
            "**Plan gates.** Endpoints marked with a capability return **402** when the organization's plan doesn't include "
            "it (the message names the tier that does) and **501** if the capability isn't implemented on this instance. "
@@ -141,7 +152,13 @@ def api_md() -> str:
                 src = inspect.getsource(r.endpoint)
             except (OSError, TypeError):
                 src = ""
-            caps = sorted(set(re.findall(r"require\([^)]*?\"((?:web|cloud|ai|platform)\.[a-z_]+)\"", src)))
+            # Plan checks that live in a service function the handler calls count as the handler's own.
+            for svc, fn in set(re.findall(r"\b(\w+_service)\.(\w+)\b", src)):
+                try:
+                    src += "\n" + inspect.getsource(getattr(importlib.import_module(f"app.services.{svc}"), fn))
+                except (ImportError, AttributeError, OSError, TypeError):
+                    pass
+            caps =sorted(set(re.findall(r"require\([^)]*?\"((?:web|cloud|ai|platform)\.[a-z_]+)\"", src)))
             doc = (inspect.getdoc(r.endpoint) or "").split("\n\n")[0].replace("\n", " ")
             out += [f"### `{method} {r.path}`", ""]
             if doc:

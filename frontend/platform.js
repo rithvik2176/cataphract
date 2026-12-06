@@ -648,6 +648,7 @@
       <div class="card" style="margin-top:16px" id="billing-card"><div class="card-h"><h2>Plan &amp; usage</h2></div><div class="card-b small muted">Loading…</div></div>
       <div class="card" style="margin-top:16px" id="trust-card"><div class="card-h"><h2>Trust page &amp; badge</h2></div><div class="card-b small muted">Loading…</div></div>
       ${admin ? '<div class="card" style="margin-top:16px" id="tickets-card"><div class="card-h"><h2>Ticketing</h2></div><div class="card-b small muted">Loading…</div></div>' : ""}
+      <div class="card" style="margin-top:16px" id="cli-card"><div class="card-h"><h2>CLI devices</h2></div><div class="card-b small muted">Loading…</div></div>
       ${admin ? '<div class="card" style="margin-top:16px" id="keys-card"><div class="card-h"><h2>API keys &amp; CI/CD</h2></div><div class="card-b small muted">Loading…</div></div>' : ""}
       ${admin ? `<div class="card" style="margin-top:16px" id="sso-card"><div class="card-h"><h2>Single sign-on (OIDC)</h2></div><div class="card-b small muted">Loading…</div></div>` : ""}
       <div class="card" style="margin-top:16px"><div class="card-h"><h2>Remediation agents</h2><span class="small muted">responsibilities, permissions and limits</span></div><div class="card-b agents-cat">
@@ -659,6 +660,7 @@
       </div></div>
       ${admin ? `<div class="card" style="margin-top:16px"><div class="card-h"><h2>Audit log</h2></div><div style="max-height:360px;overflow:auto"><table class="tbl"><thead><tr><th>Time</th><th>User</th><th>Action</th><th>Target</th><th>IP</th></tr></thead><tbody>
         ${auditLog.map((a) => `<tr><td class="small muted">${fmtTime(a.ts)}</td><td class="small">${esc(a.email || "—")}</td><td class="mono small">${esc(a.action)}</td><td class="small">${esc(a.target || "")}</td><td class="mono small dim">${esc(a.ip || "")}</td></tr>`).join("")}</tbody></table></div></div>` : ""}`;
+    window.CataphractCli?.cliCard(admin);
     if (admin) { ssoCard(); keysCard(); ticketsCard(); }
     billingCard();
     trustCard();

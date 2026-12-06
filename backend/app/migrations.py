@@ -59,10 +59,16 @@ def _m3_retention_indexes(d: db.Database):
       CREATE INDEX IF NOT EXISTS ix_alert_deliveries_ts ON alert_deliveries(ts)""")
 
 
+def _m4_cli_auth(d: db.Database):
+    from . import cli_auth
+    d.script(cli_auth.SCHEMA)
+
+
 # (version, name, function). Append only; never renumber or edit a released entry.
 MIGRATIONS: List[Tuple[int, str, Callable[[db.Database], None]]] = [
     (2, "email verification", _m2_email_verification),
     (3, "retention indexes", _m3_retention_indexes),
+    (4, "cli device authorization", _m4_cli_auth),
 ]
 HEAD = max([BASELINE] + [v for v, _, _ in MIGRATIONS])
 

@@ -45,6 +45,8 @@ SECRETS = {
     "Stripe live secret key": re.compile(r"\b(?:sk|rk)_live_[0-9a-zA-Z]{20,}\b"),
     "SendGrid API key": re.compile(r"\bSG\.[\w-]{22}\.[\w-]{43}\b"),
     "Twilio API key": re.compile(r"\bSK[0-9a-fA-F]{32}\b"),
+    # Cataphract's own credentials: org API keys (ctph_), CLI access (ctpa_) and refresh (ctpr_) tokens.
+    "Cataphract token": re.compile(r"\bctp[hapr]_[a-f0-9]{16}_[A-Za-z0-9_-]{30,60}"),
     "Generic credential assignment": re.compile(
         r"""(?i)\b(?:api[_-]?key|secret[_-]?key|client[_-]?secret|access[_-]?token|auth[_-]?token|db[_-]?pass(?:word)?|password)\b\s*[:=]\s*["']([A-Za-z0-9_\-+/=]{16,})["']"""),
 }

@@ -4,7 +4,7 @@
 
 Base URL: your Cataphract address, for example `https://cataphract.example.com`. All request and response bodies are JSON unless stated otherwise.
 
-**Authentication.** Browser sessions use the `cataphract_session` cookie set by `POST /api/auth/login`; every state-changing request with a session must also send the header `X-Cataphract-CSRF: 1`. Pipelines use an organization API key, `Authorization: Bearer ctph_<id>_<secret>`, which works only on the endpoints marked **API key** below. See [Integrations](../integrations.md).
+**Authentication.** Browser sessions use the `cataphract_session` cookie set by `POST /api/auth/login`; every state-changing request with a session must also send the header `X-Cataphract-CSRF: 1`. Pipelines use an organization API key, `Authorization: Bearer ctph_<id>_<secret>`, which works only on the endpoints marked **API key** below. See [Integrations](../integrations.md). The `cataphract` CLI signs in through the device flow below and sends personal tokens, `Authorization: Bearer ctpa_<id>_<secret>`, which work only on `/api/v1` endpoints and only within the scopes approved for that device.
 
 **Roles.** `viewer` < `member` < `admin` < `owner`. "`member` or above" means viewers get 403.
 
@@ -27,6 +27,7 @@ Base URL: your Cataphract address, for example `https://cataphract.example.com`.
 - [Remediation](#remediation)
 - [Monitoring and alerts](#monitoring-and-alerts)
 - [API keys and the CI/CD gate](#api-keys-and-the-cicd-gate)
+- [CLI API (v1) and CLI devices](#cli-api-v1-and-cli-devices)
 - [Ticketing](#ticketing)
 - [Agency, branding and executive reports](#agency-branding-and-executive-reports)
 - [Plans, credits and billing](#plans-credits-and-billing)
@@ -1016,6 +1017,79 @@ Access: `admin` or above
 Access: `viewer` or above · **API key** allowed
 
 Query parameters: `fail_on` (default `high`)
+
+## CLI API (v1) and CLI devices
+
+The versioned API the `cataphract` CLI uses: device sign-in (RFC 8628), token refresh and revocation, and console management of signed-in CLI devices.
+
+### `GET /api/v1/meta`
+
+Access: public
+
+### `POST /api/v1/auth/device`
+
+Access: public
+
+| Body field | Type | Default |
+|---|---|---|
+| `client` | `str` | `'cataphract-cli'` |
+| `version` | `str` | `''` |
+| `hostname` | `str` | `''` |
+| `os` | `str` | `''` |
+
+### `POST /api/v1/auth/token`
+
+Access: public
+
+| Body field | Type | Default |
+|---|---|---|
+| `grant_type` | `str` | **required** |
+| `device_code` | `Optional[str]` | `None` |
+| `refresh_token` | `Optional[str]` | `None` |
+
+### `GET /api/v1/auth/device/{user_code}`
+
+Access: signed-in console session
+
+### `POST /api/v1/auth/device/{user_code}/approve`
+
+Access: signed-in console session
+
+| Body field | Type | Default |
+|---|---|---|
+| `scopes` | `List[str]` | `['read']` |
+
+### `POST /api/v1/auth/device/{user_code}/deny`
+
+Access: signed-in console session
+
+### `GET /api/v1/auth/whoami`
+
+Access: `viewer` or above · **API key** allowed
+
+### `POST /api/v1/auth/revoke`
+
+Access: `viewer` or above
+
+| Body field | Type | Default |
+|---|---|---|
+| `all_devices` | `bool` | `False` |
+
+### `GET /api/me/cli-devices`
+
+Access: signed-in console session
+
+### `DELETE /api/me/cli-devices/{device_id}`
+
+Access: signed-in console session
+
+### `GET /api/org/cli-devices`
+
+Access: signed-in console session (`admin` or above)
+
+### `DELETE /api/org/cli-devices/{device_id}`
+
+Access: signed-in console session (`admin` or above)
 
 ## Ticketing
 

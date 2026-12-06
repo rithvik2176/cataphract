@@ -34,7 +34,7 @@ EXTRA = {
     "Hugging Face token": re.compile(r"\bhf_[A-Za-z0-9]{34}\b"),
 }
 ALL_SIGS = {**SECRETS, **EXTRA}
-SEVERITY = {"Private key": "critical", "AWS access key ID": "high", "Stripe live secret key": "critical", "Database URL with password": "high",
+SEVERITY = {"Private key": "critical", "AWS access key ID": "high", "Cataphract token": "high", "Stripe live secret key": "critical", "Database URL with password": "high",
             "Generic credential assignment": "medium"}
 PLACEHOLDER = re.compile(r"^(?:x+|\*+|changeme|change_me|your[_-].*|example.*|sample.*|dummy.*|test.*|fake.*|placeholder.*|<.*>|\$\{.*\}|"
                          r"%\(.*\)s|0+|1234.*|abcd.*|password|secret|none|null|undefined|todo|redacted|xxxx.*)$", re.I)

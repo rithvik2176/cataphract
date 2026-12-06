@@ -11,7 +11,7 @@
 <p>Generated from the application by <code>docs/generate_reference.py</code>. Do not edit by hand.</p>
 </blockquote>
 <p>Base URL: your Cataphract address, for example <code>https://cataphract.example.com</code>. All request and response bodies are JSON unless stated otherwise.</p>
-<p><strong>Authentication.</strong> Browser sessions use the <code>cataphract_session</code> cookie set by <code>POST /api/auth/login</code>; every state-changing request with a session must also send the header <code>X-Cataphract-CSRF: 1</code>. Pipelines use an organization API key, <code>Authorization: Bearer ctph_&lt;id&gt;_&lt;secret&gt;</code>, which works only on the endpoints marked <strong>API key</strong> below. See <a href="/docs/integrations">Integrations</a>.</p>
+<p><strong>Authentication.</strong> Browser sessions use the <code>cataphract_session</code> cookie set by <code>POST /api/auth/login</code>; every state-changing request with a session must also send the header <code>X-Cataphract-CSRF: 1</code>. Pipelines use an organization API key, <code>Authorization: Bearer ctph_&lt;id&gt;_&lt;secret&gt;</code>, which works only on the endpoints marked <strong>API key</strong> below. See <a href="/docs/integrations">Integrations</a>. The <code>cataphract</code> CLI signs in through the device flow below and sends personal tokens, <code>Authorization: Bearer ctpa_&lt;id&gt;_&lt;secret&gt;</code>, which work only on <code>/api/v1</code> endpoints and only within the scopes approved for that device.</p>
 <p><strong>Roles.</strong> <code>viewer</code> &lt; <code>member</code> &lt; <code>admin</code> &lt; <code>owner</code>. "<code>member</code> or above" means viewers get 403.</p>
 <p><strong>Plan gates.</strong> Endpoints marked with a capability return <strong>402</strong> when the organization's plan doesn't include it (the message names the tier that does) and <strong>501</strong> if the capability isn't implemented on this instance. Self-hosted instances with billing off have every implemented capability.</p>
 <p><strong>Errors</strong> are <code>{"detail": "..."}</code> with the usual status codes: 400 invalid input, 401 not signed in, 403 not allowed, 404 not found (also used for other organizations' objects), 409 conflict, 422 schema error, 429 rate limited (with <code>Retry-After</code>).</p>
@@ -30,6 +30,7 @@
 <li><a href="#remediation">Remediation</a></li>
 <li><a href="#monitoring-and-alerts">Monitoring and alerts</a></li>
 <li><a href="#api-keys-and-the-cicd-gate">API keys and the CI/CD gate</a></li>
+<li><a href="#cli-api-v1-and-cli-devices">CLI API (v1) and CLI devices</a></li>
 <li><a href="#ticketing">Ticketing</a></li>
 <li><a href="#agency-branding-and-executive-reports">Agency, branding and executive reports</a></li>
 <li><a href="#plans-credits-and-billing">Plans, credits and billing</a></li>
@@ -1931,6 +1932,121 @@
 <h3 id="get-apiciscansscan_idgate"><code>GET /api/ci/scans/{scan_id}/gate</code></h3>
 <p>Access: <code>viewer</code> or above · <strong>API key</strong> allowed</p>
 <p>Query parameters: <code>fail_on</code> (default <code>high</code>)</p>
+<h2 id="cli-api-v1-and-cli-devices">CLI API (v1) and CLI devices</h2>
+<p>The versioned API the <code>cataphract</code> CLI uses: device sign-in (RFC 8628), token refresh and revocation, and console management of signed-in CLI devices.</p>
+<h3 id="get-apiv1meta"><code>GET /api/v1/meta</code></h3>
+<p>Access: public</p>
+<h3 id="post-apiv1authdevice"><code>POST /api/v1/auth/device</code></h3>
+<p>Access: public</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>client</code></td>
+<td><code>str</code></td>
+<td><code>'cataphract-cli'</code></td>
+</tr>
+<tr>
+<td><code>version</code></td>
+<td><code>str</code></td>
+<td><code>''</code></td>
+</tr>
+<tr>
+<td><code>hostname</code></td>
+<td><code>str</code></td>
+<td><code>''</code></td>
+</tr>
+<tr>
+<td><code>os</code></td>
+<td><code>str</code></td>
+<td><code>''</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="post-apiv1authtoken"><code>POST /api/v1/auth/token</code></h3>
+<p>Access: public</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>grant_type</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>device_code</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>refresh_token</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apiv1authdeviceuser_code"><code>GET /api/v1/auth/device/{user_code}</code></h3>
+<p>Access: signed-in console session</p>
+<h3 id="post-apiv1authdeviceuser_codeapprove"><code>POST /api/v1/auth/device/{user_code}/approve</code></h3>
+<p>Access: signed-in console session</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>scopes</code></td>
+<td><code>List[str]</code></td>
+<td><code>['read']</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="post-apiv1authdeviceuser_codedeny"><code>POST /api/v1/auth/device/{user_code}/deny</code></h3>
+<p>Access: signed-in console session</p>
+<h3 id="get-apiv1authwhoami"><code>GET /api/v1/auth/whoami</code></h3>
+<p>Access: <code>viewer</code> or above · <strong>API key</strong> allowed</p>
+<h3 id="post-apiv1authrevoke"><code>POST /api/v1/auth/revoke</code></h3>
+<p>Access: <code>viewer</code> or above</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>all_devices</code></td>
+<td><code>bool</code></td>
+<td><code>False</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apimecli-devices"><code>GET /api/me/cli-devices</code></h3>
+<p>Access: signed-in console session</p>
+<h3 id="delete-apimecli-devicesdevice_id"><code>DELETE /api/me/cli-devices/{device_id}</code></h3>
+<p>Access: signed-in console session</p>
+<h3 id="get-apiorgcli-devices"><code>GET /api/org/cli-devices</code></h3>
+<p>Access: signed-in console session (<code>admin</code> or above)</p>
+<h3 id="delete-apiorgcli-devicesdevice_id"><code>DELETE /api/org/cli-devices/{device_id}</code></h3>
+<p>Access: signed-in console session (<code>admin</code> or above)</p>
 <h2 id="ticketing">Ticketing</h2>
 <p>GitHub Issues, Jira and Linear.</p>
 <h3 id="get-apiticketingintegrations"><code>GET /api/ticketing/integrations</code></h3>
@@ -2231,7 +2347,7 @@
 <p>Query parameters: <code>limit</code> (default <code>100</code>)</p>
 <h3 id="get-apiadminbilling-events"><code>GET /api/admin/billing-events</code></h3>
 <p>Access: platform admin</p>
-<p>Query parameters: <code>limit</code> (default <code>100</code>)</p></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#contents">Contents</a><a class="l2" href="#accounts-organizations-and-members">Accounts, organizations and members</a><a class="l2" href="#single-sign-on-oidc">Single sign-on (OIDC)</a><a class="l2" href="#scans-findings-and-reports">Scans, findings and reports</a><a class="l2" href="#assets-posture-graph-and-compliance">Assets, posture, graph and compliance</a><a class="l2" href="#attack-surface-management">Attack surface management</a><a class="l2" href="#cloud-security-aws">Cloud security (AWS)</a><a class="l2" href="#autonomous-agent-runs">Autonomous agent runs</a><a class="l2" href="#attack-path-validation">Attack-path validation</a><a class="l2" href="#threat-intelligence-and-dependencies">Threat intelligence and dependencies</a><a class="l2" href="#repositories">Repositories</a><a class="l2" href="#remediation">Remediation</a><a class="l2" href="#monitoring-and-alerts">Monitoring and alerts</a><a class="l2" href="#api-keys-and-the-cicd-gate">API keys and the CI/CD gate</a><a class="l2" href="#ticketing">Ticketing</a><a class="l2" href="#agency-branding-and-executive-reports">Agency, branding and executive reports</a><a class="l2" href="#plans-credits-and-billing">Plans, credits and billing</a><a class="l2" href="#platform-administration">Platform administration</a></aside></div></main>
+<p>Query parameters: <code>limit</code> (default <code>100</code>)</p></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#contents">Contents</a><a class="l2" href="#accounts-organizations-and-members">Accounts, organizations and members</a><a class="l2" href="#single-sign-on-oidc">Single sign-on (OIDC)</a><a class="l2" href="#scans-findings-and-reports">Scans, findings and reports</a><a class="l2" href="#assets-posture-graph-and-compliance">Assets, posture, graph and compliance</a><a class="l2" href="#attack-surface-management">Attack surface management</a><a class="l2" href="#cloud-security-aws">Cloud security (AWS)</a><a class="l2" href="#autonomous-agent-runs">Autonomous agent runs</a><a class="l2" href="#attack-path-validation">Attack-path validation</a><a class="l2" href="#threat-intelligence-and-dependencies">Threat intelligence and dependencies</a><a class="l2" href="#repositories">Repositories</a><a class="l2" href="#remediation">Remediation</a><a class="l2" href="#monitoring-and-alerts">Monitoring and alerts</a><a class="l2" href="#api-keys-and-the-cicd-gate">API keys and the CI/CD gate</a><a class="l2" href="#cli-api-v1-and-cli-devices">CLI API (v1) and CLI devices</a><a class="l2" href="#ticketing">Ticketing</a><a class="l2" href="#agency-branding-and-executive-reports">Agency, branding and executive reports</a><a class="l2" href="#plans-credits-and-billing">Plans, credits and billing</a><a class="l2" href="#platform-administration">Platform administration</a></aside></div></main>
 <footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
 <p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
 <div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>

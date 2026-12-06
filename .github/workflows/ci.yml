@@ -18,13 +18,13 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Install dependencies
-        run: pip install -r requirements-dev.txt ruff "mypy==1.13.0"
+        run: pip install -r requirements-dev.txt -e ./cli ruff "mypy==1.13.0"
       # The playwright package comes from requirements.txt (via requirements-dev.txt), but its browser is a separate download; without it the
       # browser-testing tests cannot launch Chromium.
       - name: Install Chromium for browser-testing tests
         run: python -m playwright install --with-deps chromium
       - name: Lint (syntax errors, undefined names)
-        run: ruff check --select E9,F63,F7,F82 backend
+        run: ruff check --select E9,F63,F7,F82 backend cli
       - name: Unit tests
         env:
           CATAPHRACT_DATA_DIR: ${{ runner.temp }}/cataphract-data
@@ -58,7 +58,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -r requirements-dev.txt
+      - run: pip install -r requirements-dev.txt -e ./cli
       - name: Install Chromium for browser-testing tests
         run: python -m playwright install --with-deps chromium
       - name: Unit tests against PostgreSQL
@@ -66,6 +66,26 @@ jobs:
           CATAPHRACT_DATABASE_URL: postgresql://cataphract:ci-only-password@127.0.0.1:5432/cataphract
           CATAPHRACT_DATA_DIR: ${{ runner.temp }}/cataphract-data
         run: cd backend && python -m pytest -q -p no:cacheprovider tests
+
+  # The CLI runs on developers' machines: test it on every OS and supported Python. Its end-to-end tests against the
+  # real server run in the backend jobs (backend/tests/test_cli_e2e.py).
+  cli:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.10", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install ./cli pytest
+      - name: CLI unit tests
+        run: python -m pytest -q -p no:cacheprovider cli/tests
+      - name: CLI starts and documents itself
+        run: cataphract --version && cataphract --help && cataphract auth --help
 
   frontend:
     runs-on: ubuntu-latest

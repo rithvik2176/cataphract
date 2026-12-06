@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-12-06: Phase 4A, CLI sign-in and the CLI API
+
+### Added
+- `cataphract` CLI (`cli/`): `auth login` signs in through the browser (OAuth 2.0 device authorization grant), so SSO
+  and MFA apply; `auth status`; `auth logout` revokes the device on the server. Tokens live in the OS credential store,
+  are bound to the server that issued them, and are never sent to a server named only by a repository's
+  `.cataphract.toml`.
+- `/api/v1`: the versioned API for the CLI (`meta`, device authorization, token refresh and revocation, `whoami`).
+- Console: an approval page for CLI sign-ins (`#/device`) and Settings → CLI devices, where users and admins can sign
+  devices out.
+- Secret scanning recognises Cataphract's own credentials (org API keys and CLI tokens).
+
+### Security
+- CLI tokens are personal and scoped (`read`, `scan`, `remediate`, `approve`). They are narrowed to the user's live role
+  on every request, work only on `/api/v1`, and stop working when the member is removed or disabled, changes or
+  resets their password, or the org starts enforcing SSO. A refresh token presented twice signs the device out.
+- Organization API keys can never approve fixes (also enforced in the remediation service, not only by the key
+  allow-list).
+
+### Changed
+- Remediation start, approval and discard checks moved from the HTTP handlers into
+  `app/services/remediation_service.py`; behaviour is unchanged. Audit entries for these actions record which
+  credential acted (`console`, `cli` or `api_key`).
+
 ## 2026-12-03: stabilization fixes (audit P0-1, P0-2, P1-1, P1-2)
 
 ### Security

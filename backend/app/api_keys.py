@@ -33,7 +33,8 @@ KEY_RX = re.compile(r"^ctph_([a-f0-9]{16})_([A-Za-z0-9_-]{30,60})$")
 # (method, path regex) a key may call
 ALLOWED = [("POST", re.compile(r"^/api/scans$")), ("GET", re.compile(r"^/api/scans(/[A-Za-z0-9]{8,40})?$")),
            ("GET", re.compile(r"^/api/scans/[A-Za-z0-9]{8,40}/report\.(json|sarif|html|csv)$")),
-           ("GET", re.compile(r"^/api/ci/scans/[A-Za-z0-9]{8,40}/gate$")), ("GET", re.compile(r"^/api/org/billing$"))]
+           ("GET", re.compile(r"^/api/ci/scans/[A-Za-z0-9]{8,40}/gate$")), ("GET", re.compile(r"^/api/org/billing$")),
+           ("GET", re.compile(r"^/api/v1/auth/whoami$"))]
 SEV = ("critical", "high", "medium", "low", "info")
 
 

@@ -132,6 +132,13 @@ class Principal:
     role: str
     token: str
     auth_method: str = "password"
+    # CLI devices only: the scopes the device was granted, narrowed to the live role (None = every scope, i.e. a
+    # console session), and the device, for the audit trail.
+    scopes: Optional[frozenset] = None
+    device_id: str = ""
+
+    def has_scope(self, scope: str) -> bool:
+        return self.scopes is None or scope in self.scopes
 
     def can(self, role: str) -> bool:
         return ROLES.index(self.role) >= ROLES.index(role)

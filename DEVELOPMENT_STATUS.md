@@ -675,3 +675,13 @@ test that fails without the fix (`tests/test_stabilization.py`, `tests/test_simu
   Details, verification and what remains: `PRODUCTION_READINESS_PLAN.md`. 372 tests pass on SQLite and PostgreSQL 16.
 - The real-integration matrix in section 13 is unchanged: payments, the LLM, GitHub/GitLab and AWS are still verified
   only against mocks and local labs.
+
+## 29. Phase 4: developer CLI (from 2026-12-06)
+
+- Design approved with the recommended defaults: `PHASE4_CLI_DESIGN.md` (architecture assessment, threat model, API
+  plan, hybrid remediation tiers, phased plan).
+- Phase A (branch `phase4-cli`): CLI sign-in through the device authorization grant, personal scoped CLI tokens with
+  refresh rotation and reuse detection, the `/api/v1` router, console approval page and device management, the
+  `cataphract` CLI package (`cli/`) with `auth login|status|logout`, and remediation checks moved into
+  `app/services/remediation_service.py`. 394 tests pass on SQLite and PostgreSQL 16, plus 26 CLI unit tests.
+- Not yet: projects, scanning, findings, investigation, remediation and verification from the CLI (phases B to E).
