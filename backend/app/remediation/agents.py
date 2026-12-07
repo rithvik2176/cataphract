@@ -15,7 +15,7 @@ from typing import Callable, Dict, List, Optional
 
 from ..codeintel.engine import CodeIntel, run_semgrep
 from ..repos import gitops
-from . import llm, mapping, playbooks, testing
+from . import investigate_code, llm, mapping, playbooks, testing
 
 
 @dataclass
@@ -129,7 +129,7 @@ class Explorer:
         c.log("explorer", f"Indexed {s['file_count']} files: {', '.join(l['name'] for l in s['languages'][:4]) or 'no source'}; "
                           f"frameworks {', '.join(s['frameworks']) or 'none detected'}; {len(s['routes'])} routes; "
                           f"{s['taint']['total']} taint paths; semgrep {'on' if s['semgrep']['available'] else 'unavailable'}.")
-        pre = mapping.investigate(c.ci, finding)
+        pre = investigate_code.analyze(c.ci, finding)
         boost = {r["file"]: 3.0 for r in pre.get("routes", [])}
         ctx = c.ci.search(mapping.retrieval_query(finding, pre), k=8, boost_files=boost)
         snippets = [{**h, "code": c.ci.numbered(h["file"], h["start"], min(h["end"], h["start"] + 80))} for h in ctx]
@@ -221,6 +221,13 @@ class Engineer:
     spec = SPECS["engineer"]
 
     def run(self, c: Ctx, finding: Dict, analysis: Dict) -> Dict:
+        if analysis.get("classification") == "dependency":
+            res = playbooks.apply_playbook(c.wt, analysis)
+            if res:
+                c.log("engineer", f"Applied deterministic playbook {res['playbook']}: {res['notes']}")
+                return {"strategy": "playbook", **res}
+            return {"strategy": "none", "files": [], "notes": "No automatic upgrade: only exact pins in requirements files are bumped "
+                                                               "automatically. " + (analysis.get("explanation") or "")}
         if analysis.get("classification") == "confirmed_source":
             res = playbooks.apply_playbook(c.wt, analysis)
             if res:
@@ -362,7 +369,7 @@ class Reviewer:
         prim = analysis.get("primary") or {}
         vcls = analysis.get("vclass")
         if analysis.get("classification") == "confirmed_source":
-            post_an = mapping.investigate(post, finding)
+            post_an = investigate_code.analyze(post, finding)
             still = post_an.get("classification") == "confirmed_source"
             checks.append({"check": "Original taint path removed", "ok": not still,
                            "detail": "Re-trace no longer reaches the sink." if not still else f"Still reachable at {post_an['primary']['file']}:{post_an['primary']['line']}"})

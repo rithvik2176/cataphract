@@ -732,5 +732,32 @@ Not verified yet: the Docker image with the copied engine (Docker was not run in
 on macOS and Linux (the tests run there in CI, which has not run yet); a real `pipx install 'cataphract[local]'`
 (the packages are not published).
 
-Next: phase D (investigation and hybrid remediation: `investigate_code.py`, remediation for code findings and snapshot
-sources, `autonomy.py` tiers, approvals, apply grants, CLI `investigate` and `fix`).
+### Phase D: investigation and hybrid remediation, built 2026-12-07 (branch `phase4-d`, not merged)
+
+| Item | Where | Verified by |
+|---|---|---|
+| Two-pass deterministic tiers (pre-patch from the finding and analysis; post-patch from the diff, tests and reviews; only ever raised) and `decide(mode, tier)` | `backend/app/remediation/autonomy.py` | `tests/test_cli_remediation.py` |
+| Investigation of code and dependency findings, same analysis shape as web findings; Explorer and Reviewer dispatch on the finding's source | `remediation/investigate_code.py`, `agents.py` | same, and `test_cli_fix_e2e.py` |
+| Jobs from code findings, sourced from the project's clone or an uploaded full snapshot (an isolated git repository with no remote); investigate mode; high tier stops before the Engineer or discards the patch; autopublish only on `auto` (P6); tier written to the finding index | `remediation/orchestrator.py`, `repos/gitops.init_snapshot_repo`, `services/remediation_service.start_finding` | same |
+| Approvals with tier, scope, role, `cli_approvals` and base-commit checks; apply grants; application reports; console approvals tier-checked (P4, P6) | `remediation_service.approve/apply_grant/report_applied`, migration 9, `api_v1.py`, `frontend/platform.js` | same |
+| Dependency playbook: exact `requirements*.txt` pin bumped to the advisory's fixed version | `remediation/playbooks.bump_requirement` | same |
+| CLI `investigate`, `fix` (`--dry-run`, `--approve`, `--no-apply`, `--revert`, `--job`) and the strict patch applier | `cli/src/cataphract_cli/commands/fix.py`, `git/patch.py` | `cli/tests/test_patch.py`, `tests/test_cli_fix_e2e.py` (real CLI, server and git repository: investigate, refusal without approval, dry run, approve and apply, revert, a secret that never gets a patch, a fix refused on a different commit) |
+
+Deviations from the design:
+- **The CLI does not use `git apply`.** With the repository's `.gitattributes` in effect, git can run filter drivers
+  while it reads and writes files, and `--attr-source` / `GIT_ATTR_SOURCE` (the switch that ignores them) crashes
+  `git apply` on Git for Windows 2.53 (reproduced: exit 0xC0000005). The CLI applies the reviewed diff itself, strictly,
+  and keeps each touched file's original bytes instead of `git stash create` (which also reads the working tree).
+- **Web-scan findings are still fixed from the console** (where the repository is chosen); the CLI fixes code and
+  dependency findings.
+- **High-tier and investigate jobs still run the Explorer and Analyst**, which need the code: CLI projects upload a
+  full snapshot (consent `full`) even to investigate.
+- **The investigation is a remediation job in investigate mode**, so `/investigations/{id}` and `/remediations/{id}`
+  serve the same resource.
+- **Credits:** an investigation costs one remediation-agent credit, like a fix.
+
+Not verified yet: real GitHub or GitLab delivery of CLI-approved fixes (`--no-apply` on a linked repository; covered by
+the existing publish path, which is verified only against local repositories); low tier in practice (it needs the
+phase E sandbox runner); macOS and Linux for the CLI (CI).
+
+Next: phase E (sandbox runner service and client, low tier only with a runner, code verification and `cataphract verify`).

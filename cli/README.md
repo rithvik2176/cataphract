@@ -2,9 +2,8 @@
 
 Find, prove, fix and verify security issues from your terminal, against your organization's Cataphract server.
 
-Status: **phase C of Phase 4** (`PHASE4_CLI_DESIGN.md`). Signing in, projects, server-side and local scanning, the
-pre-commit hook, findings and reports work today; investigation, remediation and verification arrive in phases D
-and E.
+Status: **phase D of Phase 4** (`PHASE4_CLI_DESIGN.md`). Signing in, projects, server-side and local scanning, the
+pre-commit hook, findings, reports, investigation and fixes work today; verification arrives in phase E.
 `cataphract --help` always shows what this build supports.
 
 ## Install
@@ -108,6 +107,34 @@ rule or secret finding; `git commit --no-verify` skips the hook once.
 
 The hook never replaces a pre-commit hook it did not install (`--force` does). If the repository uses a hooks manager
 (`core.hooksPath`: husky, lefthook), the CLI prints the command to add to it instead.
+
+## Investigate and fix
+
+```
+cataphract investigate fnd_3f2a9c          # root cause, data flow, entry point, related locations, recommended fix
+cataphract fix fnd_3f2a9c                  # the server writes, tests and reviews a patch; shows it and its risk tier
+cataphract fix --job job_... --dry-run     # print the patch
+cataphract fix --job job_... --approve     # ask for approval, then apply the patch here
+cataphract fix fnd_3f2a9c --revert         # undo a fix this CLI applied
+```
+
+The server decides everything: the **risk tier** (the risk of applying the change without a person, not the
+finding's severity), whether the fix may be approved and by whom, and whether the patch may be applied.
+
+| Tier | What happens |
+|---|---|
+| low | Applied automatically, but only where the repository policy is `autonomous`. Needs a deterministic playbook, a small diff and a passing test run in an isolated sandbox. |
+| medium | Needs an approval from someone with the approve scope and the repository's approver role (exit 4 until then). |
+| high | Guidance only: authentication, authorization, sessions, cryptography, secrets (rotate them), infrastructure network or IAM, protected paths. There is no patch to approve or apply. |
+
+`--approve` only asks for an approval; the server can refuse it, and your organization can allow approvals in the
+console only. The CLI applies a patch only with a grant from the server, only on the commit the fix was made for,
+and only if every change matches your files exactly. It never uses `git apply` (git would run filters from the
+repository's `.gitattributes`). Before changing anything it saves the patch and the original files under
+`.git/cataphract/applied/`. `--no-apply` lets the server deliver an approved fix instead (pull request or branch,
+per the repository policy).
+
+For a project created by the CLI, investigating or fixing uploads the whole tracked tree, which needs consent `full`.
 
 ## Findings and reports
 

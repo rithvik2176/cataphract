@@ -384,9 +384,32 @@ def fix_redirect(text: str, hit: Dict) -> Optional[Tuple[str, str]]:
     return new, f"Redirect target '{src}' is now restricted to same-site relative paths; anything else falls back to '/'."
 
 
+def bump_requirement(text: str, name: str, current: str, fixed: str) -> Optional[str]:
+    """`name==current` -> `name==fixed` in a pip requirements file, keeping extras, markers and comments. Only exact pins
+    are rewritten: a range (>=, ~=) is the project's own choice and is left to a human."""
+    norm = re.sub(r"[-_.]+", "-", name).lower()
+    out, n = [], 0
+    for ln in text.splitlines(keepends=True):
+        m = re.match(r"^(\s*)([A-Za-z0-9][A-Za-z0-9._-]*)(\[[^\]]*\])?(\s*==\s*)([A-Za-z0-9.+!_-]+)(.*)$", ln.rstrip("\r\n"))
+        if m and re.sub(r"[-_.]+", "-", m.group(2)).lower() == norm and m.group(5) == current:
+            ln = f"{m.group(1)}{m.group(2)}{m.group(3) or ''}{m.group(4)}{fixed}{m.group(6)}" + ln[len(ln.rstrip("\r\n")):]
+            n += 1
+        out.append(ln)
+    return "".join(out) if n == 1 else None
+
+
 def apply_playbook(worktree: Path, analysis: Dict) -> Optional[Dict]:
     prim = analysis.get("primary")
     vcls = analysis.get("vclass")
+    if analysis.get("classification") == "dependency" and analysis.get("fixed") and analysis.get("manifest"):
+        manifest = analysis["manifest"]
+        if re.search(r"(^|/)requirements[\w.-]*\.txt$", manifest) and (worktree / manifest).is_file():
+            new = bump_requirement(read_src(worktree / manifest), analysis["package"], analysis.get("current") or "", analysis["fixed"])
+            if new:
+                write_src(worktree / manifest, new)
+                return {"files": [manifest], "playbook": "pip-requirement-bump",
+                        "notes": f"Pinned {analysis['package']} to {analysis['fixed']} (was {analysis.get('current')}), the advisory's fixed version."}
+        return None
     if not prim or analysis.get("classification") != "confirmed_source" or not prim["file"].endswith(".py"):
         return None
     f = worktree / prim["file"]

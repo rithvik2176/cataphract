@@ -47,14 +47,21 @@ def _engine_version() -> str:
     return cataphract_engine.ENGINE_VERSION
 
 
+def _sandbox() -> bool:
+    from .remediation import testing
+    return testing.sandbox_mode() == "docker"
+
+
 @router.get("/meta")
 def meta():
     from .main import app
     return {"api_version": API_VERSION, "server_version": app.version, "min_cli_version": MIN_CLI_VERSION,
             "auth": {"device_flow": True, "scopes": list(cli_auth.SCOPES)},
             # What this server implements of the CLI API, so an older server can tell a newer CLI what it lacks.
-            "features": {"projects": True, "scanning": True, "findings": True, "remediation": False, "verification": False,
-                         "local_engine": True},
+            "features": {"projects": True, "scanning": True, "findings": True, "remediation": True, "verification": False,
+                         "local_engine": True,
+                         # Without an isolated test sandbox no fix can be low risk, so every fix needs an approval.
+                         "sandbox": _sandbox()},
             # The engine this server analyses with. A CLI whose local engine differs may report different findings.
             "engine": {"version": _engine_version()},
             "snapshots": {"format": "tar.gz", "manifest": snapshots.MANIFEST_NAME, "max_compressed": snapshots.MAX_COMPRESSED,
@@ -294,6 +301,94 @@ def project_report(project_id: str, request: Request, format: str = "json", anal
     from .codeintel.code_findings import summarize
     return {"project": {"id": repo["id"], "name": repo["full_name"]}, "analysis": analysis, "summary": summarize(findings),
             "findings": findings}
+
+
+# ------------------------------------------------------------------ investigation and remediation
+class JobStart(BaseModel):
+    snapshot_id: Optional[str] = Field(None, max_length=40)
+
+
+def _start(request: Request, finding_id: str, body: JobStart, mode: str):
+    from .services import remediation_service
+    p = scoped(request, "remediate")
+    finding = findings_service.get(p.org_id, finding_id)
+    doc = remediation_service.start_finding(p, finding, body.snapshot_id, mode, security.client_ip(request))
+    return remediation_service.public_v1(doc)
+
+
+# async: JobManager.create starts single-process jobs on the running event loop.
+@router.post("/findings/{finding_id}/investigations", status_code=202)
+async def start_investigation(finding_id: str, body: JobStart, request: Request):
+    return _start(request, finding_id, body, "investigate")
+
+
+@router.post("/findings/{finding_id}/remediations", status_code=202)
+async def start_remediation(finding_id: str, body: JobStart, request: Request):
+    return _start(request, finding_id, body, "fix")
+
+
+@router.get("/investigations/{job_id}")
+@router.get("/remediations/{job_id}")
+def get_remediation(job_id: str, request: Request):
+    from .services import remediation_service
+    p = scoped(request, "read")
+    return remediation_service.public_v1(remediation_service.load(p, job_id[:40]))
+
+
+@router.get("/remediations/{job_id}/patch")
+def remediation_patch(job_id: str, request: Request):
+    """The diff, for review. Reading it is not applying it: application goes through apply-grant (design 9.4)."""
+    from fastapi.responses import PlainTextResponse
+    from .services import remediation_service
+    p = scoped(request, "read")
+    doc = remediation_service.load(p, job_id[:40])
+    diff = (doc.get("patch") or {}).get("diff")
+    if not diff:
+        raise HTTPException(404, "This job has no patch" + (": high-risk findings get a recommendation only" if doc["status"] == "recommendation_only" else ""))
+    return PlainTextResponse(diff, media_type="text/x-diff")
+
+
+class ApproveIn(BaseModel):
+    base_commit: Optional[str] = Field(None, max_length=64)
+    publish: bool = False  # true: publish per the repository's delivery policy (pull request / branch), as the console does
+
+
+@router.post("/remediations/{job_id}/approve")
+async def approve_remediation(job_id: str, body: ApproveIn, request: Request):
+    import asyncio
+    from .services import remediation_service
+    p = scoped(request, "approve")
+    doc = await asyncio.to_thread(remediation_service.approve, p, job_id[:40], True, security.client_ip(request),
+                                  body.publish, body.base_commit)
+    return remediation_service.public_v1(doc)
+
+
+@router.post("/remediations/{job_id}/apply-grant")
+def apply_grant(job_id: str, request: Request):
+    from .services import remediation_service
+    p = scoped(request, "remediate")
+    return remediation_service.apply_grant(p, job_id[:40], security.client_ip(request))
+
+
+class AppliedIn(BaseModel):
+    grant_id: str = Field(max_length=40)
+    result: str = Field(max_length=10)
+    head_commit: Optional[str] = Field(None, max_length=64)
+
+
+@router.post("/remediations/{job_id}/applied")
+def report_applied(job_id: str, body: AppliedIn, request: Request):
+    from .services import remediation_service
+    p = scoped(request, "remediate")
+    return remediation_service.report_applied(p, job_id[:40], body.grant_id, body.result, body.head_commit, security.client_ip(request))
+
+
+@router.post("/remediations/{job_id}/discard")
+async def discard_remediation(job_id: str, request: Request):
+    import asyncio
+    from .services import remediation_service
+    p = scoped(request, "remediate")
+    return remediation_service.public_v1(await asyncio.to_thread(remediation_service.discard, p, job_id[:40], security.client_ip(request)))
 
 
 # ------------------------------------------------------------------ console: device management

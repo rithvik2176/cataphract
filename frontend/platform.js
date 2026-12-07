@@ -3,7 +3,7 @@
 (() => {
   "use strict";
   const S = () => window.Cataphract;
-  const TERMINAL = ["ready", "published", "rejected", "no_fix", "failed", "discarded", "rolled_back"];
+  const TERMINAL = ["ready", "approved", "published", "rejected", "no_fix", "failed", "discarded", "rolled_back", "investigated", "recommendation_only"];
   const CLASS_INFO = {
     confirmed_source: ["Confirmed in source", "Runtime finding traced to a concrete source location with a data-flow path.", "ok"],
     static_potential: ["Potential (static)", "Static analysis found matching code, but it is not proven to be this runtime finding.", "warn"],
@@ -493,7 +493,9 @@
     refreshJobCount();
   }
 
-  const STATUS_CLS = { ready: "completed", published: "completed", rejected: "failed", failed: "failed", rolled_back: "cancelled", no_fix: "pending", discarded: "skipped" };
+  const STATUS_CLS = { ready: "completed", approved: "completed", published: "completed", rejected: "failed", failed: "failed", rolled_back: "cancelled", no_fix: "pending", discarded: "skipped", investigated: "completed", recommendation_only: "pending" };
+  // The risk tier decides whether a human may approve at all (server-side, PHASE4_CLI_DESIGN.md 9): high = guidance only.
+  const approvable = (j) => (j.tier || {}).tier !== "high" && j.decision !== "recommend";
   const statusPill = (s) => `<span class="pill ${STATUS_CLS[s] || (TERMINAL.includes(s) ? "" : "running")}"><span class="d"></span>${S().esc((s || "").replace("_", " "))}</span>`;
   const classTag = (c) => (c ? `<span class="tag cls-${CLASS_INFO[c]?.[2] || "muted"}">${S().esc(CLASS_INFO[c]?.[0] || c)}</span>` : '<span class="dim small">—</span>');
 
@@ -508,7 +510,8 @@
     const approveLabel = delivery === "patch_only" ? "Approve (patch only)" : delivery === "branch_only" ? "Approve &amp; push branch"
       : `Approve &amp; open ${j.provider === "gitlab" ? "MR" : j.provider === "local" ? "branch" : "PR"}`;
     const patchLink = ["ready", "published"].includes(j.status) && j.patch?.diff ? `<a class="btn" href="/api/remediation/jobs/${esc(j.id)}/patch.diff">Download patch</a>` : "";
-    actions.innerHTML = j.status === "ready" ? `${patchLink}${can("member") ? `<button class="btn" id="job-discard">Discard</button>` : ""}
+    actions.innerHTML = j.status === "ready" && !approvable(j) ? `<span class="small muted">Recommendation only: no patch can be approved</span>`
+      : j.status === "ready" ? `${patchLink}${can("member") ? `<button class="btn" id="job-discard">Discard</button>` : ""}
       ${can("admin") ? `${delivery === "pull_request" ? `<label class="check small" style="align-items:center"><input type="checkbox" id="job-draft" checked> Draft</label>` : ""}<button class="btn accent" id="job-approve">${approveLabel}</button>` : `<span class="small muted">Awaiting approval</span>`}`
       : j.pr_url ? (j.pr_url.startsWith("http") ? `<a class="btn primary" href="${esc(j.pr_url)}" target="_blank" rel="noopener noreferrer">View pull request ↗</a>` : `<span class="small mono">${esc(j.pr_url)}</span>`)
       : j.status === "published" ? `${patchLink}<span class="small muted">${(j.pr || {}).kind === "branch" ? `Branch ${esc(j.branch)} pushed` : "Approved: patch only, nothing pushed"}</span>` : "";
@@ -554,6 +557,7 @@
     return `
       <div class="scan-head"><div class="grow"><div class="row">${sev(j.finding.severity)}<h1 class="page ellipsis">${esc(j.finding.title)}</h1>${statusPill(j.status)}</div>
         <div class="sub mono ellipsis">${esc(j.finding.url || "")}${j.finding.parameter ? " · " + esc(j.finding.parameter) : ""} → ${esc(j.repo_name)}@${esc(j.base_branch)} · ${esc(j.branch)}</div>
+        ${j.tier ? `<div class="sub small">Risk tier <b>${esc(j.tier.tier)}</b>${j.decision ? ` · ${esc({ auto: "automatic under the autonomous policy", approval: "needs approval", recommend: "recommendation only" }[j.decision] || j.decision)}` : ""} · ${esc((j.tier.reasons || []).join("; "))}</div>` : ""}
         <div class="sub small">Started ${fmtTime(j.created)} by ${esc(j.created_by_email || "")} · ${dur(j.created, j.finished)}${j.use_llm ? ` · LLM agents on (${(j.llm_usage?.input_tokens || 0) + (j.llm_usage?.output_tokens || 0)} tokens)` : " · deterministic agents (LLM off)"}</div></div></div>
       ${j.outcome || j.error ? `<div class="card outcome ${j.status}"><div class="card-b">${esc(j.error || j.outcome)}</div></div>` : ""}
       <div class="pipeline">${order.map((k, i) => { const a = (j.agents || {})[k] || {}; return `<div class="agent ${esc(a.status || "pending")}">

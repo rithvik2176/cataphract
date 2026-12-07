@@ -121,6 +121,19 @@ def add_worktree(clone: Path, path: Path, branch: str, base: str) -> Path:
     return path
 
 
+def init_snapshot_repo(path: Path, branch: str) -> str:
+    """Make an extracted CLI snapshot a git repository: one commit holding exactly the uploaded files, then the fix
+    branch. Diffs against it are the developer's own paths. No remote exists, so nothing can ever be pushed from it.
+    (The snapshot carries no .git: its .gitattributes can name filter drivers, but none is configured on the server,
+    so git runs none.)"""
+    run(["init", "-q", "-b", "cataphract-base"], cwd=path)
+    run(["add", "-A"], cwd=path)
+    run(["-c", "user.name=Cataphract", "-c", "user.email=cataphract-bot@users.noreply.localhost",
+         "commit", "-q", "-m", "snapshot", "--no-verify", "--allow-empty"], cwd=path)
+    run(["checkout", "-q", "-b", branch], cwd=path)
+    return head_sha(path)
+
+
 def remove_worktree(clone: Path, path: Path, branch: Optional[str] = None):
     with clone_lock(clone):
         run(["worktree", "remove", "--force", str(path)], cwd=clone, check=False)

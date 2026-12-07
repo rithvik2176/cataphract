@@ -695,4 +695,8 @@ test that fails without the fix (`tests/test_stabilization.py`, `tests/test_simu
   repository, the CLI installs it as `cataphract[local]`), fingerprint parity tests, `scan --local`, the pre-commit
   hook, and the old checker's secrets rebuilt on the engine. Writing those tests found that AWS keys were only partly
   masked in stored findings; fixed, with migration 8 masking stored data.
-- Not yet: investigation and remediation (D), sandboxed tests and verification (E).
+- Phase D (branch `phase4-d`): risk tiers (`app/remediation/autonomy.py`), code and dependency finding investigation
+  (`app/remediation/investigate_code.py`), snapshot-sourced remediation jobs, an investigate mode, approvals and apply
+  grants (migration 9), tier checks on console approvals and autonomous publishing (fixes P4, P6), the console's tier
+  display, and CLI `investigate` and `fix` with a strict patch applier (`cli/.../git/patch.py`).
+- Not yet: the sandbox runner (without it nothing is low risk) and verification (phase E).
