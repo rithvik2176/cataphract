@@ -92,6 +92,9 @@ def run(args: List[str], cwd: Optional[Path] = None, extra_config: Optional[Dict
 
 
 def ensure_clone(repo: Dict, auth: Dict[str, str]) -> Path:
+    if repo["provider"] == "cli":
+        # Projects created by the CLI have no remote Cataphract may clone: only uploaded snapshots are analysed.
+        raise GitError("This project was created from the CLI and has no server-side clone; scan it with `cataphract scan`.")
     dest = config.REPO_DIR / repo["org_id"] / repo["id"]
     local = repo["provider"] == "local"
     with clone_lock(dest):

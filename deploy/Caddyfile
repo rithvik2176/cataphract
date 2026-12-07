@@ -8,7 +8,13 @@
 	@probes path /healthz /readyz /metrics
 	respond @probes 404
 	# Bound every request body (the app also refuses large Content-Length values; this covers chunked uploads).
-	request_body {
+	# CLI source snapshots are the one exception: up to 50 MB, counted again by the app as it streams them.
+	@snapshots path_regexp ^/api/v1/projects/[A-Za-z0-9_]+/snapshots$
+	request_body @snapshots {
+		max_size 51MB
+	}
+	@other not path_regexp ^/api/v1/projects/[A-Za-z0-9_]+/snapshots$
+	request_body @other {
 		max_size 10MB
 	}
 	reverse_proxy cataphract:8000 {

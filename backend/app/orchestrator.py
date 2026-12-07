@@ -203,6 +203,9 @@ class Scan:
                 except Exception as e:  # correlation is analysis on top of the results; never fail a finished scan
                     self.log(f"Attack-chain correlation skipped: {type(e).__name__}: {e}", "warn")
             self.persist(force=True)
+            if self.status == "completed" and self.org_id:
+                from . import findings_index
+                await asyncio.to_thread(findings_index.ingest_web_safe, self.org_id, self.snapshot(full=True))
 
     async def _run(self):
         # Phase 1 – validation & SSRF guard

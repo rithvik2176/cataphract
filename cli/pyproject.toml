@@ -17,6 +17,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Local scanning (scan --local, the pre-commit hook): the same engine the server runs. PyYAML so the YAML-based IaC
+# checks run locally as they do on the server.
+local = ["cataphract-engine>=0.1,<0.2", "PyYAML>=6"]
 test = ["pytest>=8"]
 
 [project.scripts]

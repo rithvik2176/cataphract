@@ -143,8 +143,9 @@ cli/
                                  version negotiation (GET /api/v1/meta), redaction hook for --debug
       models.py                  pydantic response models for /api/v1
       errors.py                  HTTP problem to typed error to exit code
-    (phase A as built: api.py = client + refresh; credentials.py = keyring / opt-in file store + refresh lock;
-     config.py = profiles, origin rules, untrusted project file; commands/auth.py = device-flow client)
+    (as built: api.py = client + refresh; credentials.py = keyring / opt-in file store + refresh lock;
+     config.py = profiles, origin rules, untrusted project file; commands/auth.py = device-flow client;
+     phase B: git/safe_git.py, git/scope.py, git/snapshot.py; commands/project.py, scan.py, findings.py (+ report))
     auth/
       device_flow.py             RFC 8628 device authorization grant client
       credentials.py             keyring store; file fallback only with explicit opt-in
@@ -652,4 +653,84 @@ Not verified yet:
 - The CLI on macOS and Linux keyrings (CI covers the code with an in-memory keyring).
 - The new CI jobs on GitHub.
 
-Next: phase B (projects, consent, snapshot intake, worker-side code analysis, finding index, `scan`/`findings`/`report`).
+### Phase B: remote scanning and findings, done 2026-12-07 (branch `phase4-cli`, not merged)
+
+| Item | Where | Verified by |
+|---|---|---|
+| Projects as `repositories` rows (`source`, `consent`, `remote_fingerprint`); link by normalised remote (any URL form) or create (admin, `web.sast`, repository limit); CLI projects have no server-side clone, and every clone path refuses them | `backend/app/projects.py`, migration 5, `repos/gitops.ensure_clone`, `remediation_service.start` | `tests/test_cli_projects.py` |
+| Consent recorded server-side by an admin, audited; linking never widens it; uploads beyond it are 412 | `projects.py`, `snapshots.intake` | same |
+| Snapshot intake: streamed with a byte cap, SHA-256 of the body, archive checks (regular files only; no absolute, `..`, `.git/`, links, devices; size, count and ratio caps; exact manifest match), MultiFernet encryption at rest, single use, deleted after analysis, 7-day sweep | `backend/app/snapshots.py`, migration 6, `retention.py`, `main.py` body limit, `deploy/Caddyfile` | parametrised hostile-archive tests, encryption and retention tests |
+| `analyze_branch` split into checkout + `analyze_tree`; `code_analysis` task kind on workers (role all: started on the event loop); branch analyses from the CLI update the console view exactly as Analyze does | `codeintel/engine.py`, `services/analysis_service.py`, `worker.py`, `api_repos.analyze_repo` | `test_cli_projects.py` (including a run with the real dispatch, no monkeypatching) |
+| Finding index with stable IDs, open/fixed/reopened lifecycle, backfill of existing analyses, dependency scans and web scans; ingestion as each producer finishes; plan gating on read | `backend/app/findings_index.py`, `services/findings_service.py`, migration 7, `orchestrator.py`, `intel/sca.py` | `test_cli_projects.py` |
+| `/api/v1`: projects, consent, consent text, snapshots, analyses, findings (cursor pages, ID prefixes), project report (JSON, SARIF 2.1.0); org keys may read and scan | `backend/app/api_v1.py`, `api_keys.py` | tenancy test (other org gets 404), scope and key tests, regenerated `docs/reference/api.md` |
+| CLI: `project init/status`, `scan --staged/--changed/--full`, `findings`, `finding`, `report`; hardened git runner; scope selection that never lets git read the working tree; deterministic snapshots | `cli/src/cataphract_cli/git/`, `commands/project.py`, `scan.py`, `findings.py` | `cli/tests/test_git.py`, `tests/test_cli_scan_e2e.py` (real git repository, real CLI, real server; hostile-repository test with a control showing plain git does run the planted commands) |
+
+Results: 425 backend tests pass on SQLite and on PostgreSQL 16 (31 new in phase B); 35 CLI unit tests pass on Windows
+with Python 3.10. One combined run of the CLI-related test files timed out once at 10 minutes and did not recur in
+five later runs (each file alone, the pairs, and the whole suite); the cause was not found.
+
+Live check on Windows against a local server over real HTTP, signed in through the console with Windows Credential
+Manager: `project init`, `scan` (one changed file uploaded, the untracked `.env` not; SQL injection found, exit 1),
+`findings`, `finding`, `report --format sarif` (valid 2.1.0), `scan --full` refused with exit 7, `project status`.
+It found two bugs the in-process tests had hidden, both fixed with regression tests: the analyses route was
+synchronous, so single-process dispatch had no event loop (500); and the CLI reused idle connections that the server
+closes after 5 s, the device-flow poll interval (ReadError).
+
+Deviations from the design:
+- **Snapshot format is tar.gz, not tar.zst:** zstd is not in the standard library before Python 3.14, and the CLI keeps
+  its dependencies minimal. The manifest travels inside the archive at `.git/cataphract-manifest.json`, a path git
+  can never track, so it cannot collide with a repository file.
+- **Hostile-repository hardening goes further than 10.3:** overriding config cannot neutralise every `filter.<name>.clean`
+  driver, so the CLI never asks git to read working-tree files at all. It compares index and tree blob IDs itself and
+  hashes working-tree files in Python (CRLF-normalised, so `core.autocrlf` does not mark every file as changed).
+- **The console's Analyze button stays synchronous** (its page expects the result in the response). It now shares
+  indexing and gating with worker analyses through `analysis_service.store_repo_intel`; moving it to the queue is a
+  console change for later.
+- **`--fail-on` judges new and reopened findings** for `--staged` and `--changed`, and every finding for `--full`.
+- **Fixed status:** only a complete analysis (full upload of the default branch, a server-side branch analysis, or a
+  dependency scan) marks findings fixed. Web findings are never closed by absence (scans differ in modules); phase E's
+  verification will close them.
+- **Not built:** `scan --history` (git-history secrets need a server-side clone; branch analyses of connected
+  repositories already include it on plans with `web.sast_deep`), HTML project reports, and `--local` (phase C).
+
+Not verified yet: the CLI and snapshot paths on macOS and Linux (the new tests run there in CI, which has not run on
+GitHub yet); the Caddy snapshot body-size rule (syntax not checked against a running Caddy); the `code_analysis` task
+kind on a real multi-node deployment (covered by the dispatch test and the worker's kind table, not by running
+`python -m app.worker`).
+
+### Phase C: one engine, local mode, done 2026-12-07 (branch `phase4-cli`, not merged)
+
+| Item | Where | Verified by |
+|---|---|---|
+| Engine extracted with `git mv` (history kept): `signatures`, `sast`, `secrets_scan`, `iac`, `code_findings`, plus `files` (the file walker the server inventory now imports), `local` and `sarif` | `packages/engine/src/cataphract_engine/` | `packages/engine/tests` (8) |
+| Server loads the engine from the repository (`backend/app/__init__.py` puts `packages/engine/src` first on `sys.path`); the old module paths are aliases of the engine modules, not copies; the Docker image copies the folder | `backend/app/__init__.py`, alias modules, `Dockerfile` | `test_engine_parity.py` asserts the modules are identical objects |
+| History scan takes an injectable git runner (server passes its hardened `gitops.run`; standalone default hardens itself) | `secrets_scan.scan_history(git=...)`, `codeintel/engine._server_git` | engine tests |
+| Parity: both sides read the same files; every finding the local engines can make has the same fingerprint, file, line, severity and title as the server's | `backend/tests/test_engine_parity.py`, `test_cli_scan_e2e.py` | a multi-language fixture (11 of 14 findings compared exactly; the other 3 are lines where taint or Semgrep took the identity) and the real CLI against the real server |
+| `scan --local` (staged/changed/full; table, JSON, SARIF), `hook install/uninstall`, `[local]` extra; `/api/v1/meta` reports `engine.version` | `cli/src/cataphract_cli/local.py`, `commands/scan.py`, `commands/hook.py`, `cli/pyproject.toml` | `cli/tests/test_local.py` (a real commit blocked by the installed hook), live check on Windows |
+| Old checker: `secrets` uses the engine (`scan_text`), its own signature list is gone; `deps` unchanged | `integrations/cli/cataphract_check.py` | `tests/test_cli_check.py` |
+| **Security fix found by the new tests:** the AWS key signature captured only its prefix, so 16 characters of every key stayed in stored findings and all AWS keys hashed alike. Fixed in the signature; migration 8 masks stored findings, analyses, repository results and scan documents | `signatures.py`, `migrations._m8_scrub_aws_key_remnants` | `test_engine_parity.py`, engine tests |
+
+Results: 433 backend tests pass on SQLite and on PostgreSQL 16 (8 new in phase C); 49 engine and CLI tests pass on
+Windows with Python 3.10. A faster run exposed a test-isolation gap: the app's in-memory rate limiters were shared by
+every test, so quick suites crossed the 120-per-minute anonymous limit and later sign-in tests got 429.
+`tests/conftest.py` now resets them before each test; the product limit is unchanged.
+
+Deviations from the design:
+- **No PyPI release yet:** the `local` extra names `cataphract-engine`, which CI and developers install from
+  `packages/engine` (phase F publishes both packages).
+- **No server version check in local mode:** a pre-commit hook must work offline, so `scan --local` never contacts the
+  server. `/api/v1/meta` reports the server's engine version for a later `auth status` comparison.
+- **`integrations/cli/cataphract_check.py` is rebuilt, not retired:** its OSV dependency check has no local-engine
+  equivalent yet, so that part (and its separate OSV client, the remaining P8 item) stays until local dependency
+  scanning exists.
+- **Local and server identities differ where the server's taint tracer or Semgrep also reports a line:** merging keeps
+  the first engine's fingerprint, and changing that would re-key every stored finding. Documented in
+  `cataphract_engine.local` and asserted by the parity tests.
+- **`cataphract:allow` now also suppresses on the server.**
+
+Not verified yet: the Docker image with the copied engine (Docker was not run in this phase); the hook and local scan
+on macOS and Linux (the tests run there in CI, which has not run yet); a real `pipx install 'cataphract[local]'`
+(the packages are not published).
+
+Next: phase D (investigation and hybrid remediation: `investigate_code.py`, remediation for code findings and snapshot
+sources, `autonomy.py` tiers, approvals, apply grants, CLI `investigate` and `fix`).

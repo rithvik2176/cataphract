@@ -44,6 +44,8 @@ def start(p: security.Principal, scan_id: str, finding_id: str, repo_id: str, br
     repo = providers.load_repo(p.org_id, repo_id)
     if not repo:
         raise HTTPException(404, "Repository not found")
+    if repo["provider"] == "cli":
+        raise HTTPException(400, "This project was created from the CLI and has no server-side clone to fix yet")
     pol = repo_policy.get(repo)
     if pol.get("mode") == "suggestion":
         raise HTTPException(403, "This repository's policy is suggestion-only: use the remediation guidance instead of a fix job")

@@ -1024,7 +1024,7 @@ The versioned API the `cataphract` CLI uses: device sign-in (RFC 8628), token re
 
 ### `GET /api/v1/meta`
 
-Access: public
+Access: public · **API key** allowed
 
 ### `POST /api/v1/auth/device`
 
@@ -1074,6 +1074,80 @@ Access: `viewer` or above
 | Body field | Type | Default |
 |---|---|---|
 | `all_devices` | `bool` | `False` |
+
+### `POST /api/v1/projects`
+
+Link this checkout to the organization's matching repository, or create a CLI project (admin).
+
+Access: `member` or above; CLI devices need the `scan` scope · Success: 201
+
+| Body field | Type | Default |
+|---|---|---|
+| `name` | `str` | **required** |
+| `remote` | `str` | `''` |
+| `default_branch` | `str` | `'main'` |
+| `consent` | `str` | `'changed'` |
+| `link` | `Optional[str]` | `None` |
+
+### `GET /api/v1/projects`
+
+Access: `viewer` or above; CLI devices need the `read` scope · **API key** allowed
+
+### `GET /api/v1/projects/{project_id}`
+
+Access: `viewer` or above; CLI devices need the `read` scope · **API key** allowed
+
+### `PUT /api/v1/projects/{project_id}/consent`
+
+Access: `member` or above; CLI devices need the `scan` scope
+
+| Body field | Type | Default |
+|---|---|---|
+| `mode` | `str` | **required** |
+
+### `GET /api/v1/consent-text`
+
+Access: `viewer` or above; CLI devices need the `read` scope · **API key** allowed
+
+### `POST /api/v1/projects/{project_id}/snapshots`
+
+Body: the tar.gz itself (see snapshots.py for the format and every check applied).
+
+Access: `member` or above; CLI devices need the `scan` scope · **API key** allowed · Success: 201
+
+Query parameters: `scope` (default `changed`), `base_commit` (default ``), `head_commit` (default ``), `branch` (default ``)
+
+### `POST /api/v1/projects/{project_id}/analyses`
+
+Access: `member` or above; CLI devices need the `scan` scope · Plan: `web.sast` · **API key** allowed · Success: 202
+
+| Body field | Type | Default |
+|---|---|---|
+| `snapshot_id` | `Optional[str]` | `None` |
+| `ref` | `Optional[str]` | `None` |
+| `changed_files` | `Optional[List[str]]` | `None` |
+
+### `GET /api/v1/analyses/{analysis_id}`
+
+Access: `viewer` or above; CLI devices need the `read` scope · **API key** allowed
+
+### `GET /api/v1/findings`
+
+Access: `viewer` or above; CLI devices need the `read` scope · **API key** allowed
+
+Query parameters: `project` (default `None`), `status` (default `open`), `severity` (default `None`), `source` (default `None`), `limit` (default `50`), `cursor` (default `None`)
+
+### `GET /api/v1/findings/{finding_id}`
+
+Access: `viewer` or above; CLI devices need the `read` scope · **API key** allowed
+
+### `GET /api/v1/projects/{project_id}/report`
+
+The findings of one analysis (default: the project's open code findings) as JSON or SARIF 2.1.0.
+
+Access: `viewer` or above; CLI devices need the `read` scope · **API key** allowed
+
+Query parameters: `format` (default `json`), `analysis` (default `None`)
 
 ### `GET /api/me/cli-devices`
 

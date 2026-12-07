@@ -1935,7 +1935,7 @@
 <h2 id="cli-api-v1-and-cli-devices">CLI API (v1) and CLI devices</h2>
 <p>The versioned API the <code>cataphract</code> CLI uses: device sign-in (RFC 8628), token refresh and revocation, and console management of signed-in CLI devices.</p>
 <h3 id="get-apiv1meta"><code>GET /api/v1/meta</code></h3>
-<p>Access: public</p>
+<p>Access: public · <strong>API key</strong> allowed</p>
 <h3 id="post-apiv1authdevice"><code>POST /api/v1/auth/device</code></h3>
 <p>Access: public</p>
 <table>
@@ -2039,6 +2039,112 @@
 </tr>
 </tbody>
 </table>
+<h3 id="post-apiv1projects"><code>POST /api/v1/projects</code></h3>
+<p>Link this checkout to the organization's matching repository, or create a CLI project (admin).</p>
+<p>Access: <code>member</code> or above; CLI devices need the <code>scan</code> scope · Success: 201</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+<tr>
+<td><code>remote</code></td>
+<td><code>str</code></td>
+<td><code>''</code></td>
+</tr>
+<tr>
+<td><code>default_branch</code></td>
+<td><code>str</code></td>
+<td><code>'main'</code></td>
+</tr>
+<tr>
+<td><code>consent</code></td>
+<td><code>str</code></td>
+<td><code>'changed'</code></td>
+</tr>
+<tr>
+<td><code>link</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apiv1projects"><code>GET /api/v1/projects</code></h3>
+<p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope · <strong>API key</strong> allowed</p>
+<h3 id="get-apiv1projectsproject_id"><code>GET /api/v1/projects/{project_id}</code></h3>
+<p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope · <strong>API key</strong> allowed</p>
+<h3 id="put-apiv1projectsproject_idconsent"><code>PUT /api/v1/projects/{project_id}/consent</code></h3>
+<p>Access: <code>member</code> or above; CLI devices need the <code>scan</code> scope</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mode</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apiv1consent-text"><code>GET /api/v1/consent-text</code></h3>
+<p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope · <strong>API key</strong> allowed</p>
+<h3 id="post-apiv1projectsproject_idsnapshots"><code>POST /api/v1/projects/{project_id}/snapshots</code></h3>
+<p>Body: the tar.gz itself (see snapshots.py for the format and every check applied).</p>
+<p>Access: <code>member</code> or above; CLI devices need the <code>scan</code> scope · <strong>API key</strong> allowed · Success: 201</p>
+<p>Query parameters: <code>scope</code> (default <code>changed</code>), <code>base_commit</code> (default <code>), `head_commit` (default</code>), <code>branch</code> (default ``)</p>
+<h3 id="post-apiv1projectsproject_idanalyses"><code>POST /api/v1/projects/{project_id}/analyses</code></h3>
+<p>Access: <code>member</code> or above; CLI devices need the <code>scan</code> scope · Plan: <code>web.sast</code> · <strong>API key</strong> allowed · Success: 202</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>snapshot_id</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>ref</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+<tr>
+<td><code>changed_files</code></td>
+<td><code>Optional[List[str]]</code></td>
+<td><code>None</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apiv1analysesanalysis_id"><code>GET /api/v1/analyses/{analysis_id}</code></h3>
+<p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope · <strong>API key</strong> allowed</p>
+<h3 id="get-apiv1findings"><code>GET /api/v1/findings</code></h3>
+<p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope · <strong>API key</strong> allowed</p>
+<p>Query parameters: <code>project</code> (default <code>None</code>), <code>status</code> (default <code>open</code>), <code>severity</code> (default <code>None</code>), <code>source</code> (default <code>None</code>), <code>limit</code> (default <code>50</code>), <code>cursor</code> (default <code>None</code>)</p>
+<h3 id="get-apiv1findingsfinding_id"><code>GET /api/v1/findings/{finding_id}</code></h3>
+<p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope · <strong>API key</strong> allowed</p>
+<h3 id="get-apiv1projectsproject_idreport"><code>GET /api/v1/projects/{project_id}/report</code></h3>
+<p>The findings of one analysis (default: the project's open code findings) as JSON or SARIF 2.1.0.</p>
+<p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope · <strong>API key</strong> allowed</p>
+<p>Query parameters: <code>format</code> (default <code>json</code>), <code>analysis</code> (default <code>None</code>)</p>
 <h3 id="get-apimecli-devices"><code>GET /api/me/cli-devices</code></h3>
 <p>Access: signed-in console session</p>
 <h3 id="delete-apimecli-devicesdevice_id"><code>DELETE /api/me/cli-devices/{device_id}</code></h3>

@@ -521,6 +521,12 @@ async def run(org_id: str, scan_id: str) -> None:
                "truncated": inv["truncated"], "licenses": lic}
         store.x("UPDATE dep_scans SET status='completed', branch=?, commit_sha=?, finished=?, summary=?, doc=? WHERE id=?",
                 (branch, sha, time.time(), json.dumps(summary), json.dumps(doc), scan_id))
+        try:
+            from .. import findings_index
+            findings_index.ingest_deps(org_id, repo["id"], findings, scan_id, "dep_scan")
+        except Exception:  # the index is derived data; a finished scan stays finished
+            import logging
+            logging.getLogger("cataphract.findings").exception("indexing dependency scan %s failed", scan_id)
     except Exception as e:
         msg = str(e) if isinstance(e, (providers.ProviderError, gitops.GitError)) else f"{type(e).__name__}: {e}"
         store.x("UPDATE dep_scans SET status='failed', error=?, finished=? WHERE id=?", (msg[:500], time.time(), scan_id))

@@ -1,4 +1,5 @@
 """FastAPI application: REST API + static dashboard."""
+import re
 import time
 from contextlib import asynccontextmanager
 
@@ -25,6 +26,8 @@ SITE_PAGES = {"home": "index", "pricing": "pricing", "web-security": "web-securi
               "ai-security": "ai-security", "features": "features", "docs": "docs", "about": "about", "contact": "contact"}
 SIGNED_WEBHOOKS = {"/api/billing/stripe/webhook", "/api/billing/razorpay/webhook"}  # authenticated by signature, not session/CSRF
 MAX_BODY = 8 * 1024 * 1024
+SNAPSHOT_PATH = re.compile(r"^/api/v1/projects/[A-Za-z0-9_]{1,40}/snapshots$")
+SNAPSHOT_MAX = 50 * 1024 * 1024  # snapshots.MAX_COMPRESSED
 
 
 @asynccontextmanager
@@ -44,6 +47,8 @@ async def lifespan(app):
         agent_runtime.recover()
         from . import verify
         verify.recover()
+        from .services import analysis_service
+        analysis_service.recover()
     if config.ROLE == "all":
         db.mark_interrupted()  # distributed: workers own running scans; the reaper handles lost ones
     security.fernet()
@@ -68,7 +73,10 @@ async def guard(request: Request, call_next):
             size = int(request.headers.get("content-length") or 0)
         except ValueError:
             return JSONResponse({"detail": "Invalid Content-Length"}, status_code=400)
-        if size > (1_000_000 if path in SIGNED_WEBHOOKS else MAX_BODY):
+        # CLI source snapshots are the one larger body; snapshots.intake also counts the bytes it actually receives.
+        limit = (1_000_000 if path in SIGNED_WEBHOOKS else SNAPSHOT_MAX if SNAPSHOT_PATH.match(path) and request.method == "POST"
+                 else MAX_BODY)
+        if size > limit:
             return JSONResponse({"detail": "Request body too large"}, status_code=413)
     if path.startswith("/api/"):
         request.state.principal = security.principal_from_request(request)
@@ -89,8 +97,8 @@ async def guard(request: Request, call_next):
             if pk is None:
                 return JSONResponse({"detail": "Invalid or revoked API key"}, status_code=401)
             if not allowed(request.method, path):
-                return JSONResponse({"detail": "API keys may only start scans, read scans and reports, and evaluate CI gates"},
-                                    status_code=403)
+                return JSONResponse({"detail": "API keys may only start and read scans, upload code for analysis, read findings "
+                                               "and reports, and evaluate CI gates"}, status_code=403)
             request.state.principal, via_key = pk, True
         if path not in SIGNED_WEBHOOKS and not via_key and not security.csrf_ok(request):
             return JSONResponse({"detail": "CSRF check failed"}, status_code=403)

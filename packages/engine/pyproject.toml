@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cataphract-engine"
+description = "Cataphract static analysis engine (rules, secrets, IaC), shared by the Cataphract server and CLI."
+requires-python = ">=3.10"
+license = { text = "Proprietary" }
+dynamic = ["version"]
+# No required dependencies: the rule, secret and Terraform checks are pure standard library. YAML-based IaC checks
+# (CloudFormation, Kubernetes, docker-compose) need PyYAML and are skipped without it.
+dependencies = []
+
+[project.optional-dependencies]
+yaml = ["PyYAML>=6"]
+test = ["pytest>=8"]
+
+[tool.setuptools.dynamic]
+version = { attr = "cataphract_engine.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]

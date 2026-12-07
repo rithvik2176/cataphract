@@ -1,0 +1,49 @@
+"""`scan --local`: the shared engine on this machine. No server, no sign-in, no network; nothing leaves the machine.
+
+The selected files (the same selection and filters as an upload) are written to a private temporary directory and
+scanned there by cataphract_engine.local, so staged scans see exactly what `git commit` would record. The engine is the
+optional `local` extra: `pipx install 'cataphract[local]'` (from a checkout: `pip install ./packages/engine ./cli`).
+"""
+from __future__ import annotations
+
+import shutil
+import tempfile
+from pathlib import Path
+from typing import Dict, List, Optional
+
+from .exitcodes import USAGE, CliError
+from .git import scope as git_scope
+from .git import snapshot as git_snapshot
+
+INSTALL_HINT = ("The local engine is not installed. Install it with `pipx install 'cataphract[local]'` "
+                "(from a source checkout: `pip install ./packages/engine ./cli`).")
+
+
+def engine():
+    try:
+        import cataphract_engine
+        from cataphract_engine import local
+    except ImportError:
+        raise CliError(INSTALL_HINT, USAGE)
+    return cataphract_engine, local
+
+
+def run(root: Path, mode: str, base: Optional[str], exclude: Optional[List[str]]) -> Dict:
+    eng, local = engine()
+    # Local scans read only the files in scope: nothing is uploaded, so consent does not apply.
+    sel = git_scope.select(root, mode, "changed" if mode != "full" else "full", base, exclude)
+    tmp = Path(tempfile.mkdtemp(prefix="cataphract-local-"))
+    try:
+        written = []
+        for path, data in git_snapshot.contents(sel):
+            dest = tmp.joinpath(*path.split("/"))
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+            written.append(path)
+        result = local.scan(tmp, only=sel.report if sel.report is not None else None)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    result.update({"scope": mode, "files_scanned": len(written), "engine_version": eng.ENGINE_VERSION, "local": True,
+                   "skipped": {k: len(v) for k, v in sel.skipped.items()}, "untracked": sel.untracked})
+    result["_selection"] = sel
+    return result

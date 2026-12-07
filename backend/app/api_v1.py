@@ -12,19 +12,22 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from . import cli_auth, security, store
+from . import cli_auth, projects, security, snapshots, store
+from .services import analysis_service, findings_service
 
 API_VERSION = 1
 MIN_CLI_VERSION = "0.1.0"
+KEY_SCOPES = ("read", "scan")
 router = APIRouter(prefix="/api/v1")
 console = APIRouter(prefix="/api")  # console-only device management (session auth)
 
 
 def scoped(request: Request, scope: str) -> security.Principal:
     """The request's principal, required to hold `scope` and the role that scope needs. Console sessions hold every
-    scope their role allows; CLI devices hold what was approved, narrowed to their live role; org API keys hold `read`."""
+    scope their role allows; CLI devices hold what was approved, narrowed to their live role; org API keys hold `read`
+    and `scan` (CI can scan and gate; it can never remediate or approve)."""
     p = security.require(request, cli_auth.SCOPES[scope])
-    if p.auth_method == "api_key" and scope != "read":
+    if p.auth_method == "api_key" and scope not in KEY_SCOPES:
         raise HTTPException(403, "Organization API keys cannot do this; sign in with `cataphract auth login`")
     if not p.has_scope(scope):
         raise HTTPException(403, f"This CLI device was not granted the '{scope}' scope. Run `cataphract auth login` again to request it.")
@@ -39,13 +42,24 @@ def session_only(request: Request) -> security.Principal:
 
 
 # ------------------------------------------------------------------ meta
+def _engine_version() -> str:
+    import cataphract_engine
+    return cataphract_engine.ENGINE_VERSION
+
+
 @router.get("/meta")
 def meta():
     from .main import app
     return {"api_version": API_VERSION, "server_version": app.version, "min_cli_version": MIN_CLI_VERSION,
             "auth": {"device_flow": True, "scopes": list(cli_auth.SCOPES)},
             # What this server implements of the CLI API, so an older server can tell a newer CLI what it lacks.
-            "features": {"projects": False, "scanning": False, "findings": False, "remediation": False, "verification": False}}
+            "features": {"projects": True, "scanning": True, "findings": True, "remediation": False, "verification": False,
+                         "local_engine": True},
+            # The engine this server analyses with. A CLI whose local engine differs may report different findings.
+            "engine": {"version": _engine_version()},
+            "snapshots": {"format": "tar.gz", "manifest": snapshots.MANIFEST_NAME, "max_compressed": snapshots.MAX_COMPRESSED,
+                          "max_uncompressed": snapshots.MAX_UNCOMPRESSED, "max_files": snapshots.MAX_FILES,
+                          "max_file": snapshots.MAX_FILE}}
 
 
 # ------------------------------------------------------------------ device authorization (RFC 8628)
@@ -151,6 +165,135 @@ def revoke(body: RevokeIn, request: Request):
     store.audit(p.org_id, p.user_id, "cli.device_revoked", "all" if body.all_devices else p.device_id,
                 {"devices": n, "via": "cli", "device": p.device_id}, ip)
     return {"revoked": n}
+
+
+# ------------------------------------------------------------------ projects and consent
+class ProjectIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    remote: str = Field("", max_length=500)
+    default_branch: str = Field("main", max_length=200)
+    consent: str = Field("changed", max_length=10)
+    link: Optional[str] = Field(None, max_length=40)
+
+
+@router.post("/projects", status_code=201)
+def create_project(body: ProjectIn, request: Request):
+    """Link this checkout to the organization's matching repository, or create a CLI project (admin)."""
+    p = scoped(request, "scan")
+    if p.auth_method == "api_key":
+        raise HTTPException(403, "Organization API keys cannot create projects")
+    return projects.create_or_link(p, body.name.strip(), body.remote, body.default_branch, body.consent, body.link,
+                                   security.client_ip(request))
+
+
+@router.get("/projects")
+def list_projects(request: Request):
+    p = scoped(request, "read")
+    from .repos import providers
+    return [projects.public(providers.load_repo(p.org_id, r["id"]))
+            for r in store.q("SELECT id FROM repositories WHERE org_id=? ORDER BY created DESC LIMIT 500", (p.org_id,))]
+
+
+@router.get("/projects/{project_id}")
+def get_project(project_id: str, request: Request):
+    p = scoped(request, "read")
+    return projects.public(projects.load(p.org_id, project_id))
+
+
+class ConsentIn(BaseModel):
+    mode: str = Field(max_length=10)
+
+
+@router.put("/projects/{project_id}/consent")
+def put_consent(project_id: str, body: ConsentIn, request: Request):
+    p = scoped(request, "scan")
+    if p.auth_method == "api_key":
+        raise HTTPException(403, "Organization API keys cannot change consent")
+    return projects.set_consent(p, projects.load(p.org_id, project_id), body.mode, security.client_ip(request))
+
+
+@router.get("/consent-text")
+def consent_text(request: Request):
+    scoped(request, "read")
+    from . import config
+    return {"version": projects.CONSENT_TEXT_VERSION,
+            "modes": {k: v.format(server=config.PUBLIC_URL.rstrip("/")) for k, v in projects.CONSENT_TEXT.items()}}
+
+
+# ------------------------------------------------------------------ snapshots and analyses
+@router.post("/projects/{project_id}/snapshots", status_code=201)
+async def upload_snapshot(project_id: str, request: Request, scope: str = "changed", base_commit: str = "", head_commit: str = "",
+                          branch: str = ""):
+    """Body: the tar.gz itself (see snapshots.py for the format and every check applied)."""
+    p = scoped(request, "scan")
+    repo = projects.load(p.org_id, project_id)
+    return await snapshots.intake(p, repo, request.stream(), scope, request.headers.get("x-content-sha256", ""), base_commit[:64],
+                                  head_commit[:64], branch[:200], security.client_ip(request))
+
+
+class AnalysisIn(BaseModel):
+    snapshot_id: Optional[str] = Field(None, max_length=40)
+    ref: Optional[str] = Field(None, max_length=20)
+    changed_files: Optional[List[str]] = None
+
+
+@router.post("/projects/{project_id}/analyses", status_code=202)
+async def start_analysis(project_id: str, body: AnalysisIn, request: Request):
+    import asyncio
+    p = scoped(request, "scan")
+    repo = projects.load(p.org_id, project_id)
+    out = await asyncio.to_thread(analysis_service.start, p, repo, body.snapshot_id, body.ref, body.changed_files,
+                                  security.client_ip(request))
+    analysis_service.dispatch(p.org_id, out["id"])  # on the event loop (single-process mode starts a task here)
+    return out
+
+
+@router.get("/analyses/{analysis_id}")
+def get_analysis(analysis_id: str, request: Request):
+    p = scoped(request, "read")
+    return analysis_service.load(p.org_id, analysis_id)
+
+
+# ------------------------------------------------------------------ findings and reports
+@router.get("/findings")
+def list_findings(request: Request, project: Optional[str] = None, status: str = "open", severity: Optional[str] = None,
+                  source: Optional[str] = None, limit: int = 50, cursor: Optional[str] = None):
+    p = scoped(request, "read")
+    if project:
+        projects.load(p.org_id, project)
+    return findings_service.list_findings(p.org_id, project, status, severity, source, limit, cursor)
+
+
+@router.get("/findings/{finding_id}")
+def get_finding(finding_id: str, request: Request):
+    p = scoped(request, "read")
+    return findings_service.get(p.org_id, finding_id)
+
+
+@router.get("/projects/{project_id}/report")
+def project_report(project_id: str, request: Request, format: str = "json", analysis: Optional[str] = None):
+    """The findings of one analysis (default: the project's open code findings) as JSON or SARIF 2.1.0."""
+    p = scoped(request, "read")
+    repo = projects.load(p.org_id, project_id)
+    if format not in ("json", "sarif"):
+        raise HTTPException(400, "format must be json or sarif")
+    if analysis:
+        a = analysis_service.load(p.org_id, analysis)
+        if a["project"] != repo["id"]:
+            raise HTTPException(404, "Analysis not found")
+        if a["status"] != "completed":
+            raise HTTPException(409, f"The analysis is {a['status']}")
+        findings = a["result"]["findings"]
+    else:
+        findings = findings_service.open_code_details(p.org_id, repo["id"])
+    if format == "sarif":
+        from fastapi.responses import Response
+        from .report import code_sarif
+        return Response(code_sarif(findings), media_type="application/sarif+json",
+                        headers={"Content-Disposition": f'attachment; filename="cataphract-{repo["id"]}.sarif"'})
+    from .codeintel.code_findings import summarize
+    return {"project": {"id": repo["id"], "name": repo["full_name"]}, "analysis": analysis, "summary": summarize(findings),
+            "findings": findings}
 
 
 # ------------------------------------------------------------------ console: device management

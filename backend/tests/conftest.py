@@ -10,6 +10,20 @@ os.environ.pop("CATAPHRACT_DB", None)
 os.environ.pop("OWASPSCAN_DB", None)
 
 
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rate_limits():
+    """Each test starts with empty request-rate windows. Every TestClient comes from the same address, so without this
+    the unauthenticated calls of many quick tests (sign-ups, CLI device flows) add up in one 60-second window and a
+    later test is refused with 429 depending only on how fast the machine runs the suite."""
+    from app import deploy
+    for t in (deploy._anon, deploy._api, deploy._starts):
+        t.hits.clear()
+    yield
+
+
 def pytest_sessionfinish(session, exitstatus):
     try:
         from app import db

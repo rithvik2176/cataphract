@@ -64,7 +64,7 @@ def test_project_server_must_match_the_signed_in_origin():
 
 @pytest.mark.parametrize("status,code", [(401, exitcodes.AUTH), (402, exitcodes.DENIED), (403, exitcodes.DENIED),
                                          (412, exitcodes.CONSENT), (429, exitcodes.SERVER), (500, exitcodes.SERVER),
-                                         (302, exitcodes.SERVER), (404, exitcodes.SERVER)])
+                                         (302, exitcodes.SERVER), (404, exitcodes.USAGE), (409, exitcodes.USAGE), (413, exitcodes.USAGE)])
 def test_http_errors_map_to_exit_codes(status, code):
     r = httpx.Response(status, json={"detail": "nope"}, headers={"x-request-id": "rid1"})
     with pytest.raises(CliError) as e:

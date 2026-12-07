@@ -122,7 +122,26 @@ def read_project(path: Path) -> Dict:
         v = data.get(key)
         if isinstance(v, str) and len(v) < 300:
             out[key] = v
+    # Exclude globs can only narrow what is uploaded; nothing in this file can widen an upload or change consent.
+    ex = data.get("exclude")
+    if isinstance(ex, list):
+        out["exclude"] = [e for e in ex[:200] if isinstance(e, str) and 0 < len(e) < 300]
     return out
+
+
+def _toml_str(s: str) -> str:
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def write_project(root: Path, server: str, project: str, exclude: Optional[list] = None) -> Path:
+    """Write (or rewrite) the project file. It holds no secrets: it is committed with the code."""
+    path = root / PROJECT_FILE
+    lines = ["# Cataphract project file (see `cataphract project --help`). Safe to commit: it contains no credentials.",
+             f"server = {_toml_str(server)}", f"project = {_toml_str(project)}"]
+    lines.append("# Paths never uploaded for analysis (glob patterns). Can only narrow an upload.")
+    lines.append("exclude = [" + ", ".join(_toml_str(e) for e in (exclude or [])) + "]")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
 
 
 def check_project_server(project_server: Optional[str], signed_in_origin: str) -> None:

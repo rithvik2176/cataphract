@@ -1,5 +1,65 @@
 # Changelog
 
+## 2026-12-07: Phase 4C, one engine and local scanning
+
+### Added
+- `cataphract scan --local` (with `--staged`, `--changed` or `--full`): rules, secrets and IaC on the developer's
+  machine. No server, no sign-in, nothing uploaded. JSON and SARIF output.
+- `cataphract hook install | uninstall`: a git pre-commit hook running `scan --staged --local`. It never overwrites a
+  hook it did not install and defers to hook managers (`core.hooksPath`).
+- `packages/engine` (`cataphract-engine`): the static-analysis engine shared by the server and the CLI (`cataphract[local]`).
+  `/api/v1/meta` reports the server's engine version.
+
+### Security
+- **Fixed: AWS access keys were only partly masked.** The signature captured just the `AKIA`/`ASIA` prefix, so code and
+  secret findings kept the key's other 16 characters, every AWS key got the same hash (several keys in one file
+  reported once; the git-history scan missed a deleted key while any AWS key remained), and the web check's evidence
+  showed only `****` for the key. Keys are now masked to their last four characters. Migration 8 masks what was stored
+  before. AWS secret findings get new fingerprints, so their next complete analysis closes the old index entries and
+  opens new ones.
+- Git-history secret scanning no longer runs text-conversion drivers (`--no-textconv`).
+
+### Changed
+- The engine modules moved from `backend/app/codeintel/{sast,secrets_scan,iac,code_findings}.py` and
+  `backend/app/checks/signatures.py` to `packages/engine`. The old import paths remain as aliases of the same modules.
+- A line marked `cataphract:allow` is now also ignored by the server's secret scan (it already ignored
+  `cataphract: ignore`, `gitleaks:allow` and `nosec`), so the old pre-commit checker's marker keeps working.
+- `integrations/cli/cataphract_check.py` detects secrets with the shared engine instead of its own signature list.
+  Its dependency check is unchanged.
+- The Docker image copies `packages/engine/src`; CI installs the engine and tests it on every OS and Python version
+  in the CLI matrix.
+
+## 2026-12-07: Phase 4B, scanning and findings from the CLI
+
+### Added
+- `cataphract project init` links a checkout to the organization's matching repository (any remote URL form), or
+  creates a CLI project (admin), records upload consent (`none`, `changed` or `full`) and writes `.cataphract.toml`.
+  `project status` shows consent, policy, the last analysis and open findings.
+- `cataphract scan --changed | --staged | --full` uploads only what the scope and the project's consent allow, waits for
+  the analysis and exits 1 on new findings at or above `--fail-on`. `--format json|sarif`, `--output`, `--no-wait`.
+- `cataphract findings`, `finding <id>` (unique prefixes accepted) and `report --format table|json|sarif`.
+- A finding index: every code, dependency and web finding has a stable ID and an open/fixed lifecycle. Existing
+  analyses and scans are indexed by migration 7; new ones as they finish (the console's Analyze button included).
+- `/api/v1`: projects, consent, snapshots, analyses, findings and project reports. Organization API keys can read and
+  scan (CI gating) but cannot create projects or change consent.
+- Code analysis of CLI uploads (and of a connected repository's branch requested from the CLI) runs on workers through
+  the task queue (`code_analysis`), not on web nodes.
+
+### Security
+- Source upload needs consent recorded server-side by an admin; a repository file cannot grant or widen it. Untracked
+  files (an untracked `.env`) are never uploaded.
+- Snapshot intake: 50 MB compressed / 300 MB uncompressed / 20,000 files / 1.5 MB per file; the archive must match the
+  SHA-256 sent with it and its manifest exactly; links, devices, absolute paths, `..` and `.git/` entries are refused;
+  decompression ratio is capped. Snapshots are encrypted at rest with the master key, deleted when their analysis
+  finishes, and removed by the retention sweep after 7 days at the latest.
+- The CLI never lets git run repository-controlled commands: it overrides fsmonitor, hooks, pagers and external diffs,
+  and never asks git to read working-tree files (so `.gitattributes` clean filters cannot run).
+
+### Changed
+- `deploy/Caddyfile`: request bodies stay limited to 10 MB except CLI snapshot uploads (51 MB).
+- Plan gating of code findings moved to `app/services/findings_service.py` (shared by the console and `/api/v1`);
+  behaviour is unchanged.
+
 ## 2026-12-06: Phase 4A, CLI sign-in and the CLI API
 
 ### Added

@@ -1,0 +1,17 @@
+"""cataphract_engine: Cataphract's static analysis, one copy for the server and the CLI.
+
+  signatures    secret and error-page signatures (also used by the web checks)
+  sast          security-integration rules (all languages)
+  secrets_scan  credentials in files, staged blobs and (server side) git history
+  iac           Terraform, CloudFormation, Kubernetes, Dockerfile, docker-compose
+  code_findings one finding format: merge across engines, fingerprints, summaries, baselines
+  files         which files are read and how
+  local         the scan that runs on a developer's machine
+  sarif         SARIF 2.1.0 output
+
+The server loads this package from the repository (backend/app/__init__.py); the CLI installs it as the `local`
+extra. ENGINE_VERSION changes whenever a change can alter findings or fingerprints, so a server can tell a CLI whose
+local results would differ from its own.
+"""
+__version__ = "0.1.0"
+ENGINE_VERSION = __version__

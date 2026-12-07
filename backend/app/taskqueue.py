@@ -118,6 +118,9 @@ def reap() -> int:
             n += store.x("UPDATE tasks SET status='failed', finished=?, error='worker lost' WHERE id=? AND status='running'", (time.time(), t["id"]))
             if t["kind"] == "scan":
                 db.mark_interrupted([t["ref_id"]])
+            elif t["kind"] == "code_analysis":
+                from .services import analysis_service
+                analysis_service.mark_lost(t["ref_id"])
     return n
 
 

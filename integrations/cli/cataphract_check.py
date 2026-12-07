@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
 """cataphract-check: catch leaked secrets and known-vulnerable dependencies before they're committed.
 
-Standalone (Python 3.8+, standard library only). Runs locally: file contents never leave your machine. The only
-network call is the dependency check, which sends package names and versions (nothing else) to OSV.dev, the same
-open advisory database Cataphract uses.
+Superseded by the Cataphract CLI for most uses: `cataphract scan --staged --local` and `cataphract hook install` run
+the full local engine (rules, secrets and IaC). This script remains for the dependency check, which the local engine
+does not do yet.
+
+Secrets are detected by the shared engine (`cataphract_engine`, packages/engine), the same signatures the server
+uses, so the two can no longer disagree. Install it with `pip install cataphract-engine` (from a checkout:
+`pip install ./packages/engine`); when this file sits in a Cataphract checkout it finds the engine there. Runs
+locally: file contents never leave your machine. The only network call is the dependency check, which sends package
+names and versions (nothing else) to OSV.dev, the same open advisory database Cataphract uses.
 
   python cataphract_check.py secrets [FILE ...]   scan files for credentials (default: files staged for commit)
   python cataphract_check.py deps [FILE ...]      check lockfiles against OSV (default: staged lockfiles)
@@ -27,7 +33,7 @@ import urllib.request
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 OSV_API = os.environ.get("CATAPHRACT_OSV_API", "https://api.osv.dev/v1").rstrip("/")
 MAX_BYTES = 1_000_000
 ALLOW = "cataphract:allow"
@@ -42,23 +48,23 @@ def _can_print(ch: str) -> bool:
 OK, NO = ("✓", "✗") if _can_print("✓✗") else ("OK", "X")
 SKIP_DIRS = {".git", "node_modules", "vendor", ".venv", "venv", "__pycache__", "dist", "build", "target", ".tox"}
 
-SECRETS = {
-    "AWS access key ID": re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
-    "Google API key": re.compile(r"\bAIza[0-9A-Za-z_\-]{35}\b"),
-    "Private key": re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY-----"),
-    "Slack token": re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{10,}\b"),
-    "GitHub token": re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b|\bgithub_pat_[A-Za-z0-9_]{60,}\b"),
-    "GitLab token": re.compile(r"\bglpat-[A-Za-z0-9_\-]{20,}\b"),
-    "npm token": re.compile(r"\bnpm_[A-Za-z0-9]{36}\b"),
-    "Stripe live secret key": re.compile(r"\b(?:sk|rk)_live_[0-9a-zA-Z]{20,}\b"),
-    "SendGrid API key": re.compile(r"\bSG\.[\w-]{22}\.[\w-]{43}\b"),
-    "Twilio API key": re.compile(r"\bSK[0-9a-fA-F]{32}\b"),
-    "Anthropic API key": re.compile(r"\bsk-ant-(?:api|admin)\d{2}-[A-Za-z0-9_\-]{40,}"),
-    "OpenAI API key": re.compile(r"\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_\-]{20,}"),
-    "Credential assigned in code": re.compile(
-        r"""(?i)\b(?:api[_-]?key|secret[_-]?key|client[_-]?secret|access[_-]?token|auth[_-]?token|db[_-]?pass(?:word)?|password)\b"""
-        r"""\s*[:=]\s*["']([A-Za-z0-9_\-+/=]{16,})["']"""),
-}
+
+
+def _engine():
+    """cataphract_engine.secrets_scan: installed, or the copy in the Cataphract checkout this file belongs to."""
+    try:
+        from cataphract_engine import secrets_scan
+        return secrets_scan
+    except ImportError:
+        src = Path(__file__).resolve().parents[2] / "packages" / "engine" / "src"
+        if (src / "cataphract_engine").is_dir():
+            sys.path.insert(0, str(src))
+            from cataphract_engine import secrets_scan
+            return secrets_scan
+    sys.exit("cataphract-check: the secret check needs the Cataphract engine: pip install cataphract-engine "
+             "(or use the Cataphract CLI: cataphract scan --staged --local)")
+
+
 LOCKFILES = ("requirements.txt", "package-lock.json", "poetry.lock", "Pipfile.lock", "Cargo.lock")
 
 
@@ -86,21 +92,16 @@ def staged_text(path: Path) -> Optional[str]:
     return raw.decode("utf-8", "replace")
 
 
-def mask(s: str) -> str:
-    return "****" if len(s) <= 8 else s[:4] + "*" * min(12, len(s) - 8) + s[-4:]
-
-
 # ------------------------------------------------------------------ secrets
-def find_secrets(text: str) -> List[Tuple[int, str, str]]:
-    hits = []
-    for n, line in enumerate(text.splitlines(), 1):
-        if ALLOW in line:
+def find_secrets(text: str, path: str = "file") -> List[Tuple[int, str, str]]:
+    """(line, kind, masked value): at most one per line, from the shared engine. Lines containing "cataphract:allow"
+    (or the engine's `cataphract: ignore`, `gitleaks:allow`, `nosec`) are skipped."""
+    hits, seen = [], set()
+    for f in sorted(_engine().scan_text(text, path), key=lambda f: f["line"]):
+        if f["line"] in seen:
             continue
-        for name, rx in SECRETS.items():
-            m = rx.search(line)
-            if m:
-                hits.append((n, name, mask(m.group(m.lastindex or 0))))
-                break
+        seen.add(f["line"])
+        hits.append((f["line"], f["secret"]["kind"], f["secret"]["masked"] or f["title"]))
     return hits
 
 
@@ -110,7 +111,7 @@ def cmd_secrets(files: List[Path], staged: bool) -> int:
         text = staged_text(f) if staged else _read(f)
         if text is None:
             continue
-        for line, name, sample in find_secrets(text):
+        for line, name, sample in find_secrets(text, f.as_posix()):
             found += 1
             print(f"  {f.as_posix()}:{line}  {name}  {sample}")
     if found:

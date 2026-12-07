@@ -167,13 +167,37 @@ class CodeIntel:
                 "dependency_graph": self.graph.summary()}
 
 
-def analyze_branch(repo: Dict, options: Optional[Dict] = None) -> Dict:
-    """Fetch the repository's selected branch into a throwaway worktree, summarise it and run the code security scan
-    (code_findings.py). options: history (scan git history for secrets), custom_rules, previous (last code findings
-    for the baseline diff)."""
-    options = options or {}
-    import shutil
+def _server_git(args, cwd, timeout) -> str:
+    """The engine's history pass runs git through the server's hardened runner (repos/gitops.py)."""
+    from ..repos import gitops
+    return gitops.run(args, cwd=cwd, timeout=timeout, check=False).stdout or ""
+
+
+def analyze_tree(root: Path, options: Optional[Dict] = None, commit: Optional[str] = None, branch: Optional[str] = None) -> Dict:
+    """Summarise a source tree and run the code security scan (code_findings.py) on it. The tree is a server-side
+    worktree or an extracted CLI snapshot; nothing in it is executed. options: history (git-history secrets; needs a
+    worktree), custom_rules, previous (last code findings for the baseline diff)."""
     import time
+    options = options or {}
+    t0 = time.time()
+    ci = CodeIntel(root)
+    s = ci.summary()
+    s["branch"], s["commit"], s["analyzed_at"] = branch, commit, time.time()
+    from . import code_findings
+    try:
+        cf = code_findings.build(ci, root, history=bool(options.get("history")), custom_rules=options.get("custom_rules"),
+                                 previous=options.get("previous"), git=_server_git)
+    except Exception as e:  # the code scan never breaks code intelligence
+        cf = {"findings": [], "summary": code_findings.summarize([]), "diff": {}, "errors": [f"{type(e).__name__}: {e}"[:200]]}
+    cf["analyzed_at"], cf["commit"], cf["branch"] = s["analyzed_at"], commit, branch
+    s["code_findings"] = cf
+    s["duration_s"] = round(time.time() - t0, 1)
+    return s
+
+
+def analyze_branch(repo: Dict, options: Optional[Dict] = None) -> Dict:
+    """Fetch the repository's selected branch into a throwaway worktree and analyse it (analyze_tree)."""
+    import shutil
     from ..repos import gitops, providers
     auth = providers.git_auth(repo)
     clone = gitops.ensure_clone(repo, auth)
@@ -183,22 +207,7 @@ def analyze_branch(repo: Dict, options: Optional[Dict] = None) -> Dict:
     try:
         with gitops.clone_lock(clone):
             gitops.run(["worktree", "add", "--detach", str(wt), f"origin/{branch}"], cwd=clone)
-        t0 = time.time()
-        ci = CodeIntel(wt)
-        s = ci.summary()
-        s["branch"] = branch
-        s["commit"] = gitops.head_sha(wt)
-        s["analyzed_at"] = time.time()
-        from . import code_findings
-        try:
-            cf = code_findings.build(ci, wt, history=bool(options.get("history")), custom_rules=options.get("custom_rules"),
-                                     previous=options.get("previous"))
-        except Exception as e:  # the code scan never breaks code intelligence
-            cf = {"findings": [], "summary": code_findings.summarize([]), "diff": {}, "errors": [f"{type(e).__name__}: {e}"[:200]]}
-        cf["analyzed_at"], cf["commit"], cf["branch"] = s["analyzed_at"], s["commit"], branch
-        s["code_findings"] = cf
-        s["duration_s"] = round(time.time() - t0, 1)
-        return s
+        return analyze_tree(wt, options, commit=gitops.head_sha(wt), branch=branch)
     finally:
         gitops.remove_worktree(clone, wt)
         shutil.rmtree(wt, ignore_errors=True)

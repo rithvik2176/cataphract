@@ -65,8 +65,10 @@ review a branch without re-reading old debt.
 
 `GET /api/repos/{repo_id}/code-findings.sarif` returns SARIF 2.1.0 with file and line regions, `security-severity`
 for ranking, help text with the fix and secure example, and taint traces as `codeFlows`, so GitHub code scanning and
-GitLab show the findings on the source lines. The pre-commit CLI (`integrations/cli/cataphract_check.py`) covers
-secrets and vulnerable dependencies before code is pushed.
+GitLab show the findings on the source lines. Before code is pushed, `cataphract scan --staged --local` (the
+pre-commit hook from `cataphract hook install`) runs the rule, secret and IaC engines on the developer's machine. It
+is the same engine package as the server (`packages/engine`), so its fingerprints match the console's.
+`integrations/cli/cataphract_check.py` covers vulnerable dependencies.
 
 ## Custom rules (Professional)
 
