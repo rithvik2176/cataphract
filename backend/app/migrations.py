@@ -64,11 +64,41 @@ def _m4_cli_auth(d: db.Database):
     d.script(cli_auth.SCHEMA)
 
 
+def _m5_projects(d: db.Database):
+    # CLI projects are repository rows: `source` says where the code comes from (clone | cli), `consent` what source
+    # code the organization agreed to upload, `remote_fingerprint` the normalised remote used to link a checkout.
+    d.add_column("repositories", "source TEXT NOT NULL DEFAULT 'clone'")
+    d.add_column("repositories", "consent TEXT")
+    d.add_column("repositories", "remote_fingerprint TEXT")
+    d.script("CREATE INDEX IF NOT EXISTS ix_repositories_remote ON repositories(org_id, remote_fingerprint)")
+    from .projects import normalize_remote
+    for r in d.query("SELECT id, clone_url, provider FROM repositories WHERE remote_fingerprint IS NULL"):
+        key = normalize_remote(r["clone_url"]) if r["provider"] in ("github", "gitlab") else None
+        if key:
+            d.execute("UPDATE repositories SET remote_fingerprint=? WHERE id=?", (key, r["id"]))
+
+
+def _m6_snapshots_analyses(d: db.Database):
+    from . import snapshots
+    from .services import analysis_service
+    d.script(snapshots.SCHEMA)
+    d.script(analysis_service.SCHEMA)
+
+
+def _m7_findings_index(d: db.Database):
+    from . import findings_index
+    d.script(findings_index.SCHEMA)
+    findings_index.backfill(d)
+
+
 # (version, name, function). Append only; never renumber or edit a released entry.
 MIGRATIONS: List[Tuple[int, str, Callable[[db.Database], None]]] = [
     (2, "email verification", _m2_email_verification),
     (3, "retention indexes", _m3_retention_indexes),
     (4, "cli device authorization", _m4_cli_auth),
+    (5, "cli projects and consent", _m5_projects),
+    (6, "snapshots and code analyses", _m6_snapshots_analyses),
+    (7, "finding index", _m7_findings_index),
 ]
 HEAD = max([BASELINE] + [v for v, _, _ in MIGRATIONS])
 

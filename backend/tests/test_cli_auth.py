@@ -202,11 +202,12 @@ def test_scoped_helper_rules():
     key = security.Principal(role="member", auth_method="api_key", **base)
     assert api_v1.scoped(req(console_admin), "approve")
     assert api_v1.scoped(req(dev), "scan")
-    for p, scope in ((dev, "approve"), (dev, "remediate"), (key, "scan"), (key, "approve")):
+    for p, scope in ((dev, "approve"), (dev, "remediate"), (key, "remediate"), (key, "approve")):
         with pytest.raises(HTTPException) as e:
             api_v1.scoped(req(p), scope)
         assert e.value.status_code == 403
     assert api_v1.scoped(req(key), "read")
+    assert api_v1.scoped(req(key), "scan")  # CI can upload and analyse (phase B); it can never remediate or approve
 
 
 def test_org_api_keys_can_ask_whoami_but_are_not_people(monkeypatch):

@@ -301,6 +301,12 @@ def _delete_repo(org_id: str, repo_id: str):
     store.x("DELETE FROM repositories WHERE id=? AND org_id=?", (repo_id, org_id))
     store.x("DELETE FROM dep_scans WHERE repo_id=? AND org_id=?", (repo_id, org_id))
     store.x("DELETE FROM intel_exposures WHERE org_id=? AND source_kind='repository' AND source_id=?", (org_id, repo_id))
+    from . import snapshots
+    for s in store.q("SELECT * FROM snapshots WHERE org_id=? AND repo_id=? AND deleted IS NULL", (org_id, repo_id)):
+        snapshots.delete(s, "project deleted")
+    store.x("DELETE FROM snapshots WHERE org_id=? AND repo_id=?", (org_id, repo_id))
+    store.x("DELETE FROM code_analyses WHERE org_id=? AND repo_id=?", (org_id, repo_id))
+    store.x("DELETE FROM findings WHERE org_id=? AND repo_id=?", (org_id, repo_id))
 
 
 @router.delete("/repos/{repo_id}")
@@ -322,47 +328,21 @@ async def analyze_repo(repo_id: str, request: Request):
     if not repo:
         raise HTTPException(404, "Repository not found")
     from .codeintel.engine import analyze_branch
-    from . import entitlements
-    deep = entitlements.has(p.org_id, "web.sast_deep")
-    prev_row = store.q("SELECT intel FROM repositories WHERE id=? AND org_id=?", (repo_id, p.org_id), one=True)
-    previous = (store.jload(prev_row["intel"], {}) or {}).get("code_findings") if prev_row and prev_row["intel"] else None
-    options = {"history": deep, "custom_rules": code_rules(p.org_id) if deep else [], "previous": previous}
+    from .services import analysis_service
+    options = analysis_service.options_for(p.org_id, analysis_service.previous_intel(p.org_id, repo_id))
     try:
         intel = await asyncio.to_thread(analyze_branch, repo, options)
     except (ProviderError, gitops.GitError) as e:
         _err(e)
-    if not entitlements.has(p.org_id, "web.iac_scan"):   # plan gate: the scan ran with the analysis, the results are withheld
-        intel["iac"] = {"files": 0, "by_kind": {}, "findings": [], "counts": {}, "not_in_plan": True}
-    gate_code_findings(p.org_id, intel)
-    store.x("UPDATE repositories SET intel=? WHERE id=?", (json.dumps(intel), repo_id))
+    # Indexes the findings, applies the plan gate and stores the result (shared with CLI-started branch analyses).
+    intel = await asyncio.to_thread(analysis_service.store_repo_intel, p.org_id, repo, intel, "console")
     store.audit(p.org_id, p.user_id, "repo.analyze", repo["full_name"], ip=security.client_ip(request))
     return intel
 
 
 # ------------------------------------------------------------------ code security scan (SAST, secrets, IaC)
-def gate_code_findings(org_id: str, intel: dict) -> None:
-    """Withhold what the plan does not include. The analysis itself runs the same for everyone."""
-    cf = intel.get("code_findings")
-    if not cf:
-        return
-    if not entitlements.has(org_id, "web.sast"):
-        intel["code_findings"] = {"findings": [], "summary": {}, "not_in_plan": True}
-        return
-    if not entitlements.has(org_id, "web.iac_scan"):
-        cf["findings"] = [f for f in cf["findings"] if f.get("engine") != "iac"]
-    if not entitlements.has(org_id, "web.sast_deep"):
-        for f in cf["findings"]:
-            if f.get("trace"):
-                f["trace_steps"] = len(f["trace"])
-                f["trace"] = []  # the sink and source are shown; the step-by-step path is a Professional feature
-        cf["deep_not_in_plan"] = True
-    from .codeintel.code_findings import summarize
-    cf["summary"] = summarize(cf["findings"])
-
-
-def code_rules(org_id: str) -> list:
-    row = store.q("SELECT settings FROM orgs WHERE id=?", (org_id,), one=True)
-    return list((store.jload(row["settings"], {}) if row else {}).get("code_rules") or [])
+# Plan gating and the org's custom rules live in the findings service, shared with /api/v1.
+from .services.findings_service import code_rules, gate_code_findings  # noqa: E402
 
 
 class CodeRule(BaseModel):

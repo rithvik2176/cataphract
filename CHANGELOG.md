@@ -1,5 +1,36 @@
 # Changelog
 
+## 2026-12-07: Phase 4B, scanning and findings from the CLI
+
+### Added
+- `cataphract project init` links a checkout to the organization's matching repository (any remote URL form), or
+  creates a CLI project (admin), records upload consent (`none`, `changed` or `full`) and writes `.cataphract.toml`.
+  `project status` shows consent, policy, the last analysis and open findings.
+- `cataphract scan --changed | --staged | --full` uploads only what the scope and the project's consent allow, waits for
+  the analysis and exits 1 on new findings at or above `--fail-on`. `--format json|sarif`, `--output`, `--no-wait`.
+- `cataphract findings`, `finding <id>` (unique prefixes accepted) and `report --format table|json|sarif`.
+- A finding index: every code, dependency and web finding has a stable ID and an open/fixed lifecycle. Existing
+  analyses and scans are indexed by migration 7; new ones as they finish (the console's Analyze button included).
+- `/api/v1`: projects, consent, snapshots, analyses, findings and project reports. Organization API keys can read and
+  scan (CI gating) but cannot create projects or change consent.
+- Code analysis of CLI uploads (and of a connected repository's branch requested from the CLI) runs on workers through
+  the task queue (`code_analysis`), not on web nodes.
+
+### Security
+- Source upload needs consent recorded server-side by an admin; a repository file cannot grant or widen it. Untracked
+  files (an untracked `.env`) are never uploaded.
+- Snapshot intake: 50 MB compressed / 300 MB uncompressed / 20,000 files / 1.5 MB per file; the archive must match the
+  SHA-256 sent with it and its manifest exactly; links, devices, absolute paths, `..` and `.git/` entries are refused;
+  decompression ratio is capped. Snapshots are encrypted at rest with the master key, deleted when their analysis
+  finishes, and removed by the retention sweep after 7 days at the latest.
+- The CLI never lets git run repository-controlled commands: it overrides fsmonitor, hooks, pagers and external diffs,
+  and never asks git to read working-tree files (so `.gitattributes` clean filters cannot run).
+
+### Changed
+- `deploy/Caddyfile`: request bodies stay limited to 10 MB except CLI snapshot uploads (51 MB).
+- Plan gating of code findings moved to `app/services/findings_service.py` (shared by the console and `/api/v1`);
+  behaviour is unchanged.
+
 ## 2026-12-06: Phase 4A, CLI sign-in and the CLI API
 
 ### Added

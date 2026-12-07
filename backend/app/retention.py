@@ -2,7 +2,8 @@
 
 Two kinds of data are removed by age:
 
-  * Always (no customer value, some of it sensitive): expired sessions, password-reset and e-mail-verification tokens a
+  * Always (no customer value, some of it sensitive): uploaded source snapshots 7 days after upload (normally deleted
+    as soon as their analysis finishes), expired sessions, password-reset and e-mail-verification tokens a
     day after they expire, expired prompt-injection canaries, and finished queue tasks after
     CATAPHRACT_RETENTION_TASK_DAYS (default 14; their payloads are encrypted scan inputs, which can include credentials).
   * Only when the operator sets a period (0 = keep forever, the default): scans and their reports
@@ -47,6 +48,7 @@ def _rules(now: float) -> List[Tuple[str, str, str, tuple]]:
                     (now - days * DAY,)))
     for key, label, table, where in (
             ("CATAPHRACT_RETENTION_SCAN_DAYS", "scans", "scans", "status NOT IN ('queued','running') AND created < ?"),
+            ("CATAPHRACT_RETENTION_SCAN_DAYS", "code analyses", "code_analyses", "status NOT IN ('queued','running') AND created < ?"),
             ("CATAPHRACT_RETENTION_AUDIT_DAYS", "audit log entries", "audit", "ts < ?"),
             ("CATAPHRACT_RETENTION_DELIVERY_DAYS", "alert deliveries", "alert_deliveries", "ts < ?"),
             ("CATAPHRACT_RETENTION_CONTACT_DAYS", "contact requests", "contact_requests", "created < ?")):
@@ -68,6 +70,12 @@ def sweep(dry_run: bool = False, now: float = None) -> Dict[str, int]:
         except Exception:
             log.exception("retention rule failed: %s", label)
             result[label] = -1
+    try:  # snapshots are files as well as rows: their own sweep removes both (hard expiry, 7 days)
+        from . import snapshots
+        result["expired source snapshots"] = snapshots.sweep(now, dry_run)
+    except Exception:
+        log.exception("retention rule failed: expired source snapshots")
+        result["expired source snapshots"] = -1
     removed = {k: v for k, v in result.items() if v}
     if removed and not dry_run:
         log.info("retention sweep removed %s", ", ".join(f"{v} {k}" for k, v in removed.items()),

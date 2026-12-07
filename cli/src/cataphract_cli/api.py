@@ -18,7 +18,7 @@ import httpx
 
 from . import __version__
 from .credentials import Store
-from .exitcodes import AUTH, CONSENT, DENIED, SERVER, CliError
+from .exitcodes import AUTH, CONSENT, DENIED, SERVER, USAGE, CliError
 
 CSRF_HEADER = "x-cataphract-csrf"
 REFRESH_MARGIN = 60
@@ -37,22 +37,32 @@ class Api:
         self.origin, self.profile, self.debug, self.log = origin, profile, debug, log
         self.store = store or Store()
         self.env_token = env_token
+        # keepalive_expiry below common server idle timeouts (uvicorn closes idle connections after 5 s, the device-flow
+        # poll interval): reusing a connection the server is closing fails with a ReadError on a request that cannot
+        # safely be retried.
         self.http = httpx.Client(base_url=origin, timeout=timeout, follow_redirects=False, transport=transport or DEFAULT_TRANSPORT,
+                                 limits=httpx.Limits(keepalive_expiry=2.0),
                                  headers={"User-Agent": user_agent(), CSRF_HEADER: "1", "Accept": "application/json"})
 
     def close(self):
         self.http.close()
 
     # ------------------------------------------------------------------ low level
-    def _send(self, method: str, path: str, body: Optional[Dict], token: Optional[str]) -> httpx.Response:
+    def _send(self, method: str, path: str, body: Optional[Dict], token: Optional[str], params: Optional[Dict] = None,
+              content: Optional[bytes] = None, extra_headers: Optional[Dict] = None) -> httpx.Response:
         if not path.startswith("/"):
             raise ValueError("paths are server-relative")
         headers = {"Authorization": f"Bearer {token}"} if token else {}
+        headers.update(extra_headers or {})
         attempts = 3 if method == "GET" else 1
+        params = {k: v for k, v in (params or {}).items() if v is not None}
         for i in range(attempts):
             t0 = time.time()
             try:
-                r = self.http.request(method, path, json=body, headers=headers)
+                if content is not None:
+                    r = self.http.request(method, path, content=content, params=params, headers=headers)
+                else:
+                    r = self.http.request(method, path, json=body, params=params, headers=headers)
             except httpx.TimeoutException:
                 if i + 1 < attempts:
                     time.sleep(0.5 * (i + 1) + random.random() / 2)
@@ -91,6 +101,8 @@ class Api:
             raise CliError(msg, DENIED, rid)
         if r.status_code == 412:
             raise CliError(msg, CONSENT, rid)
+        if r.status_code in (400, 404, 409, 410, 413, 422):  # the request (an ID, a path, a size) was wrong, not the server
+            raise CliError(msg, USAGE, rid)
         if r.status_code == 429:
             raise CliError(f"Rate limited by the server: {msg}", SERVER, rid)
         if 300 <= r.status_code < 400:
@@ -134,21 +146,31 @@ class Api:
             return rec["access_token"]
         return self._refresh(rec.get("access_token"))["access_token"]
 
-    def call(self, method: str, path: str, body: Optional[Dict] = None, ok=(200, 201)) -> Any:
+    def response(self, method: str, path: str, body: Optional[Dict] = None, ok=(200, 201, 202), params: Optional[Dict] = None,
+                 content: Optional[bytes] = None, headers: Optional[Dict] = None) -> httpx.Response:
         token = self._access()
-        r = self._send(method, path, body, token)
+        r = self._send(method, path, body, token, params, content, headers)
         if r.status_code == 401 and not self.env_token:
             token = self._refresh(token)["access_token"]
-            r = self._send(method, path, body, token)
+            r = self._send(method, path, body, token, params, content, headers)
         if r.status_code == 401 and self.env_token:
             raise CliError("CATAPHRACT_TOKEN was rejected by the server (revoked, expired or for another server)", AUTH,
                            r.headers.get("x-request-id", ""))
         if r.status_code not in ok:
             self._raise(r)
+        return r
+
+    def call(self, method: str, path: str, body: Optional[Dict] = None, ok=(200, 201, 202), params: Optional[Dict] = None) -> Any:
+        r = self.response(method, path, body, ok, params)
         return r.json() if r.content else None
 
-    def get(self, path: str) -> Any:
-        return self.call("GET", path)
+    def upload(self, path: str, data: bytes, sha256: str, params: Optional[Dict] = None) -> Any:
+        r = self.response("POST", path, params=params, content=data,
+                          headers={"Content-Type": "application/gzip", "X-Content-SHA256": sha256})
+        return r.json()
+
+    def get(self, path: str, params: Optional[Dict] = None) -> Any:
+        return self.call("GET", path, params=params)
 
     def post(self, path: str, body: Optional[Dict] = None) -> Any:
         return self.call("POST", path, body or {})

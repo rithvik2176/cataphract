@@ -2,8 +2,9 @@
 
 Find, prove, fix and verify security issues from your terminal, against your organization's Cataphract server.
 
-Status: **phase A of Phase 4** (`PHASE4_CLI_DESIGN.md`). Signing in works today; projects, scanning, findings,
-remediation and verification arrive in phases B to E. `cataphract --help` always shows what this build supports.
+Status: **phase B of Phase 4** (`PHASE4_CLI_DESIGN.md`). Signing in, projects, server-side scanning, findings and
+reports work today; local scanning, investigation, remediation and verification arrive in phases C to E.
+`cataphract --help` always shows what this build supports.
 
 ## Install
 
@@ -43,6 +44,61 @@ cataphract auth logout --all-devices
 Signed-in devices are listed in the console under **Settings → CLI devices**, where you (or an org admin) can sign
 them out.
 
+## Projects and consent
+
+```
+cd your-repository
+cataphract project init            # link to the org's matching repository, or create a project (admin)
+cataphract project status
+```
+
+`project init` shows exactly what will be uploaded and records your organization's consent on the server. A file in
+the repository can never grant or widen it.
+
+| Consent | What Cataphract receives |
+|---|---|
+| `none` | Nothing. (Local scanning arrives with the local engine.) |
+| `changed` (default for new projects) | Only the files a scan covers: changed or staged files |
+| `full` | Every file tracked by git, so cross-file analysis sees the whole project |
+
+Only an admin can create a project or change its consent (`project init --consent full`). Members can link an
+existing project. Untracked files are never uploaded, so an untracked `.env` stays on your machine. Uploads are
+encrypted at rest and deleted when the analysis finishes (after 7 days at the latest).
+
+`.cataphract.toml` (commit it) holds the project ID, the server, and `exclude` globs that can only narrow uploads:
+
+```toml
+server = "https://cataphract.example.com"
+project = "repo_0123456789abcdef"
+exclude = ["vendor/**", "fixtures/*.sql"]
+```
+
+## Scan
+
+```
+cataphract scan                  # --changed: everything that differs from the default branch (committed, staged, edited)
+cataphract scan --staged         # exactly what `git commit` would record
+cataphract scan --full           # every tracked file (needs consent `full`)
+cataphract scan --base develop --fail-on medium --format sarif --output results.sarif
+```
+
+The CLI builds the snapshot from git, uploads it, waits for the server's analysis and prints the findings in scope.
+It exits 1 when a **new** finding is at or above `--fail-on` (default `high`; with `--full`, every finding counts).
+`--no-wait` prints the analysis ID and returns. Symlinks, submodules, binary files and files over 1.5 MB are skipped
+and listed.
+
+The CLI never lets git run commands a repository configured (fsmonitor, hooks, filters, external diffs, pagers).
+
+## Findings and reports
+
+```
+cataphract findings                       # this project's open findings, most severe first
+cataphract findings --all-projects --severity high --source dep
+cataphract finding fnd_3f2a9c             # full detail; a unique prefix is enough
+cataphract report --format sarif --output cataphract.sarif
+cataphract report --analysis ana_...      # one analysis instead of the open findings
+```
+
 ## Where credentials live
 
 - **Refresh token:** in your operating system's credential store (Windows Credential Manager, macOS Keychain, or the Secret Service on Linux), keyed by server and profile. Configuration files never contain tokens.
@@ -53,8 +109,9 @@ them out.
 ## Automation and CI
 
 Set `CATAPHRACT_TOKEN` to an organization API key (`ctph_…`, created in Settings → API keys) and `CATAPHRACT_SERVER`
-to your server. The token is read from the environment and never written to disk. Organization keys can read; they can
-never approve or apply fixes.
+to your server. The token is read from the environment and never written to disk. Organization keys can read and
+scan (`cataphract scan --fail-on high` gates a pipeline); they cannot create projects, change consent, or approve or
+apply fixes.
 
 ## Configuration
 
@@ -74,7 +131,7 @@ never approve or apply fixes.
 |---|---|
 | 0 | Success |
 | 1 | Findings at or above `--fail-on`, or a verification that still reproduces |
-| 2 | Usage error (including a project file naming a server you are not signed in to) |
+| 2 | Usage error: a bad option, an unknown ID, a rejected snapshot, or a project file naming a server you are not signed in to |
 | 3 | Not signed in, or the sign-in expired or was revoked |
 | 4 | Denied by the server's policy (role, scope, tier, plan, consent) |
 | 5 | Server or network error |
@@ -87,5 +144,5 @@ never approve or apply fixes.
 ```
 uv pip install -e ./cli pytest
 python -m pytest cli/tests                     # unit tests
-cd backend && python -m pytest tests/test_cli_e2e.py   # the real CLI against the real server, in process
+cd backend && python -m pytest tests/test_cli_e2e.py tests/test_cli_scan_e2e.py   # the real CLI against the real server, in process
 ```

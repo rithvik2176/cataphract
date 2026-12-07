@@ -34,7 +34,12 @@ KEY_RX = re.compile(r"^ctph_([a-f0-9]{16})_([A-Za-z0-9_-]{30,60})$")
 ALLOWED = [("POST", re.compile(r"^/api/scans$")), ("GET", re.compile(r"^/api/scans(/[A-Za-z0-9]{8,40})?$")),
            ("GET", re.compile(r"^/api/scans/[A-Za-z0-9]{8,40}/report\.(json|sarif|html|csv)$")),
            ("GET", re.compile(r"^/api/ci/scans/[A-Za-z0-9]{8,40}/gate$")), ("GET", re.compile(r"^/api/org/billing$")),
-           ("GET", re.compile(r"^/api/v1/auth/whoami$"))]
+           ("GET", re.compile(r"^/api/v1/auth/whoami$")),
+           # CLI in CI: read projects, upload a snapshot, analyse it, read findings and reports. Never remediation.
+           ("GET", re.compile(r"^/api/v1/(meta|projects|consent-text|findings)$")),
+           ("GET", re.compile(r"^/api/v1/(projects|analyses|findings)/[A-Za-z0-9_]{1,40}$")),
+           ("GET", re.compile(r"^/api/v1/projects/[A-Za-z0-9_]{1,40}/report$")),
+           ("POST", re.compile(r"^/api/v1/projects/[A-Za-z0-9_]{1,40}/(snapshots|analyses)$"))]
 SEV = ("critical", "high", "medium", "low", "info")
 
 
