@@ -2,8 +2,9 @@
 
 Find, prove, fix and verify security issues from your terminal, against your organization's Cataphract server.
 
-Status: **phase B of Phase 4** (`PHASE4_CLI_DESIGN.md`). Signing in, projects, server-side scanning, findings and
-reports work today; local scanning, investigation, remediation and verification arrive in phases C to E.
+Status: **phase C of Phase 4** (`PHASE4_CLI_DESIGN.md`). Signing in, projects, server-side and local scanning, the
+pre-commit hook, findings and reports work today; investigation, remediation and verification arrive in phases D
+and E.
 `cataphract --help` always shows what this build supports.
 
 ## Install
@@ -14,6 +15,8 @@ uv tool install ./cli       # alternative
 ```
 
 Python 3.10 or newer. Dependencies are kept deliberately few: `click`, `httpx`, `keyring` (and `tomli` on 3.10).
+For local scanning and the pre-commit hook, add the engine: `pipx install 'cataphract[local]'` (from a checkout:
+`pip install ./packages/engine './cli[local]'`).
 
 ## Sign in
 
@@ -89,6 +92,23 @@ and listed.
 
 The CLI never lets git run commands a repository configured (fsmonitor, hooks, filters, external diffs, pagers).
 
+## Local scan and pre-commit hook
+
+```
+cataphract scan --staged --local          # on this machine only: no server, no sign-in, nothing uploaded
+cataphract hook install                   # run that before every commit (fails on high; --fail-on to change)
+cataphract hook uninstall
+```
+
+`--local` runs the rule, secret and IaC engines from `cataphract-engine`, the same package the server uses, so a
+finding has the same fingerprint in your terminal and in the console. It does not run the server's Python taint
+tracer, Semgrep rules, git-history secret scan or dependency advisories; run `cataphract scan` for those. Every
+finding counts for `--fail-on` (there is no server baseline locally). Add `cataphract: ignore` to a line to accept a
+rule or secret finding; `git commit --no-verify` skips the hook once.
+
+The hook never replaces a pre-commit hook it did not install (`--force` does). If the repository uses a hooks manager
+(`core.hooksPath`: husky, lefthook), the CLI prints the command to add to it instead.
+
 ## Findings and reports
 
 ```
@@ -142,7 +162,7 @@ apply fixes.
 ## Development
 
 ```
-uv pip install -e ./cli pytest
-python -m pytest cli/tests                     # unit tests
+uv pip install -e ./packages/engine -e './cli[local]' pytest
+python -m pytest cli/tests packages/engine/tests   # unit tests (CLI, local mode, engine)
 cd backend && python -m pytest tests/test_cli_e2e.py tests/test_cli_scan_e2e.py   # the real CLI against the real server, in process
 ```

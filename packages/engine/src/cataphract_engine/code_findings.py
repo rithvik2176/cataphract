@@ -153,22 +153,32 @@ def baseline_diff(current: List[Dict], previous: Optional[Dict]) -> Dict:
             "new": [fp for fp in cur if fp not in prev], "fixed": fixed[:200], "unchanged": len(cur & set(prev))}
 
 
-def build(ci, root, history: bool = False, custom_rules: Optional[List[Dict]] = None, previous: Optional[Dict] = None) -> Dict:
-    """Run every engine against a CodeIntel instance (already parsed) and the worktree at `root`."""
-    from . import sast, secrets_scan
-    t0 = time.time()
-    rules = []
-    errors = []
+LOCAL_ENGINES = ("rules", "secrets", "iac")
+
+
+def _custom(custom_rules: Optional[List[Dict]]):
+    from . import sast
+    rules, errors = [], []
     for d in custom_rules or []:
         try:
             rules.append(sast.custom_rule(d))
         except (ValueError, Exception) as e:  # an invalid customer rule never breaks the scan
             errors.append(f"custom rule {d.get('id')}: {type(e).__name__}")
+    return rules, errors
+
+
+def build(ci, root, history: bool = False, custom_rules: Optional[List[Dict]] = None, previous: Optional[Dict] = None,
+          git=None) -> Dict:
+    """Run every engine against a CodeIntel instance (already parsed, server side) and the worktree at `root`.
+    `git` is the runner for the history pass (secrets_scan.run_git when omitted)."""
+    from . import sast, secrets_scan
+    t0 = time.time()
+    rules, errors = _custom(custom_rules)
     rule_findings = sast.scan(ci.texts, rules)
     tree_secrets = secrets_scan.scan_tree(root)
     hist, hist_stats = ([], {"skipped": "not in plan"})
     if history:
-        hist, hist_stats = secrets_scan.scan_history(root, tree_secrets)
+        hist, hist_stats = secrets_scan.scan_history(root, tree_secrets, git=git)
     findings = merge([from_taint(ci.hits), rule_findings, from_semgrep(ci.semgrep.get("results", [])), tree_secrets, hist,
                       from_iac(getattr(ci, "iac", {}))])
     for f in findings:

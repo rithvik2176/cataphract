@@ -16,9 +16,9 @@ import hashlib
 import math
 import re
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
-from ..checks.signatures import SECRETS, mask
+from .signatures import SECRETS, mask
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "dist", "build", "vendor", ".next", "coverage", "site-packages", ".terraform"}
 SKIP_EXT = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".pdf", ".zip", ".gz", ".tar", ".woff", ".woff2", ".ttf", ".eot", ".mp4", ".mp3",
@@ -112,37 +112,71 @@ def scan_tree(root: Path) -> List[Dict]:
         except (OSError, UnicodeDecodeError):
             continue
         n += 1
-        if ENV_FILE.search(rel):
-            assigns = [ln for ln in text.splitlines() if re.match(r"\s*[A-Z][A-Z0-9_]*\s*=\s*\S{6,}", ln) and not PLACEHOLDER.match(ln.split("=", 1)[1].strip().strip("'\""))]
-            if assigns:
-                out.append({**_finding("Environment file", "", rel, 1, f"{len(assigns)} populated variable(s)", "tree"),
-                            "check_id": "SECRET-ENV-FILE", "rule": "secret-env-file", "severity": "high",
-                            "title": f"Environment file with {len(assigns)} populated value(s) committed",
-                            "secret": {"kind": "Environment file", "masked": "", "sha256": "", "source": "tree", "commit": None}})
-        lines = None
-        for kind, value, pos in _matches(text):
-            if lines is None:
-                lines = text.splitlines()
-            line = text.count("\n", 0, pos) + 1
-            src = lines[line - 1] if line - 1 < len(lines) else ""
-            if re.search(r"cataphract:\s*ignore|gitleaks:allow|nosec", src, re.I):
-                continue
-            out.append(_finding(kind, value, rel, line, src.strip(), "tree"))
+        out += scan_text(text, rel)
     return _dedupe(out)
 
 
-def scan_history(worktree: Path, current: List[Dict], max_commits: int = 200, max_bytes: int = 8_000_000) -> Tuple[List[Dict], Dict]:
+SUPPRESS = re.compile(r"cataphract:\s*(?:ignore|allow)|gitleaks:allow|nosec", re.I)
+
+
+def scan_text(text: str, rel: str) -> List[Dict]:
+    """Secrets in one file's text at repository path `rel` (the per-file part of scan_tree, also used on staged blobs
+    and by the standalone pre-commit checker). A line containing `cataphract: ignore`, `cataphract:allow`,
+    `gitleaks:allow` or `nosec` is skipped."""
+    out: List[Dict] = []
+    if ENV_FILE.search(rel):
+        assigns = [ln for ln in text.splitlines() if re.match(r"\s*[A-Z][A-Z0-9_]*\s*=\s*\S{6,}", ln) and not PLACEHOLDER.match(ln.split("=", 1)[1].strip().strip("'\""))]
+        if assigns:
+            out.append({**_finding("Environment file", "", rel, 1, f"{len(assigns)} populated variable(s)", "tree"),
+                        "check_id": "SECRET-ENV-FILE", "rule": "secret-env-file", "severity": "high",
+                        "title": f"Environment file with {len(assigns)} populated value(s) committed",
+                        "secret": {"kind": "Environment file", "masked": "", "sha256": "", "source": "tree", "commit": None}})
+    lines = None
+    for kind, value, pos in _matches(text):
+        if lines is None:
+            lines = text.splitlines()
+        line = text.count("\n", 0, pos) + 1
+        src = lines[line - 1] if line - 1 < len(lines) else ""
+        if SUPPRESS.search(src):
+            continue
+        out.append(_finding(kind, value, rel, line, src.strip(), "tree"))
+    return out
+
+
+GitRunner = Callable[[List[str], Path, int], str]
+
+
+def run_git(args: List[str], cwd: Path, timeout: int) -> str:
+    """Default runner: git with repository-controlled command execution switched off (hooks, fsmonitor, external
+    diffs, text conversion, pagers) and no system or global config. Servers pass their own runner."""
+    import os
+    import subprocess
+    import tempfile
+    empty = tempfile.mkdtemp(prefix="cataphract-nohooks-")
+    cfg = ["-c", f"core.hooksPath={empty}", "-c", "core.fsmonitor=false", "-c", "diff.external=", "-c", "core.pager=cat",
+           "-c", "core.sshCommand=", "-c", "credential.helper="]
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update({"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_TERMINAL_PROMPT": "0"})
+    try:
+        cp = subprocess.run([os.environ.get("CATAPHRACT_GIT_BIN") or "git", *cfg, *args], cwd=str(cwd), env=env, capture_output=True,
+                            text=True, encoding="utf-8", errors="replace", timeout=timeout)
+        return cp.stdout or ""
+    finally:
+        os.rmdir(empty)
+
+
+def scan_history(worktree: Path, current: List[Dict], max_commits: int = 200, max_bytes: int = 8_000_000,
+                 git: Optional[GitRunner] = None) -> Tuple[List[Dict], Dict]:
     """Secrets added in recent commits that are no longer present in the working tree."""
-    from ..repos import gitops
     stats = {"commits": 0, "truncated": False}
     try:
-        cp = gitops.run(["log", "-p", f"-n{max_commits}", "--no-color", "--unified=0", "--format=@@COMMIT %H", "--no-ext-diff", "HEAD"],
-                        cwd=worktree, timeout=120, check=False)
+        out = (git or run_git)(["log", "-p", f"-n{max_commits}", "--no-color", "--unified=0", "--format=@@COMMIT %H",
+                                "--no-ext-diff", "--no-textconv", "HEAD"], Path(worktree), 120)
     except Exception as e:
         stats["error"] = type(e).__name__
         return [], stats
-    data = (cp.stdout or "")[:max_bytes]
-    stats["truncated"] = len(cp.stdout or "") > max_bytes
+    data = (out or "")[:max_bytes]
+    stats["truncated"] = len(out or "") > max_bytes
     present = {f["secret"]["sha256"] for f in current if f.get("secret")}
     out, commit, file, seen = [], None, "", set()
     for ln in data.splitlines():

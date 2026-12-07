@@ -691,4 +691,8 @@ test that fails without the fix (`tests/test_stabilization.py`, `tests/test_simu
   `scan --staged|--changed|--full`, `findings`, `finding`, `report`. 425 tests pass on SQLite and PostgreSQL 16, plus
   35 CLI unit tests; checked live on Windows against a local server. Progress, deviations and what is unverified:
   `PHASE4_CLI_DESIGN.md` section 14.
-- Not yet: local scanning (phase C), investigation and remediation (D), sandboxed tests and verification (E).
+- Phase C (same branch): the engine extracted to `packages/engine` (`cataphract_engine`; the server loads it from the
+  repository, the CLI installs it as `cataphract[local]`), fingerprint parity tests, `scan --local`, the pre-commit
+  hook, and the old checker's secrets rebuilt on the engine. Writing those tests found that AWS keys were only partly
+  masked in stored findings; fixed, with migration 8 masking stored data.
+- Not yet: investigation and remediation (D), sandboxed tests and verification (E).

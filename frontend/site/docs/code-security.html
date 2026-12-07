@@ -125,8 +125,10 @@ review a branch without re-reading old debt.</p>
 <h2 id="sarif-and-ci">SARIF and CI</h2>
 <p><code>GET /api/repos/{repo_id}/code-findings.sarif</code> returns SARIF 2.1.0 with file and line regions, <code>security-severity</code>
 for ranking, help text with the fix and secure example, and taint traces as <code>codeFlows</code>, so GitHub code scanning and
-GitLab show the findings on the source lines. The pre-commit CLI (<code>integrations/cli/cataphract_check.py</code>) covers
-secrets and vulnerable dependencies before code is pushed.</p>
+GitLab show the findings on the source lines. Before code is pushed, <code>cataphract scan --staged --local</code> (the
+pre-commit hook from <code>cataphract hook install</code>) runs the rule, secret and IaC engines on the developer's machine. It
+is the same engine package as the server (<code>packages/engine</code>), so its fingerprints match the console's.
+<code>integrations/cli/cataphract_check.py</code> covers vulnerable dependencies.</p>
 <h2 id="custom-rules-professional">Custom rules (Professional)</h2>
 <p>Administrators can add up to 50 organization rules (<code>PUT /api/code-rules</code>): an id, a title, a regular expression, the
 file extensions it applies to, a severity, a CWE, a message and a fix. Patterns are validated when saved, run with the

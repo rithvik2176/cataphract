@@ -3,25 +3,14 @@ and security-relevant pattern catalogs (auth, DB access, validation, middleware)
 from __future__ import annotations
 
 import json
-import os
 import re
 from collections import Counter, defaultdict
 from pathlib import Path
-from typing import Dict, Iterator, List, Tuple
+from typing import Dict, List, Tuple
 
-SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "env", "__pycache__", "dist", "build", "target", "vendor",
-             ".next", ".nuxt", "coverage", ".tox", ".mypy_cache", ".pytest_cache", "bower_components", ".idea", ".vscode",
-             "site-packages", ".gradle", "out", "bin", "obj"}
-MAX_FILES = 20000
-MAX_BYTES = 1_500_000
+# Which files are read, and how, is shared with the CLI's local scan (cataphract_engine.files).
+from cataphract_engine.files import CODE_LANGS, LANG_EXT, MAX_BYTES, MAX_FILES, SKIP_DIRS, iter_files, read, rel  # noqa: E402,F401
 
-LANG_EXT = {
-    ".py": "Python", ".js": "JavaScript", ".jsx": "JavaScript", ".mjs": "JavaScript", ".cjs": "JavaScript",
-    ".ts": "TypeScript", ".tsx": "TypeScript", ".java": "Java", ".kt": "Kotlin", ".go": "Go", ".rb": "Ruby",
-    ".php": "PHP", ".cs": "C#", ".rs": "Rust", ".scala": "Scala", ".swift": "Swift", ".c": "C", ".cpp": "C++",
-    ".html": "HTML", ".vue": "Vue", ".svelte": "Svelte", ".sql": "SQL", ".sh": "Shell",
-}
-CODE_LANGS = {"Python", "JavaScript", "TypeScript", "Java", "Kotlin", "Go", "Ruby", "PHP", "C#", "Rust", "Scala", "Vue", "Svelte"}
 CONFIG_NAMES = re.compile(
     r"(?:^|/)(?:Dockerfile|docker-compose[\w.-]*\.ya?ml|\.env(?:\.\w+)?|settings\.py|config\.py|wsgi\.py|asgi\.py|"
     r"application(?:-\w+)?\.(?:properties|ya?ml)|web\.config|nginx\.conf|\.htaccess|next\.config\.\w+|vite\.config\.\w+|"
@@ -87,34 +76,6 @@ CATALOGS: Dict[str, List[Tuple[str, re.Pattern]]] = {
         ("Django SecurityMiddleware", re.compile(r"SecurityMiddleware")),
     ],
 }
-
-
-def iter_files(root: Path) -> Iterator[Path]:
-    n = 0
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".") or d in (".github",)]
-        for f in filenames:
-            p = Path(dirpath) / f
-            try:
-                if p.is_symlink() or p.stat().st_size > MAX_BYTES:
-                    continue
-            except OSError:
-                continue
-            yield p
-            n += 1
-            if n >= MAX_FILES:
-                return
-
-
-def read(p: Path) -> str:
-    try:
-        return p.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return ""
-
-
-def rel(root: Path, p: Path) -> str:
-    return p.relative_to(root).as_posix()
 
 
 def build(root: Path) -> Dict:

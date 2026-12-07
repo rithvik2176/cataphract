@@ -698,4 +698,39 @@ GitHub yet); the Caddy snapshot body-size rule (syntax not checked against a run
 kind on a real multi-node deployment (covered by the dispatch test and the worker's kind table, not by running
 `python -m app.worker`).
 
-Next: phase C (one engine: extract `packages/engine`, parity tests, `scan --local`, pre-commit hook).
+### Phase C: one engine, local mode, done 2026-12-07 (branch `phase4-cli`, not merged)
+
+| Item | Where | Verified by |
+|---|---|---|
+| Engine extracted with `git mv` (history kept): `signatures`, `sast`, `secrets_scan`, `iac`, `code_findings`, plus `files` (the file walker the server inventory now imports), `local` and `sarif` | `packages/engine/src/cataphract_engine/` | `packages/engine/tests` (8) |
+| Server loads the engine from the repository (`backend/app/__init__.py` puts `packages/engine/src` first on `sys.path`); the old module paths are aliases of the engine modules, not copies; the Docker image copies the folder | `backend/app/__init__.py`, alias modules, `Dockerfile` | `test_engine_parity.py` asserts the modules are identical objects |
+| History scan takes an injectable git runner (server passes its hardened `gitops.run`; standalone default hardens itself) | `secrets_scan.scan_history(git=...)`, `codeintel/engine._server_git` | engine tests |
+| Parity: both sides read the same files; every finding the local engines can make has the same fingerprint, file, line, severity and title as the server's | `backend/tests/test_engine_parity.py`, `test_cli_scan_e2e.py` | a multi-language fixture (11 of 14 findings compared exactly; the other 3 are lines where taint or Semgrep took the identity) and the real CLI against the real server |
+| `scan --local` (staged/changed/full; table, JSON, SARIF), `hook install/uninstall`, `[local]` extra; `/api/v1/meta` reports `engine.version` | `cli/src/cataphract_cli/local.py`, `commands/scan.py`, `commands/hook.py`, `cli/pyproject.toml` | `cli/tests/test_local.py` (a real commit blocked by the installed hook), live check on Windows |
+| Old checker: `secrets` uses the engine (`scan_text`), its own signature list is gone; `deps` unchanged | `integrations/cli/cataphract_check.py` | `tests/test_cli_check.py` |
+| **Security fix found by the new tests:** the AWS key signature captured only its prefix, so 16 characters of every key stayed in stored findings and all AWS keys hashed alike. Fixed in the signature; migration 8 masks stored findings, analyses, repository results and scan documents | `signatures.py`, `migrations._m8_scrub_aws_key_remnants` | `test_engine_parity.py`, engine tests |
+
+Results: 433 backend tests pass on SQLite and on PostgreSQL 16 (8 new in phase C); 49 engine and CLI tests pass on
+Windows with Python 3.10. A faster run exposed a test-isolation gap: the app's in-memory rate limiters were shared by
+every test, so quick suites crossed the 120-per-minute anonymous limit and later sign-in tests got 429.
+`tests/conftest.py` now resets them before each test; the product limit is unchanged.
+
+Deviations from the design:
+- **No PyPI release yet:** the `local` extra names `cataphract-engine`, which CI and developers install from
+  `packages/engine` (phase F publishes both packages).
+- **No server version check in local mode:** a pre-commit hook must work offline, so `scan --local` never contacts the
+  server. `/api/v1/meta` reports the server's engine version for a later `auth status` comparison.
+- **`integrations/cli/cataphract_check.py` is rebuilt, not retired:** its OSV dependency check has no local-engine
+  equivalent yet, so that part (and its separate OSV client, the remaining P8 item) stays until local dependency
+  scanning exists.
+- **Local and server identities differ where the server's taint tracer or Semgrep also reports a line:** merging keeps
+  the first engine's fingerprint, and changing that would re-key every stored finding. Documented in
+  `cataphract_engine.local` and asserted by the parity tests.
+- **`cataphract:allow` now also suppresses on the server.**
+
+Not verified yet: the Docker image with the copied engine (Docker was not run in this phase); the hook and local scan
+on macOS and Linux (the tests run there in CI, which has not run yet); a real `pipx install 'cataphract[local]'`
+(the packages are not published).
+
+Next: phase D (investigation and hybrid remediation: `investigate_code.py`, remediation for code findings and snapshot
+sources, `autonomy.py` tiers, approvals, apply grants, CLI `investigate` and `fix`).

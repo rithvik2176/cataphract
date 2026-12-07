@@ -1,5 +1,34 @@
 # Changelog
 
+## 2026-12-07: Phase 4C, one engine and local scanning
+
+### Added
+- `cataphract scan --local` (with `--staged`, `--changed` or `--full`): rules, secrets and IaC on the developer's
+  machine. No server, no sign-in, nothing uploaded. JSON and SARIF output.
+- `cataphract hook install | uninstall`: a git pre-commit hook running `scan --staged --local`. It never overwrites a
+  hook it did not install and defers to hook managers (`core.hooksPath`).
+- `packages/engine` (`cataphract-engine`): the static-analysis engine shared by the server and the CLI (`cataphract[local]`).
+  `/api/v1/meta` reports the server's engine version.
+
+### Security
+- **Fixed: AWS access keys were only partly masked.** The signature captured just the `AKIA`/`ASIA` prefix, so code and
+  secret findings kept the key's other 16 characters, every AWS key got the same hash (several keys in one file
+  reported once; the git-history scan missed a deleted key while any AWS key remained), and the web check's evidence
+  showed only `****` for the key. Keys are now masked to their last four characters. Migration 8 masks what was stored
+  before. AWS secret findings get new fingerprints, so their next complete analysis closes the old index entries and
+  opens new ones.
+- Git-history secret scanning no longer runs text-conversion drivers (`--no-textconv`).
+
+### Changed
+- The engine modules moved from `backend/app/codeintel/{sast,secrets_scan,iac,code_findings}.py` and
+  `backend/app/checks/signatures.py` to `packages/engine`. The old import paths remain as aliases of the same modules.
+- A line marked `cataphract:allow` is now also ignored by the server's secret scan (it already ignored
+  `cataphract: ignore`, `gitleaks:allow` and `nosec`), so the old pre-commit checker's marker keeps working.
+- `integrations/cli/cataphract_check.py` detects secrets with the shared engine instead of its own signature list.
+  Its dependency check is unchanged.
+- The Docker image copies `packages/engine/src`; CI installs the engine and tests it on every OS and Python version
+  in the CLI matrix.
+
 ## 2026-12-07: Phase 4B, scanning and findings from the CLI
 
 ### Added

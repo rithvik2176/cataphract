@@ -19,8 +19,8 @@ RANK = {s: i for i, s in enumerate(SEVERITIES)}
 def finding_line(f: Dict) -> str:
     loc = f"{f.get('file')}:{f.get('line')}" if f.get("file") else (f.get("location") or {}).get("url") or ""
     tag = {"new": "  [new]", "reopened": "  [reopened]"}.get(f.get("baseline") or "", "")
-    fid = (f.get("id") or "")[:14]
-    return f"  {f.get('severity', ''):<8} {fid:<14} {loc}  {f.get('title', '')}{tag}"
+    fid = f"{(f.get('id') or '')[:14]:<14} " if f.get("id") else ""  # local findings have no server ID
+    return f"  {f.get('severity', ''):<8} {fid}{loc}  {f.get('title', '')}{tag}"
 
 
 def wait_for(api, aid: str, wait_s: float, quiet: bool) -> Dict:
@@ -56,18 +56,19 @@ def gating(findings: List[Dict], scope: str) -> List[Dict]:
 @click.option("--wait-timeout", default=900, show_default=True, help="Seconds to wait before exiting with code 6.")
 @click.option("--format", "fmt", type=click.Choice(["table", "json", "sarif"]), default="table", show_default=True)
 @click.option("--output", type=click.Path(dir_okay=False, writable=True), help="Write the json or sarif result to this file.")
-@click.option("--local", is_flag=True, help="Scan on this machine only (not available yet: arrives with the local engine).")
+@click.option("--local", is_flag=True, help="Scan on this machine only: no server, no sign-in, nothing uploaded (rules, secrets, IaC).")
 @click.option("--project", "project_flag", metavar="ID", help="Project ID (default: from the project file).")
 @click.pass_obj
 def scan(c, mode, base, fail_on, wait, wait_timeout, fmt, output, local, project_flag):
-    """Upload the code in scope (per the project's consent) and analyse it on the server."""
-    if local:
-        raise CliError("Local scanning is not available in this release (it arrives with the local engine). Run without --local.", USAGE)
+    """Analyse the code in scope: on the server (uploading what the project's consent allows), or with --local on
+    this machine only."""
     mode = mode or "changed"
     if c.json_out:
         fmt = "json"
     if output and fmt == "table":
         raise CliError("--output needs --format json or sarif", USAGE)
+    if local:
+        return _local(c, mode, base, fail_on, fmt, output)
     _, pdata, pid = current(c, project_flag=project_flag)
     root = safe_git.toplevel()
     api = c.api()
@@ -121,6 +122,41 @@ def scan(c, mode, base, fail_on, wait, wait_timeout, fmt, output, local, project
         if bad:
             if not quiet:
                 click.echo(f"{len(bad)} finding(s) at or above {fail_on}: failing (exit {FINDINGS}).", err=True)
+            raise SystemExit(FINDINGS)
+
+
+def _local(c, mode, base, fail_on, fmt, output):
+    """--local: the shared engine on this machine. Every finding counts for --fail-on (there is no server baseline)."""
+    import json
+
+    from .. import local as local_scan
+    from ..config import find_project_file, read_project
+    from .project import detect
+    root = safe_git.toplevel()
+    pf = find_project_file()
+    exclude = read_project(pf).get("exclude") if pf else None  # only narrows what is read; no server is contacted
+    res = local_scan.run(root, mode, base or detect(root)["default_branch"], exclude)
+    sel = res.pop("_selection")
+    findings = res["findings"]
+    if fmt == "sarif":
+        from cataphract_engine.sarif import code_sarif
+        _emit(code_sarif(findings), output)
+    elif fmt == "json":
+        _emit(json.dumps(res, indent=2, sort_keys=True, default=str), output)
+    else:
+        for reason, paths in sorted(sel.skipped.items()):
+            click.echo(f"  skipped {len(paths)} {reason}: {', '.join(paths[:3])}{' ...' if len(paths) > 3 else ''}", err=True)
+        click.echo(f"Local scan ({mode}, engine {res['engine_version']}): {res['files_scanned']} file(s), "
+                   f"{len(findings)} finding(s). Rules, secrets and IaC only; `cataphract scan` adds taint analysis on the server.")
+        for f in findings:
+            click.echo(finding_line(f))
+    if fail_on != "none":
+        bad = [f for f in findings if RANK.get(f.get("severity"), 9) <= RANK[fail_on]]
+        if bad:
+            if fmt == "table":
+                click.echo(f"{len(bad)} finding(s) at or above {fail_on}: failing (exit {FINDINGS}). To accept a rule or "
+                           "secret finding, add `cataphract: ignore` to that line; to skip a hook once, `git commit --no-verify`.",
+                           err=True)
             raise SystemExit(FINDINGS)
 
 

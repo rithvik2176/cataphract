@@ -167,6 +167,12 @@ class CodeIntel:
                 "dependency_graph": self.graph.summary()}
 
 
+def _server_git(args, cwd, timeout) -> str:
+    """The engine's history pass runs git through the server's hardened runner (repos/gitops.py)."""
+    from ..repos import gitops
+    return gitops.run(args, cwd=cwd, timeout=timeout, check=False).stdout or ""
+
+
 def analyze_tree(root: Path, options: Optional[Dict] = None, commit: Optional[str] = None, branch: Optional[str] = None) -> Dict:
     """Summarise a source tree and run the code security scan (code_findings.py) on it. The tree is a server-side
     worktree or an extracted CLI snapshot; nothing in it is executed. options: history (git-history secrets; needs a
@@ -180,7 +186,7 @@ def analyze_tree(root: Path, options: Optional[Dict] = None, commit: Optional[st
     from . import code_findings
     try:
         cf = code_findings.build(ci, root, history=bool(options.get("history")), custom_rules=options.get("custom_rules"),
-                                 previous=options.get("previous"))
+                                 previous=options.get("previous"), git=_server_git)
     except Exception as e:  # the code scan never breaks code intelligence
         cf = {"findings": [], "summary": code_findings.summarize([]), "diff": {}, "errors": [f"{type(e).__name__}: {e}"[:200]]}
     cf["analyzed_at"], cf["commit"], cf["branch"] = s["analyzed_at"], commit, branch

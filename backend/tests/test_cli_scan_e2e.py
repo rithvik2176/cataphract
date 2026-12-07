@@ -156,7 +156,25 @@ def test_project_file_excludes_narrow_the_upload(env, repo):
     assert r.exit_code == 0 and "excluded by the project file" in r.output, r.output
 
 
-def test_scan_without_a_project_or_with_local_is_a_usage_error(env, repo):
+def test_server_scan_needs_a_project_but_local_scan_does_not(env, repo):
     assert run("scan").exit_code == 2
+    r = run("scan", "--local", "--fail-on", "none")          # phase C: no project, no upload
+    assert r.exit_code == 0 and "Local scan (changed" in r.output and "app.py" in r.output, r.output
+    assert not [a for a in store.audit_list(env["org"]) if a["action"] == "snapshot.uploaded"]
+
+
+def test_local_and_server_scans_report_the_same_fingerprints(env, repo):
+    """The same change, scanned on this machine and on the server: every finding the local engines can make has the
+    same fingerprint in both (the server adds taint findings on top)."""
+    (repo / "keys.py").write_bytes(('import jwt\nTOKEN = "ghp_' + "d" * 36 + '"\n'
+                                    'def v(t):\n    return jwt.decode(t, options={"verify_signature": False})\n').encode())
+    git(repo, "add", "keys.py")
+    git(repo, "commit", "-q", "-m", "keys")
     assert run("project", "init", "--yes").exit_code == 0
-    assert run("scan", "--local").exit_code == 2
+    local = json.loads(run("scan", "--local", "--format", "json", "--fail-on", "none").output)["findings"]
+    server = json.loads(run("scan", "--format", "json", "--fail-on", "none").output)["result"]["findings"]
+    local_engines = {"rules", "secrets", "iac"}
+    shared = {f["fingerprint"] for f in server if set(f["engines"]) <= local_engines}
+    assert len(shared) >= 2 and shared <= {f["fingerprint"] for f in local}  # the secret and the JWT rule at least
+    assert {f["fingerprint"] for f in local} - shared <= {f["fingerprint"] for f in local
+                                                          if (f["file"], f["line"]) in {(s["file"], s["line"]) for s in server}}

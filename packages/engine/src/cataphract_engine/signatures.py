@@ -37,7 +37,9 @@ PATH_DISCLOSURE = re.compile(
     r"/(?:var/www|home/[\w.-]+|usr/local/(?:lib|www)|srv|opt/[\w.-]+|app)/[\w./-]{3,120}\.(?:php|py|rb|js|ts|java|go|cs|jsp|aspx?))")
 
 SECRETS = {
-    "AWS access key ID": re.compile(r"\b(AKIA|ASIA)[0-9A-Z]{16}\b"),
+    # No capturing group: callers treat group 1 as the secret value (see Generic credential assignment), and a group
+    # around the prefix made them mask and hash only "AKIA" while the rest of the key stayed in the finding.
+    "AWS access key ID": re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
     "Google API key": re.compile(r"\bAIza[0-9A-Za-z_\-]{35}\b"),
     "Private key": re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----"),
     "Slack token": re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{10,}\b"),

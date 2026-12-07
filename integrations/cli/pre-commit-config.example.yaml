@@ -1,14 +1,17 @@
-# Using the pre-commit framework (https://pre-commit.com)? Copy cataphract_check.py into your repository, for example
-# as tools/cataphract_check.py, and merge this into your .pre-commit-config.yaml.
-# Without pre-commit, run `python cataphract_check.py install-hook` instead.
+# Using the pre-commit framework (https://pre-commit.com)? Merge this into your .pre-commit-config.yaml.
+# Without pre-commit, run `cataphract hook install` instead.
+#
+# The secret, rule and IaC check is the Cataphract CLI's local scan (pipx install 'cataphract[local]'): the same
+# engine as the server, on this machine only. The dependency check is cataphract_check.py: copy it into your
+# repository, for example as tools/cataphract_check.py.
 repos:
   - repo: local
     hooks:
-      - id: cataphract-secrets
-        name: Cataphract secret check
-        entry: python tools/cataphract_check.py secrets
+      - id: cataphract-local
+        name: Cataphract local scan (rules, secrets, IaC)
+        entry: cataphract scan --staged --local
         language: system
-        pass_filenames: true
+        pass_filenames: false
       - id: cataphract-deps
         name: Cataphract dependency check
         entry: python tools/cataphract_check.py deps

@@ -75,25 +75,36 @@ anyone. The gate response carries the comment as `comment_markdown`, plus `new`,
 
 ## Pre-commit hook and CLI
 
-`integrations/cli/cataphract_check.py` is a single-file tool (Python 3.8+, no dependencies) that catches problems
-before they're committed:
-
-- **Secrets:** AWS, Google, GitHub, GitLab, npm, Stripe, Slack, SendGrid, Twilio, Anthropic and OpenAI keys, private
-  keys and credentials assigned in code. It checks the staged version of each file, and samples are masked in the
-  output. Add `cataphract:allow` to a line to accept it.
-- **Vulnerable dependencies:** `requirements*.txt`, `package-lock.json`, `poetry.lock`, `Pipfile.lock` and
-  `Cargo.lock` are checked against OSV, with the version to upgrade to. Only package names and versions are sent;
-  if OSV can't be reached, the commit isn't blocked.
+The Cataphract CLI scans staged changes on your machine with the same engine the server uses (rules for every
+supported language, secrets and IaC), so a finding has the same fingerprint locally and in the console. It needs no
+account and sends nothing anywhere:
 
 ```
-python cataphract_check.py install-hook      # git pre-commit hook (won't replace an existing hook without --force)
-python cataphract_check.py secrets --all-files
+pipx install 'cataphract[local]'
+cataphract hook install              # git pre-commit hook: cataphract scan --staged --local
+cataphract scan --staged --local     # the same check by hand; --format sarif|json, --fail-on SEV
+```
+
+The hook blocks the commit when a finding is at or above `--fail-on` (default `high`); `git commit --no-verify` skips
+it once and `cataphract hook uninstall` removes it. It never replaces a hook it did not install, and in repositories
+that use a hooks manager (`core.hooksPath`, for example husky or lefthook) it prints the command to add there. Add
+`cataphract: ignore` to a line to accept a rule or secret finding. Taint analysis, git-history secrets and dependency
+advisories need the server: `cataphract scan` (see `cli/README.md`).
+
+### Dependency check (`cataphract_check.py`)
+
+`integrations/cli/cataphract_check.py` remains for checking lockfiles before commit, which the local engine does not
+do yet: `requirements*.txt`, `package-lock.json`, `poetry.lock`, `Pipfile.lock` and `Cargo.lock` are checked against
+OSV, with the version to upgrade to. Only package names and versions are sent; if OSV can't be reached, the commit
+isn't blocked. Its `secrets` command now uses the shared engine (install `cataphract-engine`, or run it from a
+Cataphract checkout), so its secret signatures are the server's.
+
+```
 python cataphract_check.py deps requirements.txt
+python cataphract_check.py secrets --all-files     # needs cataphract-engine
 ```
 
-A non-zero exit blocks the commit; `git commit --no-verify` skips the hook once. For the pre-commit framework, see
-`integrations/cli/pre-commit-config.example.yaml`. The tool runs entirely on your machine and needs no Cataphract
-account.
+For the pre-commit framework, see `integrations/cli/pre-commit-config.example.yaml`.
 
 ### GitLab CI
 

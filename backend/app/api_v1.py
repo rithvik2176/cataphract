@@ -42,6 +42,11 @@ def session_only(request: Request) -> security.Principal:
 
 
 # ------------------------------------------------------------------ meta
+def _engine_version() -> str:
+    import cataphract_engine
+    return cataphract_engine.ENGINE_VERSION
+
+
 @router.get("/meta")
 def meta():
     from .main import app
@@ -49,7 +54,9 @@ def meta():
             "auth": {"device_flow": True, "scopes": list(cli_auth.SCOPES)},
             # What this server implements of the CLI API, so an older server can tell a newer CLI what it lacks.
             "features": {"projects": True, "scanning": True, "findings": True, "remediation": False, "verification": False,
-                         "local_engine": False},
+                         "local_engine": True},
+            # The engine this server analyses with. A CLI whose local engine differs may report different findings.
+            "engine": {"version": _engine_version()},
             "snapshots": {"format": "tar.gz", "manifest": snapshots.MANIFEST_NAME, "max_compressed": snapshots.MAX_COMPRESSED,
                           "max_uncompressed": snapshots.MAX_UNCOMPRESSED, "max_files": snapshots.MAX_FILES,
                           "max_file": snapshots.MAX_FILE}}

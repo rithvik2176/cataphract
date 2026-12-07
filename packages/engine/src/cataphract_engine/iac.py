@@ -259,7 +259,10 @@ def scan_terraform(text: str, file: str) -> List[Dict]:
 
 # ================================================================== YAML: CloudFormation, Kubernetes, compose
 def _yaml_docs(text: str) -> List[dict]:
-    import yaml
+    try:
+        import yaml
+    except ImportError:  # PyYAML is optional for the engine: without it only YAML-based checks are skipped
+        return []
 
     class Loader(yaml.SafeLoader):
         pass

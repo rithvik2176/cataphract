@@ -29,6 +29,8 @@ RUN useradd --system --uid 10001 --home-dir /data --shell /usr/sbin/nologin cata
 
 WORKDIR /app
 COPY --chown=root:root backend /app/backend
+# The shared analysis engine; backend/app/__init__.py puts it on sys.path (no install step).
+COPY --chown=root:root packages/engine/src /app/packages/engine/src
 COPY --chown=root:root frontend /app/frontend
 
 ENV PATH="/opt/venv/bin:$PATH" \

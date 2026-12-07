@@ -11,7 +11,7 @@ import io
 import json
 import tarfile
 from dataclasses import dataclass
-from typing import Dict, List
+from typing import Dict, Iterator, List, Tuple
 
 from ..exitcodes import USAGE, CliError
 from .scope import MAX_FILE, Selection
@@ -34,24 +34,31 @@ def _info(name: str, size: int) -> tarfile.TarInfo:
     return ti
 
 
+def contents(sel: Selection) -> Iterator[Tuple[str, bytes]]:
+    """(path, bytes) for every selected file that is readable, small enough and text. Skips are recorded on `sel`.
+    Used for uploads and for local scans, so both see exactly the same files."""
+    for path in sel.upload:
+        try:
+            data = sel.read(path)
+        except (OSError, KeyError):
+            sel.skip("unreadable", path)
+            continue
+        if len(data) > MAX_FILE:
+            sel.skip(f"larger than {MAX_FILE // 1000} kB", path)
+            continue
+        if b"\0" in data[:8192]:
+            sel.skip("binary", path)
+            continue
+        yield path, data
+
+
 def build(sel: Selection) -> Snapshot:
     buf = io.BytesIO()
     manifest: List[Dict] = []
     total = 0
     included: List[str] = []
     with gzip.GzipFile(fileobj=buf, mode="wb", mtime=0) as gz, tarfile.open(fileobj=gz, mode="w", format=tarfile.PAX_FORMAT) as tf:
-        for path in sel.upload:
-            try:
-                data = sel.read(path)
-            except (OSError, KeyError):
-                sel.skip("unreadable", path)
-                continue
-            if len(data) > MAX_FILE:
-                sel.skip(f"larger than {MAX_FILE // 1000} kB", path)
-                continue
-            if b"\0" in data[:8192]:
-                sel.skip("binary", path)
-                continue
+        for path, data in contents(sel):
             tf.addfile(_info(path, len(data)), io.BytesIO(data))
             manifest.append({"path": path, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
             included.append(path)
