@@ -144,17 +144,23 @@ def remove_worktree(clone: Path, path: Path, branch: Optional[str] = None):
             run(["branch", "-D", branch], cwd=clone, check=False)
 
 
+# What running a project's tests leaves in a job's copy. Never part of a fix: excluded from every diff and commit, so a
+# patch cannot pick up bytecode or caches, whatever the test tooling wrote.
+ARTIFACTS = ["--", ".", ":(exclude,glob)**/__pycache__/**", ":(exclude,glob)**/*.py[co]", ":(exclude,glob)**/.pytest_cache/**",
+             ":(exclude).cataphract-junit.xml"]
+
+
 def diff(worktree: Path, base_ref: str = "HEAD") -> str:
-    run(["add", "-A", "--intent-to-add", "."], cwd=worktree, check=False)
-    return run(["diff", base_ref], cwd=worktree).stdout
+    run(["add", "-A", "--intent-to-add", *ARTIFACTS], cwd=worktree, check=False)
+    return run(["diff", base_ref, *ARTIFACTS], cwd=worktree).stdout
 
 
 def diff_stat(worktree: Path, base_ref: str = "HEAD") -> str:
-    return run(["diff", "--stat", base_ref], cwd=worktree).stdout
+    return run(["diff", "--stat", base_ref, *ARTIFACTS], cwd=worktree).stdout
 
 
 def changed_files(worktree: Path, base_ref: str = "HEAD") -> List[str]:
-    out = run(["diff", "--name-only", base_ref], cwd=worktree).stdout
+    out = run(["diff", "--name-only", base_ref, *ARTIFACTS], cwd=worktree).stdout
     return [l.strip() for l in out.splitlines() if l.strip()]
 
 
@@ -164,8 +170,7 @@ def reset_hard(worktree: Path):
 
 
 def commit(worktree: Path, message: str):
-    run(["add", "-A"], cwd=worktree)
-    run(["reset", "-q", "--", ".cataphract-junit.xml"], cwd=worktree, check=False)
+    run(["add", "-A", *ARTIFACTS], cwd=worktree)
     run(["-c", "user.name=Cataphract", "-c", "user.email=cataphract-bot@users.noreply.localhost",
          "commit", "-m", message, "--no-verify"], cwd=worktree)
 

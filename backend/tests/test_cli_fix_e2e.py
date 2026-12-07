@@ -21,6 +21,8 @@ SECRET = 'GITHUB = "ghp_' + "f" * 36 + '"\n'
 
 @pytest.fixture()
 def repo(env, monkeypatch):
+    from app.remediation import testing
+    monkeypatch.setattr(testing, "sandbox_mode", lambda: "disabled")  # same on CI (Docker) and developer machines
     r = env["tmp"] / "shop"
     r.mkdir()
     git(r, "init", "-q", "-b", "main")

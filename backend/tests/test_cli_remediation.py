@@ -38,6 +38,10 @@ def run_inline(coro):
 
 @pytest.fixture()
 def lab(monkeypatch):
+    # Same behaviour on every machine: CI runners have Docker, developer machines often do not. The sandboxed path has
+    # its own test (test_sandbox_build_artifacts_never_enter_the_patch).
+    from app.remediation import testing
+    monkeypatch.setattr(testing, "sandbox_mode", lambda: "disabled")
     monkeypatch.setattr(analysis_service, "dispatch", lambda org, aid: run_inline(analysis_service.run(org, aid)))
     monkeypatch.setattr(orchestrator.background, "spawn", run_inline)
     org = make_org()
@@ -211,3 +215,25 @@ def test_autonomous_mode_no_longer_publishes_medium_fixes(monkeypatch):
 def test_meta_says_whether_low_tier_is_possible():
     meta = cli().get("/api/v1/meta").json()
     assert meta["features"]["remediation"] is True and meta["features"]["sandbox"] in (True, False)
+
+
+def test_sandbox_build_artifacts_never_enter_the_patch(lab, monkeypatch):
+    """Regression (CI on GitHub, where Docker exists): Python inside the sandbox wrote __pycache__ into the job's copy,
+    the diff picked the .pyc files up, and the review rejected the fix as changing unrelated (binary) files."""
+    from app.remediation import testing
+
+    def fake_run(root, framework, select=None):  # what a real containerised pytest run leaves behind
+        for rel in ("__pycache__/app.cpython-312.pyc", "tests/__pycache__/conftest.cpython-312.pyc", ".pytest_cache/v/cache/nodeids"):
+            p = root.joinpath(*rel.split("/"))
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b"\x00\x01binary")
+        vulnerable = 'f"SELECT' in (root / "app.py").read_text()  # the generated test fails before the fix, passes after
+        return {"ran": True, "ok": not vulnerable, "mode": "docker", "summary": "1 failed" if vulnerable else "1 passed",
+                "cases": {"tests/t.py::test_x": "failed" if vulnerable else "passed"}}
+    monkeypatch.setattr(testing, "run_tests", fake_run)
+    sqli = next(f for f in analyse(lab, {"app.py": SQLI}) if "taint" in f["engines"])
+    job, _ = start(lab, sqli["id"], {"app.py": SQLI})
+    assert job["status"] == "ready", (job.get("outcome"), job.get("review"), job["patch"])
+    assert job["patch"]["files"] == ["app.py"]
+    diff = lab["cli"].get(f"/api/v1/remediations/{job['id']}/patch", headers=lab["h"]).text
+    assert "__pycache__" not in diff and ".pytest_cache" not in diff and "Binary" not in diff

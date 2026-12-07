@@ -190,8 +190,11 @@ def run_tests(root: Path, framework: str, select: Optional[List[str]] = None) ->
 def _sandbox_cmd(network: str, root: Path, image: str, inner: str, extra: List[str], src_ro: bool = False) -> List[str]:
     """docker run for repository code: resource limits, no privilege escalation, and an explicit network mode
     ("none" whenever repository code executes)."""
+    # PYTHONDONTWRITEBYTECODE must be set inside the container: `docker run` does not inherit the host's environment,
+    # and bytecode written into the mounted copy would end up in the patch.
     return ["docker", "run", "--rm", "--network", network, "--cpus", "2", "--memory", "2g", "--pids-limit", "512",
-            "--security-opt", "no-new-privileges", "-v", f"{root}:/src" + (":ro" if src_ro else ""), *extra, "-w", "/src",
+            "--security-opt", "no-new-privileges", "-e", "PYTHONDONTWRITEBYTECODE=1",
+            "-v", f"{root}:/src" + (":ro" if src_ro else ""), *extra, "-w", "/src",
             image, "sh", "-c", inner]
 
 
@@ -210,8 +213,10 @@ def _junit(path: Path) -> Dict[str, str]:
             name = f"{tc.get('classname')}::{tc.get('name')}"
             status = "passed"
             for child in tc:
-                if child.tag in ("failure", "error"):
+                if child.tag == "failure":
                     status = "failed"
+                elif child.tag == "error":  # could not run (collection, import, fixture error): not the same as failing
+                    status = "error"
                 elif child.tag == "skipped":
                     status = "skipped"
             out[name] = status

@@ -41,6 +41,15 @@
   must match exactly, and nothing is written unless every file matches.
 - Fix branches are named from sanitised finding data (dependency fingerprints contain characters git rejects).
 
+### Fixed
+- Patches made where the test sandbox runs (Docker) were rejected: Python inside the container wrote `__pycache__`
+  into the job's copy (`docker run` does not inherit the host's `PYTHONDONTWRITEBYTECODE`), the `.pyc` files entered
+  the diff, and the review refused the change. The variable is now set inside the container, and bytecode, pytest
+  caches and the JUnit report are excluded from every job diff and commit.
+- A generated regression test that could not run at all (for example, a dependency missing from the sandbox) was
+  recorded as "does not prove the fix" and the patch was rolled back. It is now inconclusive: the fix is not rolled
+  back, but it still cannot be low risk. Test errors are recorded separately from failures.
+
 ## 2026-12-07: Phase 4C, one engine and local scanning
 
 ### Added

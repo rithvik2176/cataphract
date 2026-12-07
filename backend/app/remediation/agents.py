@@ -334,8 +334,16 @@ class TestEngineer:
         before = (base.get("generated_before") or {})
         after = out.get("generated_after") or {}
         if gen and before.get("ran") and after.get("ran"):
-            out["fix_verified"] = (not before.get("ok")) and bool(after.get("ok"))
-            c.log("tests", f"Regression test before fix: {'FAIL' if not before.get('ok') else 'pass'}; after fix: {'pass' if after.get('ok') else 'FAIL'}.")
+            bc, ac = before.get("cases") or {}, after.get("cases") or {}
+            if not bc or not ac or "error" in bc.values() or "error" in ac.values():
+                # The test never executed (e.g. the app's dependencies are not installable in the sandbox): that proves
+                # nothing either way, so it is neither evidence for the fix nor a reason to roll the patch back.
+                out["fix_verified_inconclusive"] = ("The generated regression test could not run in the sandbox (collection or "
+                                                    "import error, often a dependency that is not declared); it proves nothing.")
+                c.log("tests", out["fix_verified_inconclusive"])
+            else:
+                out["fix_verified"] = (not before.get("ok")) and bool(after.get("ok"))
+                c.log("tests", f"Regression test before fix: {'FAIL' if not before.get('ok') else 'pass'}; after fix: {'pass' if after.get('ok') else 'FAIL'}.")
         c.log("tests", "Static checks: " + ", ".join(f"{s['check']}={'ok' if s['ok'] else 'FAIL'}" for s in out["static"]))
         if out["quality"]:
             c.log("tests", "Lint/type checks (issues introduced by the patch): " + ", ".join(
@@ -436,7 +444,7 @@ class RegressionAnalyst:
         issues, notes = [], []
         b, a = base.get("baseline") or {}, after.get("post") or {}
         if b.get("ran") and a.get("ran"):
-            broke = [t for t, s in b.get("cases", {}).items() if s == "passed" and a.get("cases", {}).get(t) == "failed"]
+            broke = [t for t, s in b.get("cases", {}).items() if s == "passed" and a.get("cases", {}).get(t) in ("failed", "error")]
             if broke:
                 issues.append(f"{len(broke)} previously passing test(s) now fail: " + ", ".join(broke[:6]))
             if not b.get("cases") and b.get("ok") and not a.get("ok"):
