@@ -172,6 +172,7 @@ def approve(p: security.Principal, job_id: str, draft: bool = True, ip: str = ""
     snapshot_source = (doc.get("source") or {}).get("kind") == "snapshot"
     if snapshot_source or not publish:
         doc["status"] = doc["phase"] = "approved"
+        doc["outcome"] = f"Approved by {p.email}. The patch can be applied with an apply grant (`cataphract fix --job {doc['id']}`)."
         doc.setdefault("events", []).append({"t": time.time(), "agent": "orchestrator", "level": "info",
                                              "msg": f"Approved by {p.email}; the patch can now be applied with an apply grant."})
         store.save_job(doc)

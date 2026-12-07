@@ -453,7 +453,11 @@ class RegressionAnalyst:
         else:
             notes.append("Behavioural regression testing was not possible: " + (b.get("reason") or a.get("reason") or "no test framework detected") + ".")
         if after.get("fix_verified") is False:
-            issues.append("Generated security regression test does not show the fix (it must fail before and pass after).")
+            # Not a regression: a generated test that fails after the patch too (or passes before it) often fails for
+            # reasons of its own (an app that needs a database or fixtures). Whether the weakness is gone is the security
+            # review's re-trace; an unproven fix is never low risk (autonomy.post_patch), so a person decides.
+            notes.append("The generated regression test did not demonstrate the fix (it must fail before and pass after); "
+                         "the fix is unproven, not reverted.")
         for s in after.get("static", []):
             if not s["ok"]:
                 issues.append(f"{s['check']} failed for {s['file']}: {s.get('detail', '')[:200]}")

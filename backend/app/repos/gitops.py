@@ -150,6 +150,25 @@ ARTIFACTS = ["--", ".", ":(exclude,glob)**/__pycache__/**", ":(exclude,glob)**/*
              ":(exclude).cataphract-junit.xml"]
 
 
+def untracked(worktree: Path) -> set:
+    """Untracked files (respecting .gitignore), as repository-relative paths."""
+    out = run(["ls-files", "--others", "--exclude-standard", "-z"], cwd=worktree, check=False).stdout
+    return {p for p in out.split("\0") if p}
+
+
+def remove_new_files(worktree: Path, before: set, keep: Optional[set] = None) -> list:
+    """Delete untracked files that appeared since `before` (what a test run created: databases, reports, caches), so
+    only the Engineer's change can become the patch. Paths outside the worktree are never touched."""
+    root = worktree.resolve()
+    gone = []
+    for rel in sorted(untracked(worktree) - before - (keep or set())):
+        p = (worktree / rel).resolve()
+        if root in p.parents and p.is_file():
+            p.unlink()
+            gone.append(rel)
+    return gone
+
+
 def diff(worktree: Path, base_ref: str = "HEAD") -> str:
     run(["add", "-A", "--intent-to-add", *ARTIFACTS], cwd=worktree, check=False)
     return run(["diff", base_ref, *ARTIFACTS], cwd=worktree).stdout

@@ -49,6 +49,12 @@
 - A generated regression test that could not run at all (for example, a dependency missing from the sandbox) was
   recorded as "does not prove the fix" and the patch was rolled back. It is now inconclusive: the fix is not rolled
   back, but it still cannot be low risk. Test errors are recorded separately from failures.
+- Files a test run creates (a SQLite database the app opens, reports) entered the patch and made the review reject the
+  fix. They are now removed after every test run, so only the Engineer's change can become the patch.
+- A generated regression test that fails both before and after the patch (for example, because the app needs a
+  database the test does not set up) no longer rolls the fix back. The security review's re-trace decides whether the
+  weakness is gone; the fix is marked unproven, so it stays medium risk and needs an approval.
+- An approved job's summary now says it was approved, instead of still saying it awaits approval.
 
 ## 2026-12-07: Phase 4C, one engine and local scanning
 

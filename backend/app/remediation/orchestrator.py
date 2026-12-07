@@ -158,7 +158,9 @@ class JobManager:
                 return
 
             self._phase(doc, "testing", "tests")
+            before_run = gitops.untracked(wt)
             base_tests = agents.TestEngineer().baseline(ctx, finding, analysis, explore)
+            self._drop_test_output(doc, wt, before_run)
 
             self._phase(doc, "patching", "engineer")
             patch = agents.Engineer().run(ctx, finding, analysis)
@@ -188,7 +190,10 @@ class JobManager:
 
             self._phase(doc, "testing")
             doc["agents"]["tests"]["status"] = "running"
+            before_run = gitops.untracked(wt)
             after = agents.TestEngineer().after(ctx, base_tests, changed)
+            gen = (base_tests.get("generated") or {}).get("path")
+            self._drop_test_output(doc, wt, before_run, {gen} if gen else set())
             base_tests.pop("_gen_content", None)
             doc["tests"] = {**{k: v for k, v in base_tests.items()}, **after}
             doc["patch"]["diff"] = gitops.diff(wt)
@@ -260,6 +265,14 @@ class JobManager:
         post = t.get("post") or {}
         parts.append(post.get("summary") or post.get("reason") or "")
         return "; ".join(p for p in parts if p)
+
+    def _drop_test_output(self, doc, wt, before: set, keep: Optional[set] = None):
+        """Running a project's tests creates files (SQLite databases, reports, caches). They are not part of the fix and
+        must never reach the patch, the review or the commit."""
+        gone = gitops.remove_new_files(wt, before, keep)
+        if gone:
+            self._log(doc, "tests", f"Removed {len(gone)} file(s) the test run created: {', '.join(gone[:5])}"
+                                    + (" ..." if len(gone) > 5 else ""))
 
     @staticmethod
     def _snapshot(doc) -> bool:

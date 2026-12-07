@@ -743,6 +743,15 @@ on macOS and Linux (the tests run there in CI, which has not run yet); a real `p
 | Dependency playbook: exact `requirements*.txt` pin bumped to the advisory's fixed version | `remediation/playbooks.bump_requirement` | same |
 | CLI `investigate`, `fix` (`--dry-run`, `--approve`, `--no-apply`, `--revert`, `--job`) and the strict patch applier | `cli/src/cataphract_cli/commands/fix.py`, `git/patch.py` | `cli/tests/test_patch.py`, `tests/test_cli_fix_e2e.py` (real CLI, server and git repository: investigate, refusal without approval, dry run, approve and apply, revert, a secret that never gets a patch, a fix refused on a different commit) |
 
+Live check on Windows against a local server over real HTTP, signed in through the console with Windows Credential
+Manager and all four scopes: consent `full`, `scan --full`, `investigate` (confirmed source, data flow, entry point),
+`fix` (stopped at medium risk, exit 4), `--dry-run`, `--approve` (approved, patch applied to the working tree, backup
+and records under `.git/cataphract/applied/`), `--revert` (original restored), and the console job page showing the
+tier and its reasons. It found two bugs that only appear when a project's tests really run, both fixed with tests:
+files the test run creates (the app's SQLite database) entered the patch and failed the review, and a generated
+regression test that failed both before and after the patch rolled the fix back. CI (where Docker exists) found a
+third: bytecode written inside the sandbox container entered the patch.
+
 Deviations from the design:
 - **The CLI does not use `git apply`.** With the repository's `.gitattributes` in effect, git can run filter drivers
   while it reads and writes files, and `--attr-source` / `GIT_ATTR_SOURCE` (the switch that ignores them) crashes

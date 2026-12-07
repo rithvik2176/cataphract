@@ -237,3 +237,28 @@ def test_sandbox_build_artifacts_never_enter_the_patch(lab, monkeypatch):
     assert job["patch"]["files"] == ["app.py"]
     diff = lab["cli"].get(f"/api/v1/remediations/{job['id']}/patch", headers=lab["h"]).text
     assert "__pycache__" not in diff and ".pytest_cache" not in diff and "Binary" not in diff
+
+
+def test_files_a_test_run_creates_stay_out_and_an_unproven_fix_is_not_reverted(lab, monkeypatch):
+    """Found in the live check: the app's tests created app.db (sqlite3.connect), which entered the diff and made the
+    review reject the fix; and the generated test failed before AND after (no table set up), which rolled the fix
+    back although the re-trace showed the injection gone. Now: test output is removed, and the fix is ready but
+    unproven, so it needs a person's approval."""
+    from app.remediation import testing
+
+    def fake_run(root, framework, select=None):
+        (root / "app.db").write_bytes(b"SQLite format 3\x00")
+        (root / "reports").mkdir(exist_ok=True)
+        (root / "reports" / "junit.txt").write_text("x")
+        return {"ran": True, "ok": False, "mode": "docker", "summary": "1 failed", "cases": {"tests/t.py::test_x": "failed"}}
+    monkeypatch.setattr(testing, "run_tests", fake_run)
+    sqli = next(f for f in analyse(lab, {"app.py": SQLI}) if "taint" in f["engines"])
+    job, _ = start(lab, sqli["id"], {"app.py": SQLI})
+    assert job["status"] == "ready", (job.get("outcome"), job.get("review"))
+    assert job["patch"]["files"] == ["app.py"] and job["tier"]["tier"] == "medium"
+    assert job["tests"]["fix_verified"] is False
+    assert any("did not prove the fix" in r for r in job["tier"]["reasons"])
+    diff = lab["cli"].get(f"/api/v1/remediations/{job['id']}/patch", headers=lab["h"]).text
+    assert "b/app.db" not in diff and "b/reports/" not in diff  # (app.db is named in the code itself)
+    doc = store.get_job(lab["org"], job["id"])
+    assert any("the fix is unproven" in n for n in doc["regression"]["notes"]) and not doc["regression"]["issues"]
