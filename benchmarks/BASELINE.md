@@ -11,9 +11,9 @@ Engine 0.1.0, model si-0.1, Semgrep off. Corpus: 51 source trees (25 twin cases 
 | F1 | 0.7411 |
 | Fixed twins with a false positive | 2 of 25 (8.0%), 2 findings |
 | False-positive traps triggered | 4 of 4 |
-| Demotion error | n/a (no demoting component yet) |
+| Demotion error | 0 |
 | Deterministic over 2 runs | yes |
-| Time (last run) | 0.25 s, 0.18 s per kLOC |
+| Time (last run) | 0.27 s, 0.19 s per kLOC |
 
 ## By weakness class
 
@@ -47,6 +47,22 @@ Engine 0.1.0, model si-0.1, Semgrep off. Corpus: 51 source trees (25 twin cases 
 | rules | 28 | 2 | 93.3% |
 | secrets | 3 | 0 | 100.0% |
 | taint | 17 | 4 | 81.0% |
+
+## Reachability (program model + reach v1)
+
+Computed at every expected-weakness label, whether or not a finding fired there.
+
+| Metric | Value | Target |
+|---|---|---|
+| Demotion error | 0 | 0 |
+| Reachable labels judged reachable | 100.0% | >= 95% |
+| Access level correct (public / authenticated / internal) | 100.0% | >= 90% |
+| Verdict equals the label | 100.0% of 57 | |
+| Verdicts with a witness | 100.0% | 100% |
+| Call sites resolved | 99.8% of 849 | >= 90% |
+| Time | 0.16 s | |
+
+Verdicts: {'reachable_authenticated': 8, 'reachable_public': 45, 'test_only': 1, 'unknown': 2, 'unreachable': 1}. Unresolved call reasons: {'higher-order call (a parameter or local variable)': 2}.
 
 ## Missed
 

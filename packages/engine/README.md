@@ -17,8 +17,13 @@ for f in result["findings"]:
 ```
 
 The package also carries the Python taint tracer (`pyindex`) and the security-intelligence records (`intel_schema`,
-`evidence`): evidence with checkable locators, assumptions and missing information for every finding. The CLI's local
-scan does not use them yet.
+`evidence`): evidence with checkable locators, assumptions and missing information for every finding. The tracer's
+sources, sanitizers and sinks are data, in `models/python.json`. On top of the tracer's index:
+
+- `ir` is the program model: call sites, entry points, and the authentication guards on each route (`guards`).
+- `reach` gives a reachability verdict for any file and line, with witness evidence.
+
+The CLI's local scan does not use them yet.
 
 Optional: `pip install 'cataphract-engine[yaml]'` enables the YAML-based infrastructure checks (CloudFormation,
 Kubernetes, docker-compose). Without it, only those checks are skipped.

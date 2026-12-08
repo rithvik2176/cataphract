@@ -1,0 +1,169 @@
+{
+  "language": "python",
+  "version": 1,
+  "about": "Framework model for the Python taint tracer (pyindex). Data, not code: sources, sanitizers, validator guards and sinks by vulnerability class. Change it and the benchmark gate shows what moved.",
+  "request_sources": [
+    "COOKIES",
+    "GET",
+    "META",
+    "POST",
+    "args",
+    "body",
+    "cookies",
+    "data",
+    "files",
+    "form",
+    "headers",
+    "json",
+    "params",
+    "path_params",
+    "query",
+    "query_params",
+    "values"
+  ],
+  "non_source_annotations": "\\b(Request|Response|BackgroundTasks|Session|AsyncSession|WebSocket|HTTPConnection|Connection)\\b",
+  "sanitizers_all": [
+    "UUID",
+    "abs",
+    "bool",
+    "float",
+    "hash",
+    "id",
+    "int",
+    "len",
+    "round"
+  ],
+  "sanitizers": {
+    "xss": [
+      "bleach.clean",
+      "cgi.escape",
+      "escape",
+      "html.escape",
+      "json.dumps",
+      "markupsafe.escape",
+      "quote",
+      "quote_plus",
+      "sanitize",
+      "strip_tags",
+      "tojson",
+      "urlencode"
+    ],
+    "cmdi": [
+      "pipes.quote",
+      "quote",
+      "shlex.quote"
+    ],
+    "path": [
+      "basename",
+      "os.path.basename",
+      "secure_filename",
+      "werkzeug.utils.secure_filename"
+    ],
+    "redirect": [
+      "is_safe_url",
+      "reverse",
+      "url_for",
+      "url_has_allowed_host_and_scheme"
+    ],
+    "sqli": []
+  },
+  "validator_guards": {
+    "pattern": "(?:^|[._])(?:is_)?(?:safe|valid|allowed|permitted|trusted)\\w*$|url_has_allowed_host_and_scheme|is_safe_url",
+    "classes": {
+      "redirect": "redirect|url|host|next",
+      "path": "path|file|name"
+    }
+  },
+  "clean_result_calls": [
+    "all",
+    "commit",
+    "connect",
+    "count",
+    "cursor",
+    "execute",
+    "executemany",
+    "exists",
+    "fetchall",
+    "fetchmany",
+    "fetchone",
+    "first",
+    "query"
+  ],
+  "sinks": {
+    "sqli": [
+      "execute",
+      "executemany",
+      "executescript",
+      "extra",
+      "mogrify",
+      "raw",
+      "read_sql",
+      "read_sql_query",
+      "text"
+    ],
+    "cmdi": [
+      "commands.getoutput",
+      "os.popen",
+      "os.system",
+      "popen",
+      "subprocess.Popen",
+      "subprocess.call",
+      "subprocess.check_call",
+      "subprocess.check_output",
+      "subprocess.getoutput",
+      "subprocess.getstatusoutput",
+      "subprocess.run",
+      "system"
+    ],
+    "code": [
+      "compile",
+      "eval",
+      "exec"
+    ],
+    "path": [
+      "FileResponse",
+      "aiofiles.open",
+      "codecs.open",
+      "io.open",
+      "open",
+      "os.remove",
+      "os.unlink",
+      "read_bytes",
+      "read_text",
+      "send_file",
+      "shutil.rmtree",
+      "write_bytes",
+      "write_text"
+    ],
+    "redirect": [
+      "HttpResponsePermanentRedirect",
+      "HttpResponseRedirect",
+      "RedirectResponse",
+      "redirect"
+    ],
+    "xss": [
+      "HTMLResponse",
+      "HttpResponse",
+      "Markup",
+      "make_response",
+      "mark_safe"
+    ],
+    "ssti": [
+      "Template",
+      "from_string",
+      "jinja2.Template",
+      "render_template_string"
+    ],
+    "deser": [
+      "cPickle.loads",
+      "dill.loads",
+      "jsonpickle.decode",
+      "marshal.loads",
+      "pickle.load",
+      "pickle.loads",
+      "shelve.open",
+      "yaml.load",
+      "yaml.unsafe_load"
+    ]
+  }
+}

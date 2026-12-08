@@ -8,6 +8,10 @@
   code_findings one finding format: merge across engines, fingerprints, summaries, baselines
   intel_schema  security-intelligence records: evidence, assumptions, missing information, verdicts, graphs
   evidence      adapters from every finding shape to evidence records, and locator verification
+  guards        authentication-guard vocabulary (shared with sast) and enforcement predicates
+  ir            program model: functions, call sites, entry points and their guards (Python)
+  reach         reachability verdicts with witness evidence
+  models/       framework models as data (sources, sanitizers, sinks)
   files         which files are read and how
   local         the scan that runs on a developer's machine
   sarif         SARIF 2.1.0 output
