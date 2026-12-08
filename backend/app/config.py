@@ -223,6 +223,13 @@ TEST_IMAGE_PYTHON = _env("CATAPHRACT_TEST_IMAGE_PYTHON", default="python:3.12-sl
 TEST_IMAGE_NODE = _env("CATAPHRACT_TEST_IMAGE_NODE", default="node:22-slim")
 ALLOW_UNSANDBOXED_TESTS = _flag("CATAPHRACT_ALLOW_UNSANDBOXED_TESTS")
 TEST_TIMEOUT_S = _int("CATAPHRACT_TEST_TIMEOUT", default="300")
+# The dedicated sandbox runner (app/sandbox/service.py), on a host of its own: workers send it a project and get test
+# results back, so no worker needs Docker. When set, it is used for every test run, and only its runs count as isolated
+# for the low risk tier. TOKEN authenticates the worker to the runner (both sides). RUNTIME is the runner host's
+# container runtime for project code, e.g. runsc (gVisor); empty means Docker's default (runc).
+SANDBOX_URL = _env("CATAPHRACT_SANDBOX_URL").rstrip("/")
+SANDBOX_TOKEN = _env("CATAPHRACT_SANDBOX_TOKEN")
+SANDBOX_RUNTIME = _env("CATAPHRACT_SANDBOX_RUNTIME")
 
 LLM_MODEL = _env("CATAPHRACT_LLM_MODEL", default="claude-opus-5-5")
 LLM_EFFORT = _env("CATAPHRACT_LLM_EFFORT", default="high")

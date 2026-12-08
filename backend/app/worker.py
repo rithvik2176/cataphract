@@ -59,6 +59,9 @@ async def execute(t: dict):
         from .intel import service as intel_service
         await intel_service.run_dep_scan(org, ref, p["repo_id"])
         return "done"
+    if kind == "code_verification":
+        from .services import verification_service
+        return await verification_service.run(org, ref)
     if kind == "code_analysis":
         from .services import analysis_service
         return await analysis_service.run(org, ref)

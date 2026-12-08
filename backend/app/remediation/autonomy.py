@@ -107,7 +107,7 @@ def _diff_stats(diff: str) -> Dict:
 
 def post_patch(pre: Dict, job: Dict) -> Dict:
     """Tier from the patch as written. Starts at the pre-patch tier and only goes up. A test run counts only when it
-    ran in the isolated sandbox (testing.sandbox_mode() == "docker"); unsandboxed runs never make a fix low."""
+    ran on the sandbox runner (testing.sandbox_mode() == "runner"); local Docker or unsandboxed runs never make a fix low."""
     patch = job.get("patch") or {}
     diff = patch.get("diff") or ""
     st = _diff_stats(diff)
@@ -142,7 +142,7 @@ def post_patch(pre: Dict, job: Dict) -> Dict:
     if len(st["files"]) > MAX_LOW_FILES or st["added"] + st["removed"] > MAX_LOW_LINES:
         medium.append(f"the patch is larger than a low-risk change ({len(st['files'])} files, {st['added'] + st['removed']} lines)")
     post = tests.get("post") or {}
-    sandboxed = post.get("mode") == "docker"
+    sandboxed = post.get("mode") == "runner"  # the dedicated runner (P7); Docker on a worker shares the worker's kernel and network
     if not (sandboxed and post.get("ran") and post.get("ok")):
         medium.append("no passing test run in an isolated sandbox" if not sandboxed else "the test suite did not pass after the patch")
     if tests.get("generated") and not tests.get("fix_verified"):

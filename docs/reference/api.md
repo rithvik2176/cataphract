@@ -1206,6 +1206,20 @@ Access: `member` or above; CLI devices need the `remediate` scope
 
 Access: `member` or above; CLI devices need the `remediate` scope
 
+### `POST /api/v1/findings/{finding_id}/verifications`
+
+Code and dependency findings: re-analysis of the uploaded code (and the fix's regression test on the sandbox runner). Web findings: a live retest. Async: both start their work on the running event loop.
+
+Access: `member` or above; CLI devices need the `remediate` scope · Success: 202
+
+| Body field | Type | Default |
+|---|---|---|
+| `snapshot_id` | `Optional[str]` | `None` |
+
+### `GET /api/v1/verifications/{verification_id}`
+
+Access: `viewer` or above; CLI devices need the `read` scope · **API key** allowed
+
 ### `GET /api/me/cli-devices`
 
 Access: signed-in console session

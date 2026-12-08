@@ -14,7 +14,8 @@ from test_cli_scan_e2e import VULN, git, run_inline  # noqa: E402
 from app import store  # noqa: E402
 from app.remediation import orchestrator  # noqa: E402
 from app.services import analysis_service  # noqa: E402
-from cataphract_cli.commands import fix as fix_cmd, scan as scan_cmd  # noqa: E402
+from app.services import verification_service  # noqa: E402
+from cataphract_cli.commands import fix as fix_cmd, scan as scan_cmd, verify as verify_cmd  # noqa: E402
 
 SECRET = 'GITHUB = "ghp_' + "f" * 36 + '"\n'
 
@@ -36,6 +37,8 @@ def repo(env, monkeypatch):
     monkeypatch.setattr(orchestrator.background, "spawn", lambda coro: run_inline_coro(coro))
     monkeypatch.setattr(scan_cmd, "sleep", lambda s: None)
     monkeypatch.setattr(fix_cmd, "sleep", lambda s: None)
+    monkeypatch.setattr(verify_cmd, "sleep", lambda s: None)
+    monkeypatch.setattr(verification_service, "dispatch", lambda org, vid: run_inline_coro(verification_service.run(org, vid)))
     approve_when_polled(monkeypatch, env["console"], scopes=("read", "scan", "remediate", "approve"))
     assert run("--server", SERVER, "auth", "login", "--no-browser").exit_code == 0
     assert run("project", "init", "--yes", "--consent", "full").exit_code == 0
@@ -101,3 +104,16 @@ def test_a_fix_for_other_code_is_not_applied(env, repo):
     r = run("fix", "--job", job, "--approve")
     assert r.exit_code == 2 and "was made for commit" in r.output, r.output
     assert (repo["root"] / "app.py").read_bytes() == VULN.encode()
+
+
+def test_verify_before_and_after_the_fix(env, repo):
+    """Phase 4E: `verify` re-analyses the code as it is in the working tree now (whole project, consent 'full')."""
+    sqli = next(f for f in repo["findings"] if "taint" in f["engines"])
+    r = run("verify", sqli["id"])
+    assert r.exit_code == 1 and "STILL REPRODUCIBLE" in r.output, r.output
+    r = run("fix", sqli["id"])
+    job = r.output.split("job:        ")[1].split(" ")[0]
+    assert run("fix", "--job", job, "--approve").exit_code == 0
+    r = run("verify", sqli["id"][:12])
+    assert r.exit_code == 0 and "FIXED" in r.output, r.output
+    assert store.q("SELECT status FROM findings WHERE id=?", (sqli["id"],), one=True)["status"] == "fixed"

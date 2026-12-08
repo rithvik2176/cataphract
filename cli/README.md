@@ -2,8 +2,8 @@
 
 Find, prove, fix and verify security issues from your terminal, against your organization's Cataphract server.
 
-Status: **phase D of Phase 4** (`PHASE4_CLI_DESIGN.md`). Signing in, projects, server-side and local scanning, the
-pre-commit hook, findings, reports, investigation and fixes work today; verification arrives in phase E.
+Status: **phase E of Phase 4** (`PHASE4_CLI_DESIGN.md`). Signing in, projects, server-side and local scanning, the
+pre-commit hook, findings, reports, investigation, fixes and verification work today; phase F is the release.
 `cataphract --help` always shows what this build supports.
 
 ## Install
@@ -135,6 +135,22 @@ repository's `.gitattributes`). Before changing anything it saves the patch and 
 per the repository policy).
 
 For a project created by the CLI, investigating or fixing uploads the whole tracked tree, which needs consent `full`.
+
+## Verify
+
+```
+cataphract verify fnd_3f2a9c      # exit 0 fixed, 1 still reproducible, 8 inconclusive
+```
+
+The server re-checks the finding against your code as it is now:
+
+- With consent `full`, the whole tracked tree is uploaded. When your server has the sandbox runner, the fix's
+  regression test also runs there.
+- With consent `changed`, only the finding's file is uploaded.
+- For linked repositories where nothing may be uploaded, the server checks its copy of the configured branch.
+
+A finding whose data flow can cross files is only confirmed fixed from the whole project. `fixed` closes the finding.
+Web findings are retested live against the target.
 
 ## Findings and reports
 

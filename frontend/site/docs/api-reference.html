@@ -2243,6 +2243,27 @@
 </table>
 <h3 id="post-apiv1remediationsjob_iddiscard"><code>POST /api/v1/remediations/{job_id}/discard</code></h3>
 <p>Access: <code>member</code> or above; CLI devices need the <code>remediate</code> scope</p>
+<h3 id="post-apiv1findingsfinding_idverifications"><code>POST /api/v1/findings/{finding_id}/verifications</code></h3>
+<p>Code and dependency findings: re-analysis of the uploaded code (and the fix's regression test on the sandbox runner). Web findings: a live retest. Async: both start their work on the running event loop.</p>
+<p>Access: <code>member</code> or above; CLI devices need the <code>remediate</code> scope · Success: 202</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>snapshot_id</code></td>
+<td><code>Optional[str]</code></td>
+<td><code>None</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apiv1verificationsverification_id"><code>GET /api/v1/verifications/{verification_id}</code></h3>
+<p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope · <strong>API key</strong> allowed</p>
 <h3 id="get-apimecli-devices"><code>GET /api/me/cli-devices</code></h3>
 <p>Access: signed-in console session</p>
 <h3 id="delete-apimecli-devicesdevice_id"><code>DELETE /api/me/cli-devices/{device_id}</code></h3>

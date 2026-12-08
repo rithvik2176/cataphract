@@ -128,6 +128,16 @@ def _m9_remediation_decisions(d: db.Database):
       CREATE INDEX IF NOT EXISTS ix_apply_grants_job ON apply_grants(org_id, job_id)""")
 
 
+def _m10_code_verifications(d: db.Database):
+    # One verification record for web retests and code re-analysis: which kind, which indexed finding, which upload.
+    from . import verify
+    d.script(verify.SCHEMA)  # the table predates versioned migrations; make sure it exists before altering it
+    d.add_column("finding_verifications", "source TEXT")
+    d.add_column("finding_verifications", "finding_index_id TEXT")
+    d.add_column("finding_verifications", "snapshot_id TEXT")
+    d.add_column("finding_verifications", "via TEXT")
+
+
 # (version, name, function). Append only; never renumber or edit a released entry.
 MIGRATIONS: List[Tuple[int, str, Callable[[db.Database], None]]] = [
     (2, "email verification", _m2_email_verification),
@@ -138,6 +148,7 @@ MIGRATIONS: List[Tuple[int, str, Callable[[db.Database], None]]] = [
     (7, "finding index", _m7_findings_index),
     (8, "scrub unmasked AWS key remnants", _m8_scrub_aws_key_remnants),
     (9, "remediation approvals and apply grants", _m9_remediation_decisions),
+    (10, "code verifications", _m10_code_verifications),
 ]
 HEAD = max([BASELINE] + [v for v, _, _ in MIGRATIONS])
 

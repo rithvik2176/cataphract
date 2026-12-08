@@ -126,7 +126,22 @@ applies any migrations newer than the backup). Do this monthly with a dump taken
   code under test can neither reach internal services nor send data out. Dependencies are installed first in a
   separate container that has network access, the repository mounted read-only and no tests run. Test suites that
   need the network fail by design. The production images ship with <code>CATAPHRACT_TEST_SANDBOX=none</code> (no Docker socket),
-  so repository tests are not executed there at all; give workers a Docker socket only on hosts dedicated to it.</li>
+  so workers never execute repository tests themselves.</li>
+<li><strong>Sandbox runner (recommended for production):</strong> a separate service, <code>app.sandbox.service</code>, on hosts of its own (a
+  node pool that runs nothing else). Workers send it a job's files over HTTP and get the test results back; they never
+  need Docker. Only test runs from the runner make a fix eligible for the low risk tier (automatic application under the
+  <code>autonomous</code> repository policy); without a runner every fix needs a person's approval.</li>
+<li>Runner hosts: Docker plus gVisor (<code>runsc</code>), the <code>cataphract-api</code> image, and
+    <code>CATAPHRACT_SANDBOX_TOKEN=&lt;32+ random characters&gt; CATAPHRACT_SANDBOX_RUNTIME=runsc uvicorn app.sandbox.service:app --host 0.0.0.0 --port 8090</code>.
+    Each run is extracted into a fresh directory, tested by one container that installs dependencies (network, project
+    read-only) and one that runs the tests (<code>--network none</code>, not root, CPU/memory/PID limits), then deleted.
+    <code>CATAPHRACT_SANDBOX_CONCURRENCY</code> (default 2) caps parallel runs.</li>
+<li>Workers: <code>CATAPHRACT_SANDBOX_URL=http://&lt;runner&gt;:8090</code> and the same <code>CATAPHRACT_SANDBOX_TOKEN</code>. Startup refuses a
+    URL without a 32+ character token.</li>
+<li>Network: only workers may reach the runner's port; the runner needs outbound internet for dependency installs and
+    nothing else (no database, no internal services, no object storage).</li>
+<li>The runner holds no Cataphract data or secrets other than its token. Files a project's tests create stay on the
+    runner and are deleted with the run.</li>
 </ul>
 <h2 id="load-test-baseline">Load-test baseline</h2>
 <p>Measured 2026-11-30 against a single development worker (SQLite, Windows laptop) with 400 requests at 40 concurrent:</p>

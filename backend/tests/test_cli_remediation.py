@@ -86,7 +86,9 @@ def test_tiers_are_monotonic_and_decided_by_rules():
     # post-patch can only raise: a low pre-patch tier with an unsandboxed run becomes medium, never lower
     job = {"patch": {"strategy": "playbook", "diff": "--- a/x.py\n+++ b/x.py\n-a\n+b\n"}, "tests": {"post": {"ran": True, "ok": True, "mode": "unsandboxed"}}}
     assert autonomy.post_patch(sqli, job)["tier"] == "medium"
-    job["tests"]["post"]["mode"] = "docker"
+    job["tests"]["post"]["mode"] = "docker"  # containers on the worker: not the isolated runner (P7)
+    assert autonomy.post_patch(sqli, job)["tier"] == "medium"
+    job["tests"]["post"]["mode"] = "runner"
     assert autonomy.post_patch(sqli, job)["tier"] == "low"
     job["patch"]["diff"] = "--- a/auth/login.py\n+++ b/auth/login.py\n-a\n+b\n"
     assert autonomy.post_patch(sqli, job)["tier"] == "high"
@@ -262,3 +264,18 @@ def test_files_a_test_run_creates_stay_out_and_an_unproven_fix_is_not_reverted(l
     assert "b/app.db" not in diff and "b/reports/" not in diff  # (app.db is named in the code itself)
     doc = store.get_job(lab["org"], job["id"])
     assert any("the fix is unproven" in n for n in doc["regression"]["notes"]) and not doc["regression"]["issues"]
+
+
+from tests.test_sandbox_runner import runner  # noqa: E402,F401  (fixture re-exported)
+
+
+def test_a_runner_proven_fix_is_low_risk(lab, runner, monkeypatch):
+    """Phase 4E: with the sandbox runner configured, the regression test fails before the fix and passes after (judged
+    from the files the runner actually received), so the playbook fix is low risk; without the runner it never is."""
+    from app.remediation import testing
+    monkeypatch.setattr(testing, "sandbox_mode", lambda: "runner")
+    sqli = next(f for f in analyse(lab, {"app.py": SQLI}) if "taint" in f["engines"])
+    job, _ = start(lab, sqli["id"], {"app.py": SQLI})
+    assert job["status"] == "ready" and job["tests"]["post"]["mode"] == "runner"
+    assert job["tests"]["fix_verified"] is True and job["tier"]["tier"] == "low", job["tier"]
+    assert job["decision"] == "approval"  # low, but the repository policy is assisted: still a person's call

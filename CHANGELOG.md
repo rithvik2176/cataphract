@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-12-07: Phase 4E, sandbox runner and verification
+
+### Added
+- **Sandbox runner** (`app.sandbox.service`): a separate service for hosts of its own that runs projects' tests in
+  throwaway containers (no network for test code, not root, resource limits, gVisor via `CATAPHRACT_SANDBOX_RUNTIME=runsc`).
+  Workers use it when `CATAPHRACT_SANDBOX_URL` and `CATAPHRACT_SANDBOX_TOKEN` are set, and never need Docker. See
+  `docs/OPERATIONS.md`.
+- **`cataphract verify <finding>`** (exit 0 fixed, 1 still reproducible, 8 inconclusive) and
+  `POST /api/v1/findings/{id}/verifications`. Code and dependency findings are re-analysed from the code as it is now
+  (and the fix's regression test runs on the runner); web findings get the existing live retest. A `fixed` verdict
+  closes the finding. Migration 10 extends `finding_verifications`.
+
+### Changed (behaviour)
+- **Only test runs on the sandbox runner count for the low risk tier.** Docker on the worker shares the worker's
+  kernel and network, so it no longer makes a fix low risk; without a runner every fix needs an approval.
+  `/api/v1/meta` reports `sandbox: true` only when a runner is configured.
+- Test code in containers runs as the service's user instead of root (POSIX hosts).
+
 ## 2026-12-07: Phase 4D, investigation and hybrid remediation
 
 ### Changed (behaviour)

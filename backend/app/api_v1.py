@@ -49,7 +49,7 @@ def _engine_version() -> str:
 
 def _sandbox() -> bool:
     from .remediation import testing
-    return testing.sandbox_mode() == "docker"
+    return testing.sandbox_mode() == "runner"
 
 
 @router.get("/meta")
@@ -58,7 +58,7 @@ def meta():
     return {"api_version": API_VERSION, "server_version": app.version, "min_cli_version": MIN_CLI_VERSION,
             "auth": {"device_flow": True, "scopes": list(cli_auth.SCOPES)},
             # What this server implements of the CLI API, so an older server can tell a newer CLI what it lacks.
-            "features": {"projects": True, "scanning": True, "findings": True, "remediation": True, "verification": False,
+            "features": {"projects": True, "scanning": True, "findings": True, "remediation": True, "verification": True,
                          "local_engine": True,
                          # Without an isolated test sandbox no fix can be low risk, so every fix needs an approval.
                          "sandbox": _sandbox()},
@@ -389,6 +389,30 @@ async def discard_remediation(job_id: str, request: Request):
     from .services import remediation_service
     p = scoped(request, "remediate")
     return remediation_service.public_v1(await asyncio.to_thread(remediation_service.discard, p, job_id[:40], security.client_ip(request)))
+
+
+# ------------------------------------------------------------------ verification
+@router.post("/findings/{finding_id}/verifications", status_code=202)
+async def start_verification(finding_id: str, body: JobStart, request: Request):
+    """Code and dependency findings: re-analysis of the uploaded code (and the fix's regression test on the sandbox
+    runner). Web findings: a live retest. Async: both start their work on the running event loop."""
+    from .services import verification_service
+    p = scoped(request, "remediate")
+    finding = findings_service.get(p.org_id, finding_id)
+    v = verification_service.start(p, finding, body.snapshot_id, security.client_ip(request))
+    if finding["source"] != "web":
+        verification_service.dispatch(p.org_id, v["id"])
+    return v
+
+
+@router.get("/verifications/{verification_id}")
+def get_verification(verification_id: str, request: Request):
+    from .services import verification_service
+    p = scoped(request, "read")
+    v = verification_service.get(p.org_id, verification_id)
+    if not v:
+        raise HTTPException(404, "Verification not found")
+    return v
 
 
 # ------------------------------------------------------------------ console: device management

@@ -699,4 +699,7 @@ test that fails without the fix (`tests/test_stabilization.py`, `tests/test_simu
   (`app/remediation/investigate_code.py`), snapshot-sourced remediation jobs, an investigate mode, approvals and apply
   grants (migration 9), tier checks on console approvals and autonomous publishing (fixes P4, P6), the console's tier
   display, and CLI `investigate` and `fix` with a strict patch applier (`cli/.../git/patch.py`).
-- Not yet: the sandbox runner (without it nothing is low risk) and verification (phase E).
+- Phase E (branch `phase4-e`, on `phase4-d`): the sandbox runner service and client (`app/sandbox/`, fixes P7), low tier
+  only from runner test runs, code and dependency verification (`app/services/verification_service.py`, migration 10,
+  fixes P9) and `cataphract verify`. Not verified: a gVisor node pool.
+- Not yet: phase F (release: PyPI, signed artifacts, docs, staging with real GitHub/GitLab).
