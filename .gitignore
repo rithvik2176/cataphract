@@ -62,3 +62,6 @@ desktop.ini
 
 # Local instance data (database, master key, clones) made with run.ps1 -DataDir
 data-*/
+
+# Security-intelligence external corpora (benchmarks/external/fetch.py): fetched, never committed
+benchmarks/.cache/
