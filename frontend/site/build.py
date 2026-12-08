@@ -184,6 +184,7 @@ DOC_GROUPS = [
     ("Acting on results", [("remediation.md", "remediation", "Remediation"),
                            ("intelligence-posture-compliance.md", "intelligence-posture-compliance", "Prioritization, posture, compliance"),
                            ("reports-and-agency.md", "reports-and-agency", "Reports, agencies, white-label"),
+                           ("cli.md", "cli", "Developer CLI"),
                            ("integrations.md", "integrations", "Integrations")]),
     ("Reference", [("reference/api.md", "api-reference", "API reference"), ("reference/plans.md", "plans", "Plans and credits"),
                    ("OPERATIONS.md", "operations", "Operations (self-hosting)")]),

@@ -5,6 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "cataphract-engine"
 description = "Cataphract static analysis engine (rules, secrets, IaC), shared by the Cataphract server and CLI."
+readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Proprietary" }
 dynamic = ["version"]

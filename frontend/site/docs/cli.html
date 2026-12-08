@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Developer CLI · Cataphract docs</title><meta name="description" content="cataphract brings Cataphract to the terminal: scan your changes before you push, read findings, investigate them,
+get fixes written, tested and reviewed for you, and check they rea"><meta name="theme-color" content="#0f3b33">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/static/site/site.css?v=6">
+</head><body>
+<header class="top"><div class="wrap"><a class="brand" href="/home"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<nav class="nav" aria-label="Main"><a href="/web-security">Web</a><a href="/cloud-security">Cloud</a><a href="/ai-security">AI</a><a href="/features">How it works</a><a href="/pricing">Pricing</a><a href="/docs" aria-current=page>Docs</a></nav><a class="btn" href="/?login=1">Log in</a><a class="btn primary" href="/?signup=1">Start free</a></div></header>
+<main><div class="wrap doc-layout"><nav class="doc-side" aria-label="Documentation"><div class="doc-group"><p class="doc-label">Start here</p><a href="/docs">Overview</a><a href="/docs/getting-started">Getting started</a><a href="/docs/concepts">Core concepts</a></div><div class="doc-group"><p class="doc-label">Testing</p><a href="/docs/web-and-api-security">Web and API security</a><a href="/docs/code-security">Code security</a><a href="/docs/ai-security">AI application security</a><a href="/docs/cloud-security">Cloud security (AWS)</a><a href="/docs/attack-simulation">Attack simulation</a><a href="/docs/autonomous-testing">Autonomous testing</a><a href="/docs/attack-surface-and-monitoring">Attack surface and monitoring</a></div><div class="doc-group"><p class="doc-label">Acting on results</p><a href="/docs/remediation">Remediation</a><a href="/docs/intelligence-posture-compliance">Prioritization, posture, compliance</a><a href="/docs/reports-and-agency">Reports, agencies, white-label</a><a href="/docs/cli" aria-current=page>Developer CLI</a><a href="/docs/integrations">Integrations</a></div><div class="doc-group"><p class="doc-label">Reference</p><a href="/docs/api-reference">API reference</a><a href="/docs/plans">Plans and credits</a><a href="/docs/operations">Operations (self-hosting)</a></div></nav>
+<article class="doc"><h1 id="developer-cli">Developer CLI</h1>
+<p><code>cataphract</code> brings Cataphract to the terminal: scan your changes before you push, read findings, investigate them,
+get fixes written, tested and reviewed for you, and check they really are fixed. Everything it does goes through your
+organization's server and follows its rules; nothing in the CLI can skip an approval.</p>
+<pre><code>pipx install 'cataphract[local]'          # Python 3.10+; [local] adds the on-machine scanner and pre-commit hook
+cataphract auth login --server https://cataphract.example.com
+cd your-repository &amp;&amp; cataphract project init
+cataphract scan
+</code></pre>
+<h2 id="sign-in">Sign in</h2>
+<p><code>auth login</code> prints a code and opens the console, where you confirm the code matches and choose what this computer may
+do. Sign-in happens in your browser, so SSO and MFA apply and your password never reaches the CLI.</p>
+<table>
+<thead>
+<tr>
+<th>Scope</th>
+<th>Lets this device</th>
+<th>Needs role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>read</td>
+<td>read projects, findings and reports (always granted)</td>
+<td>viewer</td>
+</tr>
+<tr>
+<td>scan</td>
+<td>upload code you choose and start analyses</td>
+<td>member</td>
+</tr>
+<tr>
+<td>remediate</td>
+<td>investigate, fix and verify</td>
+<td>member</td>
+</tr>
+<tr>
+<td>approve</td>
+<td>approve fixes that need a person's decision</td>
+<td>admin (and the repository's approver role)</td>
+</tr>
+</tbody>
+</table>
+<p>A device always acts with your current role: if your role is lowered, or you are removed, it loses that access on its
+next request. Signed-in devices are listed in <strong>Settings → CLI devices</strong>, where you or an admin can sign them out.
+<code>auth status</code> shows who you are and what this device may do; <code>auth logout</code> signs it out on the server and deletes the
+local credential.</p>
+<h2 id="projects-and-consent">Projects and consent</h2>
+<p><code>project init</code> links the repository to your organization's matching repository, or creates a project (admins). It
+shows exactly what will be uploaded and records your organization's consent on the server:</p>
+<ul>
+<li><code>none</code>: nothing is uploaded; use the local scan.</li>
+<li><code>changed</code>: only the files a scan covers.</li>
+<li><code>full</code>: every file git tracks. Fixing and verifying need the whole project.</li>
+</ul>
+<p>A file in the repository can never grant or widen consent. Untracked files are never uploaded.</p>
+<h2 id="scan">Scan</h2>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cataphract scan</code></td>
+<td>Files changed since the default branch; fails (exit 1) on new findings at or above <code>--fail-on</code> (default <code>high</code>)</td>
+</tr>
+<tr>
+<td><code>cataphract scan --staged</code></td>
+<td>Exactly what <code>git commit</code> would record</td>
+</tr>
+<tr>
+<td><code>cataphract scan --full</code></td>
+<td>Every tracked file (consent <code>full</code>)</td>
+</tr>
+<tr>
+<td><code>cataphract scan --staged --local</code></td>
+<td>On this machine only: rules, secrets and infrastructure checks; nothing uploaded, no sign-in</td>
+</tr>
+<tr>
+<td><code>cataphract hook install</code></td>
+<td>A git pre-commit hook running the local scan</td>
+</tr>
+</tbody>
+</table>
+<p><code>--format sarif --output results.sarif</code> feeds code-scanning dashboards. The local scan uses the same engine as the
+server, so a finding has the same fingerprint in both places; the server adds cross-file data-flow
+analysis, Semgrep rules, git-history secrets and dependency advisories.</p>
+<h2 id="findings-investigation-fixes-and-verification">Findings, investigation, fixes and verification</h2>
+<pre><code>cataphract findings                      # this project's open findings, most severe first
+cataphract finding fnd_3f2a9c            # detail; a unique prefix is enough
+cataphract investigate fnd_3f2a9c        # root cause, data flow, entry point, related code, recommended fix
+cataphract fix fnd_3f2a9c                # a patch, written, tested and reviewed on the server
+cataphract verify fnd_3f2a9c             # exit 0 fixed, 1 still reproducible, 8 inconclusive
+</code></pre>
+<p>Every fix gets a <strong>risk tier</strong>, decided by the server: the risk of applying it without a person, not the finding's
+severity.</p>
+<table>
+<thead>
+<tr>
+<th>Tier</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>low</td>
+<td>applied automatically, only where the repository policy is <code>autonomous</code>; needs a deterministic fix, a small change and tests passing on the isolated sandbox runner</td>
+</tr>
+<tr>
+<td>medium</td>
+<td>someone with the approve scope and the repository's approver role approves it (<code>fix --approve</code>, or the console)</td>
+</tr>
+<tr>
+<td>high</td>
+<td>guidance only: authentication, authorization, sessions, cryptography, secrets (rotate them), infrastructure network or permission changes, protected paths. No patch exists to approve or apply</td>
+</tr>
+</tbody>
+</table>
+<p>The CLI applies a patch only with a grant from the server, only on the commit it was made for, and only if every change
+matches your files exactly. It keeps the patch and your original files under <code>.git/cataphract/applied/</code>;
+<code>fix &lt;finding&gt; --revert</code> undoes it. <code>--no-apply</code> lets the server deliver an approved fix as a pull request or branch.</p>
+<h2 id="automation-and-ci">Automation and CI</h2>
+<p>Set <code>CATAPHRACT_SERVER</code> and <code>CATAPHRACT_TOKEN</code> to an organization API key (Settings → API keys). Keys can read and scan,
+so <code>cataphract scan --fail-on high</code> gates a pipeline; they can never approve or apply fixes, create projects or change
+consent.</p>
+<h2 id="exit-codes">Exit codes</h2>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>success</td>
+</tr>
+<tr>
+<td>1</td>
+<td>findings at or above <code>--fail-on</code>, or a verification that still reproduces</td>
+</tr>
+<tr>
+<td>2</td>
+<td>usage error (an option, an ID, a rejected upload, a project file naming another server)</td>
+</tr>
+<tr>
+<td>3</td>
+<td>not signed in, or the sign-in expired or was revoked</td>
+</tr>
+<tr>
+<td>4</td>
+<td>refused by the server's policy (role, scope, risk tier, plan, approval required)</td>
+</tr>
+<tr>
+<td>5</td>
+<td>server or network error</td>
+</tr>
+<tr>
+<td>6</td>
+<td>timed out waiting; the work continues on the server</td>
+</tr>
+<tr>
+<td>7</td>
+<td>the project's consent does not allow the upload</td>
+</tr>
+<tr>
+<td>8</td>
+<td>verification inconclusive</td>
+</tr>
+</tbody>
+</table>
+<h2 id="security-model-summary">Security model (summary)</h2>
+<p>The full threat model is in <code>PHASE4_CLI_DESIGN.md</code> (section 10). In short:</p>
+<ul>
+<li><strong>Credentials:</strong> short-lived access tokens and rotating refresh tokens, stored in the operating system's credential
+  store. They are hashed on the server, and a refresh token used twice signs the device out. A token is only ever sent
+  to the server that issued it: a repository's <code>.cataphract.toml</code> naming another server stops the CLI.</li>
+<li><strong>Your code:</strong> uploads need recorded consent and only include what the scope needs. They're checked on arrival (no
+  links, no paths outside the project, size limits), encrypted at rest, and deleted after analysis (7 days at most).
+  Secrets in findings are masked.</li>
+<li><strong>Hostile repositories:</strong> the CLI never lets git run commands a repository configures (hooks, filters, fsmonitor,
+  external diffs, pagers). It never asks git to read your working tree, and it applies patches itself instead of
+  through <code>git apply</code>.</li>
+<li><strong>Decisions:</strong> tiers, approvals and apply grants are decided and recorded on the server, with who acted and through
+  which device. Organization keys can never approve, and high-risk fixes cannot be approved anywhere.</li>
+<li><strong>Test execution:</strong> repository tests run on the separate sandbox runner (no network for test code, not root,
+  resource limits, gVisor). Workers never run them.</li>
+</ul>
+<h2 id="verify-a-download">Verify a download</h2>
+<p>Each release on GitHub carries the packages, a CycloneDX SBOM, <code>SHA256SUMS</code>, a Sigstore signature for each file and a
+build-provenance attestation:</p>
+<pre><code>gh attestation verify cataphract-&lt;version&gt;-py3-none-any.whl --repo &lt;owner&gt;/&lt;repo&gt;
+python -m sigstore verify github cataphract-&lt;version&gt;-py3-none-any.whl \
+  --cert-identity https://github.com/&lt;owner&gt;/&lt;repo&gt;/.github/workflows/release.yml@refs/tags/cli-v&lt;version&gt;
+</code></pre>
+<p>For a hash-pinned install, use the release's <code>requirements.lock</code>: <code>pip install --require-hashes -r requirements.lock</code>,
+then the wheels with <code>--no-deps</code>.</p></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#sign-in">Sign in</a><a class="l2" href="#projects-and-consent">Projects and consent</a><a class="l2" href="#scan">Scan</a><a class="l2" href="#findings-investigation-fixes-and-verification">Findings, investigation, fixes and verification</a><a class="l2" href="#automation-and-ci">Automation and CI</a><a class="l2" href="#exit-codes">Exit codes</a><a class="l2" href="#security-model-summary">Security model (summary)</a><a class="l2" href="#verify-a-download">Verify a download</a></aside></div></main>
+<footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
+<p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
+<div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>
+<div><h4>Learn</h4><a href="/features">How it works</a><a href="/docs">Documentation</a><a href="/features#safety">Safety model</a></div>
+<div><h4>Company</h4><a href="/about">About</a><a href="/contact">Contact</a><a href="/?login=1">Log in</a></div></div></footer>
+
+</body></html>

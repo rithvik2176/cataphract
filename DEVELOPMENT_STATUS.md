@@ -702,4 +702,8 @@ test that fails without the fix (`tests/test_stabilization.py`, `tests/test_simu
 - Phase E (branch `phase4-e`, on `phase4-d`): the sandbox runner service and client (`app/sandbox/`, fixes P7), low tier
   only from runner test runs, code and dependency verification (`app/services/verification_service.py`, migration 10,
   fixes P9) and `cataphract verify`. Not verified: a gVisor node pool.
-- Not yet: phase F (release: PyPI, signed artifacts, docs, staging with real GitHub/GitLab).
+- Phase F (branch `phase4-f`): the release workflow (hash-locked build, strict checks, SBOM, provenance attestation,
+  Sigstore signatures, PyPI trusted publishing, GitHub release), the universal CLI lock used by CI, `docs/cli.md` and
+  `CLI_RELEASE_CHECKLIST.md`. Rehearsed locally (build, `twine check --strict`, install from the lock, smoke test, SBOM).
+- Not yet: the first release. That needs the PyPI trusted-publisher and GitHub environment setup, a decision on public
+  versus private publishing, and staging validation with real GitHub and GitLab accounts (all in the checklist).

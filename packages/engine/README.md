@@ -1,0 +1,20 @@
+# cataphract-engine
+
+The static-analysis engine of Cataphract: security rules for many languages, secret detection, infrastructure-as-code
+checks, one finding format with stable fingerprints, and SARIF output. The Cataphract server and the `cataphract` CLI
+use this same package, so a finding has the same fingerprint in your terminal and in the console.
+
+You normally don't install it directly: `pipx install 'cataphract[local]'` brings it in for `cataphract scan --local`
+and the pre-commit hook.
+
+```python
+from pathlib import Path
+from cataphract_engine import local
+
+result = local.scan(Path("."))          # rules, secrets and IaC; nothing leaves the machine
+for f in result["findings"]:
+    print(f["severity"], f["file"], f["line"], f["title"])
+```
+
+Optional: `pip install 'cataphract-engine[yaml]'` enables the YAML-based infrastructure checks (CloudFormation,
+Kubernetes, docker-compose). Without it, only those checks are skipped.

@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-08: Phase 4F, CLI release pipeline
+
+### Added
+- `.github/workflows/release.yml`: on a `cli-v<version>` tag it builds `cataphract` and `cataphract-engine` with only
+  hash-locked tools, checks them strictly, installs them from the lock and smoke-tests them, writes a CycloneDX SBOM and
+  `SHA256SUMS`, attests build provenance, signs every file with Sigstore, publishes to PyPI with trusted publishing (no
+  token) behind a protected environment, and creates the GitHub release. It can also be run by hand to rehearse on
+  TestPyPI. Every action is pinned to a commit.
+- `cli/requirements.lock`: a universal hash-locked lock of the CLI's dependencies for every platform; the CLI CI job now
+  installs from it with `--require-hashes` on Windows, macOS and Linux. `cli/release-tools.lock` pins the build tools.
+- `docs/cli.md` (the developer CLI guide with a security model summary, also on the docs site) and
+  `CLI_RELEASE_CHECKLIST.md` (one-time PyPI and GitHub setup, TestPyPI rehearsal, staging validation with real GitHub
+  and GitLab, release steps).
+- `packages/engine/README.md`, so the engine's package page is not empty.
+
 ## 2026-12-07: Phase 4E, sandbox runner and verification
 
 ### Added

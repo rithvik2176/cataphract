@@ -1,0 +1,5 @@
+# Tools the release workflow uses to build, check and describe the CLI packages (release.yml installs release-tools.lock).
+build>=1.2
+twine>=6
+cyclonedx-bom>=5
+setuptools>=69
