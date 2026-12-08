@@ -608,3 +608,74 @@ drop by more than 1 pp, determinism). The full corpus runs nightly on `main`, an
 - **Not done in S0:** fetching the external corpora. The script and nightly job come with SI-S1, together with the
   first demoting component, the reachability verdicts.
 - **Tests:** 18 engine tests (`packages/engine/tests/test_intel.py`) and 10 backend tests (`test_si_foundations.py`).
+
+### SI-S1: Program model and reachability v1, Python (done 2026-12-08, branch `si-s1`)
+
+- **Guards** (`cataphract_engine/guards.py`). The auth and ownership regexes moved here from `sast`, unchanged; the
+  benchmark gate shows identical `sast.structural` output. AST predicates decide whether a guard is *enforced*: it
+  must refuse a request (401/403, an Unauthorized-style exception, a redirect to login), and an inline check must test
+  a value that comes from the caller's credentials. A login handler's `if not user: 401` is not a guard.
+- **Framework model as data** (`cataphract_engine/models/python.json`). It holds the tracer's sources, sanitizers,
+  validator guards and sinks; `pyindex` loads it, and a test pins it to the old tables.
+- **Program model** (`cataphract_engine/ir/`, C1):
+  - Functions, classes and every call site. A call is resolved to repository code, proven external (builtin,
+    non-repository import, no repository definition or method of that name), or left unresolved with a reason.
+  - Resolution covers closures, `self`/`super()` along repository bases, imports including relative ones, `module.f`,
+    instances (constructor results, typed parameters, attributes assigned to `self`) and module-level values.
+  - Value references (`Depends(f)`, callbacks, registrations) are edges.
+  - Entry points:
+    - HTTP: decorators, `add_url_rule` / `add_api_route` / `add_route`, Django `urls.py` including class-based views,
+      request hooks and error handlers;
+    - internal: module import, CLI commands, tasks, signal receivers;
+    - test code.
+  - Each route lists its guards with the evidence, enforced or declared-only:
+    - decorators, judged by the wrapper's body when it is repository code;
+    - `Depends` chains and FastAPI security schemes (`auto_error=False` does not enforce);
+    - router and `include_router` dependencies;
+    - Flask `before_request`, auth mixins and `MethodView.decorators`;
+    - inline checks, and early calls to guard helpers like `security.require(request)`. A 404 counts only inside such
+      a helper's credential check.
+- **Reachability v1** (`cataphract_engine/reach/`, C3):
+  - The search is breadth-first from the entry points, one access level at a time, so each function keeps its most
+    exposed way in.
+  - Code an HTTP entry runs before its guard decides is public: dependencies, decorators, and statements above an
+    inline check.
+  - Every verdict except `unknown` carries witness evidence: the entry, its guards, then one call edge per hop. Every
+    locator re-verifies against the tree.
+  - `unreachable` and `test_only` need a completeness proof. The function's name appears nowhere else in the tree (any
+    file, strings and config included), it is not a method, decorated, a dunder or exported, the tree parses, and it
+    has HTTP entry points. Otherwise the verdict is `unknown`, with the reasons.
+  - Module-level code is reachable when its module serves routes or creates the application object. Elsewhere it is
+    `unknown`.
+- **Benchmark.** Reachability is scored at every label, and its verdicts are in the determinism hash and the baseline.
+  On the corpus:
+  - 57/57 verdicts equal the labels, with 0 demotions;
+  - reachable 100 %, access level 100 %, witness coverage 100 %;
+  - 99.8 % of 849 call sites resolved.
+- **External corpora** (`benchmarks/external/`). PyGoat and DVPWA are pinned by SHA (MIT). Vulnerable-Flask-App is
+  excluded because it declares no license. There is a fetcher (exact pin, no hooks, submodules or LFS) and a
+  report-only nightly workflow with actions pinned by SHA. They have not been fetched or run yet; the tests use a
+  local repository.
+- **On this repository's own code** (backend, engine, CLI: 42 kLOC, 285 files):
+  - The model and reachability take 3.9 s, about 9 s per 100 kLOC (target ≤ 20 s; memory not yet measured).
+  - 84.5 % of call sites resolve. Most of the rest are `x.get(...)` on untyped parameters while repository classes
+    also define `get`, which v1 leaves unresolved rather than guess.
+  - 175 routes are authenticated and 56 public; the public ones are the auth, webhook and catalogue endpoints.
+- **Deviations:**
+  - `pyindex` stayed `cataphract_engine/pyindex.py` (moved there in SI-S0) instead of `ir/python.py`; `ir/program.py`
+    builds on it.
+  - The framework model is JSON in `cataphract_engine/models/`, not YAML in `ir/models/`. The engine has no required
+    dependencies, and YAML would add one. It covers the tracer's tables. Auth guards stay in `guards.py` as code,
+    because enforcement is decided from function bodies, which a table cannot express.
+  - New evidence kind `absence`, for the completeness proof behind `unreachable`.
+- **Known limits:**
+  - Authentication done only in middleware by path allow-list (like this backend's `guard` middleware with
+    `PUBLIC_API`) is not modelled. A route protected only that way reads as public, an over-estimate of exposure rather
+    than a demotion.
+  - Dependency reachability v2 (whether the vulnerable symbol is called) is not started.
+  - The corpus labels were written alongside the engine, so 57/57 is not independent evidence. The external corpora
+    (unlabelled for now) and a reviewer-labelled set are what will show the real error rate.
+- **Tests:**
+  - 44 engine tests (`test_reach.py`, `test_framework_model.py`), adversarial on demotion: getattr strings, config
+    files, aliases, parse errors, decorators, methods, `__all__`, and unresolved `obj.f()`.
+  - 7 backend tests (`test_si_external.py`).

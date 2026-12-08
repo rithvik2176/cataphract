@@ -19,8 +19,8 @@ The gate also runs as `backend/tests/test_si_foundations.py` and as a CI step.
   number. Each label is `expect: true` (a real weakness), `ambiguous` (not counted) or `absent` (a known
   false-positive trap). Behaviour the labs only simulate (there is no real sink in the code) is not labelled.
 
-Every label also records the expected reachability and exploitability verdicts. Those components arrive in SI-S1 and
-SI-S3. Until then the labels document the target, and the report counts them.
+Every label also records the expected reachability and exploitability verdicts. Reachability (SI-S1) is scored against
+them; exploitability arrives in SI-S3.
 
 ## Metrics
 
@@ -32,19 +32,35 @@ SI-S3. Until then the labels document the target, and the report counts them.
 | Traps | Which false-positive traps fire |
 | Determinism | The corpus is analysed twice and the normalised results hashed |
 | Time per kLOC | Analysis time |
-| Demotion error | True weaknesses a component wrongly labels unreachable or theoretical. Hard gate of 0, active from SI-S1 |
+| Demotion error | True weaknesses a component wrongly labels unreachable or test-only. Hard gate of 0 |
+| Reachability | At every expected-weakness label, whether or not a finding fired there: reachable labels judged reachable, the access level (public / authenticated / internal), agreement with the label, witness coverage, and the program model's call-resolution rate |
 
 ## The gate
 
 The gate is a golden file:
 
 - A lost hit, a new false positive, a non-deterministic run, or a changed corpus fails.
+- A reachability verdict that changes away from its label, any demotion of a true weakness, a verdict without a
+  witness, or a call-resolution drop of more than half a point fails.
 - An improvement also fails until the baseline is rewritten.
 
 This way `baseline.json` always describes the engines in the tree, and every change in results is visible in review.
 
-## Not yet included
+## External corpora
 
-External corpora (PyGoat, DVPWA, NodeGoat, Juice Shop, a CVEfixes subset) at pinned commits were approved for analysis
-only. They will be fetched by a script and run nightly, never vendored or executed. JS/TS twins arrive with the JS
-frontend in SI-S6.
+Third-party vulnerable apps, pinned in `external/manifest.json` to full commit SHAs, analysed but never vendored,
+installed or executed:
+
+```powershell
+python benchmarks/external/fetch.py                        # into benchmarks/.cache/external (gitignored)
+python benchmarks/external/run.py --out si-external.json   # findings, call resolution, reach verdicts, demotions
+```
+
+- Included: OWASP PyGoat and DVPWA (both MIT). Vulnerable-Flask-App is listed but excluded: it declares no license.
+- `fetch.py` fetches exactly the pinned commit into its own directory and checks HEAD against the pin. Hooks,
+  submodules and LFS filters are disabled.
+- The `SI external corpora (nightly)` workflow runs both and uploads the report. It does not gate: these trees have
+  no labels yet. Every demotion in the report is listed for a person to check before it becomes a label.
+
+Not yet included: NodeGoat, Juice Shop and DVNA come with the JS frontend in SI-S6; the CVEfixes subset needs its
+vulnerable/fixed commit pairs chosen and labelled.
