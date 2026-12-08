@@ -679,3 +679,67 @@ drop by more than 1 pp, determinism). The full corpus runs nightly on `main`, an
   - 44 engine tests (`test_reach.py`, `test_framework_model.py`), adversarial on demotion: getattr strings, config
     files, aliases, parse errors, decorators, methods, `__all__`, and unresolved `obj.f()`.
   - 7 backend tests (`test_si_external.py`).
+
+### SI-S2: Dataflow v2, Python (done 2026-12-08, branch `si-s2`)
+
+- **CFG** (`cataphract_engine/flow/cfg.py`). One graph per function, with a node for each statement. Edges out of an
+  `if`/`while` test carry the condition and its polarity. Calls that never return end their path: `abort`,
+  `sys.exit`, and repository functions whose own graph cannot reach its exit. Every statement in a `try` may jump to
+  each handler. That over-approximates, which keeps a may-analysis sound.
+- **Taint** (`cataphract_engine/flow/taint.py`). A forward may-analysis over the CFG:
+  - **Joins:** labels are unioned and sanitizer sets intersected, so a value is clean only if it is clean on every
+    path.
+  - **Guards are facts on edges,** so a check sanitizes only the code it dominates. These checks count:
+    - a validator (the model's `GUARD_RX`);
+    - an allow-list membership test or an equality with a constant;
+    - the host of `urlsplit(x)` in an allow-list, or no netloc and no scheme;
+    - a resolved path (`resolve`/`realpath`/`abspath`) tested with `in BASE.parents`, `is_relative_to` or
+      `startswith`;
+    - `isdigit`-style character checks.
+
+    A check that proves nothing is kept on the trace as a path condition (`SinkHit.path_conditions`).
+  - **Precision rules, each from a corpus trap:**
+    - A call that resolves to repository code is never a library sink, so a GraphQL `execute` helper is not SQL.
+    - `.get/.pop/.setdefault` return the container's taint, not the key's.
+    - Route parameters typed `int`, `UUID`, dates and similar are not sources.
+    - For redirect and SSRF sinks, only the part of the URL before a fixed origin or the first literal `?`/`#` counts.
+    - A regex capture group that can only match word characters is clean.
+  - **Source trust levels:** request input; model output, where an LLM API result is a source labelled
+    `model_output` (`SinkHit.source_kinds`); and function parameters (static potential, as in v1).
+- **Function summaries:**
+  - A summary records the parameters that reach the return value and which sanitizers they pass, the sources that
+    are returned, and the parameters and sources that reach sinks inside.
+  - Summaries are keyed by a sha256 of the flow version, the function's text and position, and its callees' keys.
+    They live in a `SummaryCache` that callers can pass to the next analysis.
+  - A recursive cycle and a call that cannot be resolved both leave the data flowing through, and the trace records
+    that assumption (`SinkHit.unresolved`).
+- **Compatibility:**
+  - `PyIndex.trace_all()` returns the same `SinkHit` shape, so the findings, the CLI, the evidence adapters and
+    `from_taint` are unchanged. Three fields were added, each empty by default.
+  - The v1 tracer stays as `trace_all_v1()` for comparison.
+  - The framework model gained SSRF sinks and is now version 2.
+  - `ENGINE_VERSION` is now 0.1.1, because findings change.
+- **Acceptance (C2), on the corpus:**
+  - (a) Recall did not drop for any vclass, and went up overall from 64.9 % to 70.2 %. New hits: SSRF 0 → 1/1,
+    redirect 2 → 3/3, xss 4 → 5/5.
+  - (b) Fixed twins with a false positive went from 2/25 to 1/25 (≤ 50 % of v1). The one left is the regex rule
+    `sql-python-format`, not taint.
+  - (c) Every trace step re-verifies against the tree (test).
+  - (d) Dominating versus side-branch validators, branch polarity, an allow-list against a `startswith("//")` partial
+    check, and containment after `resolve()` against an unresolved path are all trap tests.
+  - (e) In a test, re-analysing after one function changed recomputes only that function and its caller.
+
+  Overall precision went from 86.4 % to 95.3 %, and taint-engine precision from 81 % to 100 %. Traps firing went
+  from 4 to 1: the remaining one is a rules trap, `route-missing-auth`.
+- **On this repository's own code** (backend and engine, 175 files):
+  - v2 takes 4.4 s against v1's 1.4 s.
+  - It drops 4 request-origin xss findings that v1 raised. All four are false positives: an `html.escape`d page,
+    content from the database, and a report built from a stored scan.
+  - After a one-file edit, a re-analysis with a shared cache reuses 96–100 % of the 1 654 summaries. Wall time drops
+    only from 5.5 s to about 4 s, because route analysis itself is not cached.
+- **Known limits:**
+  - `finally` runs only after the normal and handler paths, not on every early return.
+  - Attribute and container contents are tracked by base variable.
+  - Summaries cover parameters and return values, not writes to globals or to `self`.
+  - The cache is in memory; persisting it is SI-S3's job (C11).
+- **Tests:** 18 engine tests (`test_flow.py`), and `test_framework_model.py` updated for the version-2 sinks.

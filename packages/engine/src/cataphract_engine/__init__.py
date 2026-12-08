@@ -11,6 +11,7 @@
   guards        authentication-guard vocabulary (shared with sast) and enforcement predicates
   ir            program model: functions, call sites, entry points and their guards (Python)
   reach         reachability verdicts with witness evidence
+  flow          dataflow v2: per-function CFGs, guard dominance, cached function summaries (pyindex.trace_all)
   models/       framework models as data (sources, sanitizers, sinks)
   files         which files are read and how
   local         the scan that runs on a developer's machine
@@ -20,5 +21,5 @@ The server loads this package from the repository (backend/app/__init__.py); the
 extra. ENGINE_VERSION changes whenever a change can alter findings or fingerprints, so a server can tell a CLI whose
 local results would differ from its own.
 """
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 ENGINE_VERSION = __version__
