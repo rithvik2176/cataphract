@@ -368,12 +368,11 @@ def finding(rule: Rule, path: str, line: int, code: str, is_test: bool = False, 
 
 
 # ---------------------------------------------------------------- structural rules
-AUTH_MW = re.compile(r"\b(?:authenticate\w*|requireAuth\w*|isAuthenticated|ensureAuth\w*|verifyToken|checkAuth|authMiddleware|protect|"
-                     r"passport\.authenticate\([^)]*\)|requireLogin|withAuth|auth(?:orize)?(?:\(\s*\))?|jwtAuth|isLoggedIn)\b")
+# Guard vocabulary lives in guards.py, shared with the program model's AST guard detection.
+from .guards import AUTH_MW, OWNERSHIP, PY_AUTH  # noqa: E402,F401
+
 EXPRESS_ROUTE = re.compile(r"^\s*(?:app|router|\w+Router)\.(get|post|put|patch|delete)\(\s*([\"'`])([^\"'`]+)\2\s*,([^\n]*)", re.M)
 PY_ROUTE = re.compile(r"^([ 	]*)@(?:\w+)\.(get|post|put|patch|delete|route)\(\s*[\"']([^\"']+)[\"']([^\n]*)\)\s*\n((?:\1@[^\n]*\n)*)\1(?:async\s+)?def\s+(\w+)\(([^)]*)\)", re.M)
-PY_AUTH = re.compile(r"login_required|jwt_required|permission_required|roles_required|auth_required|requires_auth|Depends\(\s*(?:get_current_\w+|current_\w+|require_\w+|auth\w*|verify_\w+)|Security\(", re.I)
-OWNERSHIP = re.compile(r"current_user|request\.user|g\.user|req\.user|user_id\s*==|owner|tenant|\.user\.id|session\[\s*[\"']user|claims\[|identity|permission|authorize|can_access|policy", re.I)
 ID_PARAM = re.compile(r"(?:^|[/:{<])(?:int:|uuid:)?(\w*(?:id|Id|ID|_id|slug|uuid))[}>]?(?:/|$)")
 
 

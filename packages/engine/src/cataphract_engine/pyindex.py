@@ -8,44 +8,30 @@ Every trace step references a real file/line taken from the AST.
 from __future__ import annotations
 
 import ast
+import json
 import re
 from dataclasses import dataclass, field
+from importlib import resources
 from typing import Dict, List, Optional, Tuple
 
 HTTP_VERBS = {"get", "post", "put", "delete", "patch", "head", "options"}
-NON_SOURCE_ANN = re.compile(r"\b(Request|Response|BackgroundTasks|Session|AsyncSession|WebSocket|HTTPConnection|Connection)\b")
-REQ_SOURCES = {"args", "form", "values", "json", "files", "cookies", "headers", "GET", "POST", "COOKIES", "META",
-               "query_params", "path_params", "data", "body", "params", "query"}
 
-SANITIZERS_ALL = {"int", "float", "bool", "len", "UUID", "abs", "round", "hash", "id"}
-SANITIZERS = {
-    "xss": {"escape", "html.escape", "markupsafe.escape", "bleach.clean", "cgi.escape", "quote", "quote_plus", "urlencode",
-            "json.dumps", "tojson", "sanitize", "strip_tags"},
-    "cmdi": {"shlex.quote", "quote", "pipes.quote"},
-    "path": {"os.path.basename", "basename", "secure_filename", "werkzeug.utils.secure_filename"},
-    "redirect": {"url_for", "reverse", "is_safe_url", "url_has_allowed_host_and_scheme"},
-    "sqli": set(),
-}
+
+def load_model(language: str = "python") -> dict:
+    """The framework model (models/<language>.json): sources, sanitizers, validator guards and sinks, as data."""
+    return json.loads(resources.files(__package__).joinpath("models", f"{language}.json").read_text(encoding="utf-8"))
+
+
+MODEL = load_model()
+NON_SOURCE_ANN = re.compile(MODEL["non_source_annotations"])
+REQ_SOURCES = set(MODEL["request_sources"])
+SANITIZERS_ALL = set(MODEL["sanitizers_all"])
+SANITIZERS = {cls: set(names) for cls, names in MODEL["sanitizers"].items()}     # order matters: first class wins
 # Validator functions used as guards:  x if is_safe_url(x) else "/"
-GUARD_RX = re.compile(r"(?:^|[._])(?:is_)?(?:safe|valid|allowed|permitted|trusted)\w*$|url_has_allowed_host_and_scheme|is_safe_url", re.I)
-GUARD_CLASSES = {"redirect": re.compile(r"redirect|url|host|next", re.I), "path": re.compile(r"path|file|name", re.I)}
-CLEAN_RESULT_CALLS = {"execute", "executemany", "fetchall", "fetchone", "fetchmany", "query", "first", "all", "commit",
-                      "connect", "cursor", "count", "exists"}
-
-SINKS = {
-    # class: [(callable name suffixes, argument selector)]
-    "sqli": {"execute", "executemany", "executescript", "raw", "extra", "read_sql", "read_sql_query", "text", "mogrify"},
-    "cmdi": {"os.system", "os.popen", "subprocess.run", "subprocess.call", "subprocess.Popen", "subprocess.check_output",
-             "subprocess.check_call", "subprocess.getoutput", "subprocess.getstatusoutput", "commands.getoutput", "popen", "system"},
-    "code": {"eval", "exec", "compile"},
-    "path": {"open", "io.open", "send_file", "FileResponse", "os.remove", "os.unlink", "shutil.rmtree", "read_text", "read_bytes",
-             "write_text", "write_bytes", "codecs.open", "aiofiles.open"},
-    "redirect": {"RedirectResponse", "redirect", "HttpResponseRedirect", "HttpResponsePermanentRedirect"},
-    "xss": {"HTMLResponse", "Markup", "make_response", "HttpResponse", "mark_safe"},
-    "ssti": {"render_template_string", "Template", "from_string", "jinja2.Template"},
-    "deser": {"pickle.loads", "pickle.load", "cPickle.loads", "marshal.loads", "yaml.load", "yaml.unsafe_load", "jsonpickle.decode",
-              "dill.loads", "shelve.open"},
-}
+GUARD_RX = re.compile(MODEL["validator_guards"]["pattern"], re.I)
+GUARD_CLASSES = {cls: re.compile(rx, re.I) for cls, rx in MODEL["validator_guards"]["classes"].items()}
+CLEAN_RESULT_CALLS = set(MODEL["clean_result_calls"])
+SINKS = {cls: set(names) for cls, names in MODEL["sinks"].items()}
 SINK_LOOKUP: Dict[str, str] = {}
 for _cls, names in SINKS.items():
     for _n in names:
