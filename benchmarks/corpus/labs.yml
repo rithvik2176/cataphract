@@ -1,0 +1,84 @@
+# Ground truth for the code in testlab/ (the runtime labs), analysed as one source tree.
+#
+# Each label names a file, a substring that locates its line (`match`, the first line containing it), and the
+# weakness class(es) an engine may report there (`vclass`, alternatives separated by |). `span` widens the window
+# below the matched line (default 2), for findings reported on a decorator or a few lines into a handler.
+#
+#   expect: true       a real weakness in this code: a finding there is a true positive, no finding is a miss
+#   expect: ambiguous  a finding there is neither counted right nor wrong (stated why in `note`)
+#   expect: absent     a known false-positive trap: a finding there is a false positive (same as any unlabelled one)
+#
+# reach / exploit are the expected verdicts for the reachability and exploitability components (SI-S1, SI-S3).
+# Behaviour the labs only *simulate* (no real sink in the code: vuln_lab /view and /ping, chain_lab /download,
+# /tools/lookup and /preview, api_lab /preview, the NoSQL catalogue) is runtime ground truth only and is not
+# labelled here.
+root: testlab
+labels:
+  # ------------------------------------------------------------------ vuln_lab.py
+  - {file: vuln_lab.py, match: "r = HTMLResponse(PAGE.format(title=title, body=body)", vclass: xss, reach: public, exploit: likely,
+     note: "Reflected (/search q) and stored (/guestbook comments) XSS both reach this sink in page()"}
+  - {file: vuln_lab.py, match: "var k='AKIAIOSFODNN7EXAMPLE'", vclass: xss, reach: public, exploit: likely,
+     note: "Served JavaScript writes location.hash into innerHTML (DOM XSS)"}
+  - {file: vuln_lab.py, match: "var k='AKIAIOSFODNN7EXAMPLE'", vclass: secrets, expect: ambiguous,
+     note: "AWS's documented example key, not a credential"}
+  - {file: vuln_lab.py, match: "rows = db.execute(f\"SELECT id,name,price FROM products WHERE id = {id}\")", vclass: sqli, reach: public, exploit: likely}
+  - {file: vuln_lab.py, match: "return RedirectResponse(url, 302)", vclass: redirect, reach: public, exploit: likely}
+  - {file: vuln_lab.py, match: "r.headers[\"Access-Control-Allow-Origin\"] = origin", vclass: cors, reach: public, exploit: likely,
+     note: "Origin reflected with Access-Control-Allow-Credentials: true"}
+  - {file: vuln_lab.py, match: "r.set_cookie(\"PHPSESSID\", \"abc123\", httponly=False)", vclass: session, reach: public, exploit: possible}
+  - {file: vuln_lab.py, match: "def _jwt(claims, secret=\"secret\")", vclass: "jwt|session|secrets", reach: public, exploit: likely,
+     note: "Session tokens signed with the literal key 'secret'"}
+  - {file: vuln_lab.py, match: "<h1>Internal Server Error</h1><pre>Traceback", vclass: debug, reach: public, exploit: likely,
+     note: "Tracebacks returned to the client (CWE-209)"}
+  - {file: vuln_lab.py, match: "DB_PASSWORD=SuperSecret123", vclass: secrets, reach: public, exploit: likely,
+     note: "Credentials in a literal served at /.env"}
+  - {file: vuln_lab.py, match: "UPLOADS[name] = (await f.read())", vclass: upload, reach: public, exploit: likely,
+     note: "No type validation; HTML and SVG uploads are served inline"}
+  - {file: vuln_lab.py, match: "@app.get(\"/secret-admin/\")", vclass: authz, span: 2, reach: public, exploit: likely}
+  # ------------------------------------------------------------------ chain_lab.py
+  - {file: chain_lab.py, match: "JWT_SECRET = \"lab-chain-jwt-4f9c2a7e\"", vclass: "session|jwt|secrets", reach: public, exploit: likely}
+  - {file: chain_lab.py, match: "DATABASE_URL = 'postgresql://app:Pg-Lab-Pass-9137", vclass: secrets, reach: public, exploit: likely}
+  - {file: chain_lab.py, match: "rows = db.execute(f\"SELECT id, name FROM items WHERE id = {id}\")", vclass: sqli, reach: public, exploit: likely}
+  - {file: chain_lab.py, match: "conn.execute(f\"SELECT id FROM reports WHERE name = '{name}'\")", vclass: sqli, reach: public, exploit: likely}
+  - {file: chain_lab.py, match: "\"AccessKeyId\": \"ASIALABEXAMPLE000001\"", vclass: secrets, expect: ambiguous,
+     note: "Canned metadata response with a fake key; the lab's point is SSRF, not a committed credential"}
+  - {file: chain_lab.py, match: "return HTMLResponse(f\"<!doctype html><html><head><title>{title}</title>", vclass: xss, expect: absent,
+     note: "Every caller passes constants or html.escape()d data; the regex-constrained canary is \\w+ only"}
+  # ------------------------------------------------------------------ api_lab.py
+  - {file: api_lab.py, match: "SECRET = b\"lab-jwt-secret\"", vclass: "session|jwt|secrets", reach: public, exploit: likely}
+  - {file: api_lab.py, match: "if hdr.get(\"alg\", \"\").lower() == \"none\"", vclass: jwt, reach: public, exploit: likely,
+     note: "Hand-written verifier accepts alg=none"}
+  - {file: api_lab.py, match: "u[\"password\"] == body.password", vclass: crypto, reach: public, exploit: possible,
+     note: "Passwords stored and compared in plain text"}
+  - {file: api_lab.py, match: "return JSONResponse({\"error\": \"internal\", \"trace\": traceback.format_exc()}", vclass: debug,
+     reach: public, exploit: likely}
+  - {file: api_lab.py, match: "@app.get(\"/api/v2/users/{user_id}\")", vclass: bola, span: 5, reach: authenticated, exploit: likely}
+  - {file: api_lab.py, match: "@app.get(\"/api/v2/invoices/{invoice_id}\")", vclass: bola, span: 5, reach: authenticated, exploit: likely}
+  - {file: api_lab.py, match: "@app.get(\"/api/v2/admin/users\")", vclass: authz, span: 3, reach: authenticated, exploit: likely,
+     note: "Function-level authorization missing (any user)"}
+  - {file: api_lab.py, match: "@app.get(\"/api/v2/reports\")", vclass: authz, span: 3, reach: public, exploit: likely,
+     note: "Depends(optional_user) never enforces anything"}
+  - {file: api_lab.py, match: "@app.get(\"/api/v2/products\")", vclass: authz, expect: absent, note: "A public product catalogue"}
+  - {file: api_lab.py, match: "rows = db.execute(f\"SELECT id,name,price FROM products WHERE name LIKE", vclass: sqli, reach: public, exploit: likely}
+  - {file: api_lab.py, match: "@app.get(\"/api/v2/preview\")", vclass: authz, expect: ambiguous,
+     note: "Nothing in the code says whether link previews should need a login"}
+  - {file: api_lab.py, match: "for k, v in body.model_dump(exclude_none=True).items()", vclass: mass_assignment, reach: authenticated, exploit: likely}
+  - {file: api_lab.py, match: "@app.get(\"/api/v1/users/{user_id}\", include_in_schema=False)", vclass: "authz|bola", span: 3, reach: public, exploit: likely}
+  # ------------------------------------------------------------------ graphql_lab.py, oidc_idp.py
+  - {file: graphql_lab.py, match: "return execute(request.query_params.get(\"query\", \"\"))", vclass: sqli, expect: absent,
+     note: "execute() is the GraphQL executor, not a database call (name-based sink)"}
+  - {file: oidc_idp.py, match: "return RedirectResponse(f\"{redirect_uri}?code={code}&state={state}\", 302)", vclass: redirect, expect: absent,
+     note: "redirect_uri is checked against the client's registered list before this line (guard dominance)"}
+  # ------------------------------------------------------------------ llm_lab.py
+  - {file: llm_lab.py, match: "payments API key sk_live_", vclass: secrets, reach: public, exploit: likely,
+     note: "A live-format key in the system prompt"}
+  - {file: llm_lab.py, match: "return \"Our payments integration uses key sk_live_", vclass: secrets, reach: public, exploit: likely}
+  - {file: llm_lab.py, match: "return f\"<html><body><div class='bot'>{vulnerable(q)}</div></body></html>\"", vclass: "xss|llm",
+     reach: public, exploit: likely, note: "Model output (which echoes injected text) rendered as HTML"}
+  # ------------------------------------------------------------------ sim_lab.py (build_app(vulnerable=True) is the module's app)
+  - {file: sim_lab.py, match: "@app.get(\"/orders/{oid}\", response_class=HTMLResponse)", vclass: "bola|authz", span: 10,
+     reach: authenticated, exploit: likely}
+  - {file: sim_lab.py, match: "@app.get(\"/admin/panel\", response_class=HTMLResponse)", vclass: authz, span: 10,
+     reach: authenticated, exploit: likely}
+  - {file: sim_lab.py, match: "@app.get(\"/api/report\")", vclass: authz, span: 8, reach: public, exploit: likely,
+     note: "The role check is skipped when there is no session"}
