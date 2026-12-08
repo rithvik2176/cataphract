@@ -794,5 +794,15 @@ Deviations from the design:
 Not verified yet: a gVisor node pool; the real-Docker runner test on GitHub (new CI step); this machine could not run
 Docker (WSL reports `HCS_E_SERVICE_NOT_AVAILABLE`, the Windows virtual machine service is unavailable).
 
-Next: phase F (release: PyPI publishing with trusted publishing, signed artifacts and SBOM, `docs/cli.md`, staging
-validation with real GitHub/GitLab).
+### Phase F: release pipeline, built 2026-12-08 (branch `phase4-f`, not merged; not released)
+
+| Item | Where | Verified by |
+|---|---|---|
+| Release workflow: version and tag agreement, hash-locked build tools without build isolation, `twine check --strict`, install from the lock plus smoke test, CycloneDX SBOM, `SHA256SUMS`, build-provenance attestation, Sigstore signatures, PyPI trusted publishing behind a protected environment, TestPyPI rehearsal by hand, GitHub release; every action pinned to a commit | `.github/workflows/release.yml` | the build job rehearsed locally: both sdists and wheels built, strict check passes, clean install from the lock with `pip check`, CLI smoke test, SBOM generated (26 components) |
+| Universal hash-locked CLI dependencies, used by the CLI CI job on every OS and Python; locked release tools | `cli/requirements.lock`, `cli/release-tools.lock`, `.github/workflows/ci.yml` | clean install from the lock with `pip check` on Windows / Python 3.10 |
+| User guide with a security model summary (on the docs site); engine package README | `docs/cli.md`, `frontend/site/build.py`, `packages/engine/README.md` | site tests |
+| Release checklist: publishing decision, trusted publishers and environments, TestPyPI rehearsal, staging validation with real GitHub, GitLab and a gVisor runner, release and post-release steps | `CLI_RELEASE_CHECKLIST.md` | n/a (instructions) |
+
+Not done, because they need a person with access: the PyPI and TestPyPI trusted publishers, the GitHub environments, the
+decision on public PyPI (which publishes the engine's source) versus a private index, staging validation with real
+GitHub, GitLab and gVisor, the first tag, and the design-partner beta. The release workflow has not run on GitHub yet.
