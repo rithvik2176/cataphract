@@ -90,6 +90,10 @@ class SinkHit:
     call_pos: Tuple[int, int, int, int]
     arg_pos: Optional[Tuple[int, int, int, int]]
     via_call: Optional[str] = None
+    # SI-S2 (dataflow v2); empty from the v1 tracer
+    path_conditions: List[str] = field(default_factory=list)   # checks on the path not proven to sanitise
+    unresolved: List[str] = field(default_factory=list)        # calls the data was assumed to pass through
+    source_kinds: List[str] = field(default_factory=list)      # request | model_output | parameter
 
     def to_dict(self):
         d = dict(self.__dict__)
@@ -228,7 +232,14 @@ class PyIndex:
         return None
 
     # ------------------------------------------------------------------ taint
-    def trace_all(self) -> List[SinkHit]:
+    def trace_all(self, cache=None) -> List[SinkHit]:
+        """Dataflow v2 (cataphract_engine.flow): CFG-based, guard-dominance aware, with function summaries. `cache` is
+        a flow.SummaryCache to reuse summaries across re-analyses of an edited tree."""
+        from .flow import trace_all
+        return trace_all(self, cache)
+
+    def trace_all_v1(self) -> List[SinkHit]:
+        """The pre-SI-S2 tracer, kept for comparison tests."""
         hits: List[SinkHit] = []
         seen = set()
         for f in self.funcs:

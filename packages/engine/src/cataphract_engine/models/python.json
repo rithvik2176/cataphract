@@ -1,6 +1,6 @@
 {
   "language": "python",
-  "version": 1,
+  "version": 2,
   "about": "Framework model for the Python taint tracer (pyindex). Data, not code: sources, sanitizers, validator guards and sinks by vulnerability class. Change it and the benchmark gate shows what moved.",
   "request_sources": [
     "COOKIES",
@@ -164,6 +164,26 @@
       "shelve.open",
       "yaml.load",
       "yaml.unsafe_load"
+    ],
+    "ssrf": [
+      "httpx.delete",
+      "httpx.get",
+      "httpx.head",
+      "httpx.patch",
+      "httpx.post",
+      "httpx.put",
+      "httpx.stream",
+      "requests.delete",
+      "requests.get",
+      "requests.head",
+      "requests.options",
+      "requests.patch",
+      "requests.post",
+      "requests.put",
+      "urllib.request.Request",
+      "urllib.request.urlopen",
+      "urllib3.request",
+      "urlopen"
     ]
   }
 }
