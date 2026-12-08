@@ -144,6 +144,80 @@ def analyze(root: Path) -> List[Dict]:
     return code_findings.build(ci, root)["findings"]
 
 
+def reach_verdicts(root: Root) -> Tuple[Dict[str, Dict], Dict]:
+    """Reachability (C1 program model + C3) at every labelled location, independent of whether a finding fired there:
+    {label id: {verdict, witness}} and the program model's call-resolution statistics for the tree."""
+    _server_engines()
+    from cataphract_engine.ir import Program
+    from cataphract_engine.reach import Reach
+    texts = {p.relative_to(root.path).as_posix(): p.read_text(encoding="utf-8", errors="replace")
+             for p in sorted(root.path.rglob("*")) if p.is_file() and "__pycache__" not in p.parts and p.stat().st_size < 2_000_000}
+    rc = Reach(Program(texts))
+    out = {}
+    for l in root.labels:
+        if l.expect != "true":
+            continue
+        res = rc.at(l.file, l.line)
+        out[l.id] = {"verdict": res.verdict, "witness": len(res.reachability.witness)}
+    return out, rc.pm.stats()
+
+
+def expected_reach(label_reach: Optional[str]) -> Optional[str]:
+    if not label_reach:
+        return None
+    return label_reach if label_reach in ("unknown", "unreachable", "test_only") else f"reachable_{label_reach}"
+
+
+DEMOTING = ("unreachable", "test_only")
+
+
+def score_reach(roots: List[Root], verdicts: Dict[str, Dict], stats: List[Dict]) -> Dict:
+    """Section 7 C3 acceptance on the corpus:
+      demotion_error    true weaknesses whose label is not itself a demotion but were judged unreachable / test_only
+                        (the hard gate: must be 0)
+      reachable_recall  labels expected reachable_* that got some reachable_* verdict (target >= 95 %)
+      access_accuracy   of those, the public / authenticated / internal level is the expected one (target >= 90 %)
+      agreement         verdict equals the label, over every reach-labelled location
+      witness_coverage  non-unknown verdicts that carry a witness (must be 100 %)"""
+    labels = {l.id: l for r in roots for l in r.labels if l.expect == "true"}
+    demoted, reach_exp, reach_got, level_ok, agree, labelled, with_witness, non_unknown = [], 0, 0, 0, 0, 0, 0, 0
+    mismatches = []
+    for lid in sorted(verdicts):
+        v = verdicts[lid]
+        exp = expected_reach(labels[lid].reach)
+        if v["verdict"] != "unknown":
+            non_unknown += 1
+            with_witness += v["witness"] > 0
+        if v["verdict"] in DEMOTING and exp not in DEMOTING:
+            demoted.append(lid)
+        if exp is None:
+            continue
+        labelled += 1
+        agree += v["verdict"] == exp
+        if v["verdict"] != exp:
+            mismatches.append({"label": lid, "expected": exp, "got": v["verdict"]})
+        if exp.startswith("reachable_"):
+            reach_exp += 1
+            if v["verdict"].startswith("reachable_"):
+                reach_got += 1
+                level_ok += v["verdict"] == exp
+    calls = sum(s["call_sites"] for s in stats)
+    resolved = sum(s["resolved"] for s in stats)
+    reasons: Counter = Counter()
+    for s in stats:
+        reasons.update(s["unresolved_reasons"])
+    return {
+        "demotion_error": len(demoted), "demoted_labels": demoted,
+        "reachable_recall": _ratio(reach_got, reach_exp), "access_accuracy": _ratio(level_ok, reach_got),
+        "agreement": _ratio(agree, labelled), "labelled": labelled, "mismatches": mismatches,
+        "witness_coverage": _ratio(with_witness, non_unknown),
+        "verdict_counts": dict(sorted(Counter(v["verdict"] for v in verdicts.values()).items())),
+        "call_resolution": {"call_sites": calls, "resolved": resolved, "rate": _ratio(resolved, calls),
+                            "unresolved_reasons": dict(sorted(reasons.items()))},
+        "verdicts": {k: verdicts[k]["verdict"] for k in sorted(verdicts)},
+    }
+
+
 def _norm(root: str, f: Dict) -> Tuple:
     return (root, f.get("file"), int(f.get("line") or 0), f.get("rule"), f.get("fingerprint"), f.get("severity"),
             tuple(f.get("engines") or []), f.get("confidence"))
@@ -214,7 +288,7 @@ def score(roots: List[Root], results: Dict[str, List[Dict]]) -> Dict:
         "traps": {"absent_labels": sum(l.expect == "absent" for l in labels), "triggered": sorted(set(traps_triggered))},
         "label_verdicts": {"reach": dict(Counter(l.reach or "unlabelled" for l in labels if l.expect == "true")),
                            "exploit": dict(Counter(l.exploit or "unlabelled" for l in labels if l.expect == "true"))},
-        # No component demotes findings yet (reachability arrives in SI-S1); recorded so the gate exists from day one.
+        # Set from the reachability scoring (run()); None only when it was not run.
         "demotion_error": None,
         "hit_labels": sorted(hits), "missed_labels": sorted(misses), "false_positives": sorted(fps, key=lambda x: x["key"]),
     }
@@ -231,13 +305,22 @@ def _loc(roots: List[Root]) -> int:
 
 def run(include_labs: bool = True, runs: int = 2) -> Dict:
     roots = load_corpus(include_labs=include_labs)
-    hashes, results, seconds = [], {}, 0.0
+    hashes, results, seconds, reach_seconds = [], {}, 0.0, 0.0
+    verdicts: Dict[str, Dict] = {}
+    stats: List[Dict] = []
     for _ in range(max(1, runs)):
         t0 = time.perf_counter()
         results = {r.name: analyze(r.path) for r in roots}
         seconds = time.perf_counter() - t0
+        t0 = time.perf_counter()
+        verdicts, stats = {}, []
+        for r in roots:
+            v, s = reach_verdicts(r)
+            verdicts.update(v)
+            stats.append(s)
+        reach_seconds = time.perf_counter() - t0
         norm = sorted(_norm(name, f) for name, fs in results.items() for f in fs)
-        hashes.append(hashlib.sha256(json.dumps(norm, default=str).encode()).hexdigest())
+        hashes.append(hashlib.sha256(json.dumps([norm, sorted(verdicts.items())], default=str).encode()).hexdigest())
     from cataphract_engine import ENGINE_VERSION
     from cataphract_engine.intel_schema import MODEL_VERSION
     loc = _loc(roots)
@@ -246,7 +329,10 @@ def run(include_labs: bool = True, runs: int = 2) -> Dict:
                       "labels": dict(Counter(l.expect for r in roots for l in r.labels)), "python_loc": loc},
            **score(roots, results),
            "determinism": {"runs": len(hashes), "identical": len(set(hashes)) == 1, "sha256": hashes[-1]},
-           "timing": {"seconds_last_run": round(seconds, 2), "seconds_per_kloc": round(seconds / max(loc / 1000, 0.001), 2)}}
+           "timing": {"seconds_last_run": round(seconds, 2), "seconds_per_kloc": round(seconds / max(loc / 1000, 0.001), 2),
+                      "reach_seconds": round(reach_seconds, 2)}}
+    out["reach"] = score_reach(roots, verdicts, stats)
+    out["demotion_error"] = out["reach"]["demotion_error"]
     return out
 
 
@@ -266,7 +352,27 @@ def compare(cur: Dict, base: Dict) -> Dict[str, List[str]]:
     stale += [f"new hit: {x}" for x in sorted(set(cur["hit_labels"]) - set(base["hit_labels"]))]
     stale += [f"false positive gone: {x}" for x in sorted(base_fp - cur_fp)]
     if cur.get("demotion_error"):
-        problems.append(f"demotion error {cur['demotion_error']}: a true vulnerability was labelled unreachable or theoretical")
+        problems.append(f"demotion error {cur['demotion_error']}: a true vulnerability was judged unreachable or test-only "
+                        f"({', '.join(cur.get('reach', {}).get('demoted_labels', []))})")
+    cr, br = cur.get("reach"), base.get("reach")
+    if cr and not br:
+        stale.append("reachability scoring is new: record it in the baseline")
+    elif cr and br:
+        labels = {l["label"]: l["expected"] for l in cr["mismatches"]}
+        for lid, v in sorted(cr["verdicts"].items()):
+            was = br["verdicts"].get(lid)
+            if v == was:
+                continue
+            exp = labels.get(lid)
+            if exp is not None and v != exp:
+                problems.append(f"reachability regression: {lid} is now {v} (was {was}, label {exp})")
+            else:
+                stale.append(f"reachability changed: {lid} {was} -> {v}")
+        if (cr["witness_coverage"] or 0) < 1:
+            problems.append(f"witness coverage {cr['witness_coverage']}: a reachability verdict has no witness")
+        rate, brate = cr["call_resolution"]["rate"] or 0, br["call_resolution"]["rate"] or 0
+        if rate < brate - 0.005:
+            problems.append(f"call resolution dropped from {brate} to {rate}")
     return {"problems": problems, "stale": stale}
 
 
@@ -285,7 +391,7 @@ def render_markdown(r: Dict) -> str:
         f"| Fixed twins with a false positive | {r['fixed_twins']['with_fp']} of {r['fixed_twins']['variants']} "
         f"({pct(r['fixed_twins']['rate'])}), {r['fixed_twins']['fp_findings']} findings |",
         f"| False-positive traps triggered | {len(r['traps']['triggered'])} of {r['traps']['absent_labels']} |",
-        f"| Demotion error | {'n/a (no demoting component yet)' if r['demotion_error'] is None else r['demotion_error']} |",
+        f"| Demotion error | {'n/a (reachability not run)' if r['demotion_error'] is None else r['demotion_error']} |",
         f"| Deterministic over {r['determinism']['runs']} runs | {'yes' if r['determinism']['identical'] else 'NO'} |",
         f"| Time (last run) | {r['timing']['seconds_last_run']} s, {r['timing']['seconds_per_kloc']} s per kLOC |", "",
         "## By weakness class", "", "| Class | Expected | Found | Recall | TP findings | FP findings | Precision |",
@@ -296,6 +402,22 @@ def render_markdown(r: Dict) -> str:
     lines += ["", "## By engine", "", "| Engine | TP findings | FP findings | Precision |", "|---|---|---|---|"]
     for k, v in r["by_engine"].items():
         lines.append(f"| {k} | {v.get('tp', 0)} | {v.get('fp', 0)} | {pct(v['precision'])} |")
+    rr = r.get("reach")
+    if rr:
+        cres = rr["call_resolution"]
+        lines += ["", "## Reachability (program model + reach v1)", "",
+                  "Computed at every expected-weakness label, whether or not a finding fired there.", "",
+                  "| Metric | Value | Target |", "|---|---|---|",
+                  f"| Demotion error | {rr['demotion_error']} | 0 |",
+                  f"| Reachable labels judged reachable | {pct(rr['reachable_recall'])} | >= 95% |",
+                  f"| Access level correct (public / authenticated / internal) | {pct(rr['access_accuracy'])} | >= 90% |",
+                  f"| Verdict equals the label | {pct(rr['agreement'])} of {rr['labelled']} | |",
+                  f"| Verdicts with a witness | {pct(rr['witness_coverage'])} | 100% |",
+                  f"| Call sites resolved | {pct(cres['rate'])} of {cres['call_sites']} | >= 90% |",
+                  f"| Time | {r['timing'].get('reach_seconds', 'n/a')} s | |", "",
+                  f"Verdicts: {rr['verdict_counts']}. Unresolved call reasons: {cres['unresolved_reasons'] or 'none'}."]
+        if rr["mismatches"]:
+            lines += ["", "Mismatches:", ""] + [f"- `{m['label']}`: expected {m['expected']}, got {m['got']}" for m in rr["mismatches"]]
     lines += ["", "## Missed", ""] + [f"- `{x}`" for x in r["missed_labels"]]
     lines += ["", "## False positives", ""] + [f"- `{x['root']}` {x['file']}:{x['line']} `{x['rule']}` ({'+'.join(x['engines'])})"
                                                + (f" (trap `{x['trap']}`)" if x["trap"] else "") for x in r["false_positives"]]

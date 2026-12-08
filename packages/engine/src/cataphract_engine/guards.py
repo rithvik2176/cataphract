@@ -36,6 +36,11 @@ DENY_STATUS_ATTR = re.compile(r"HTTP_40[13]_|^(?:UNAUTHORIZED|FORBIDDEN)$")
 LOGIN_TARGET = re.compile(r"log_?in|sign_?in|auth", re.I)
 ROLE_WORDS = re.compile(r"role|admin|is_staff|is_superuser|permission|scope|group", re.I)
 DEPENDS = {"Depends", "Security"}
+# Where a signed-in caller's identity comes from. An inline check counts as an authentication guard only when the value
+# it tests is read from one of these (a login handler's `if not user` tests submitted credentials instead).
+CREDENTIAL_CARRIER = re.compile(r"\.(?:cookies|COOKIES|session|headers|META)\b|\bsession\[|\bsession\.get\(|\bin session\b|[Aa]uthorization|[Bb]earer|"
+                                r"\bcurrent_user\b|\bg\.user\b|request\.user\b|\.identity\b|get_jwt|verify_jwt|is_authenticated|"
+                                r"\bprincipal\b")
 
 
 def dotted(node) -> str:
@@ -53,8 +58,14 @@ def is_auth_decorator(dec: ast.AST) -> bool:
     return bool(AUTH_DECORATOR.search(dotted(dec)))
 
 
-def _is_deny_value(n: ast.AST) -> bool:
-    return (isinstance(n, ast.Constant) and n.value in (401, 403)) or \
+DENY_CODES = (401, 403)
+# A guard helper may also hide what it protects (`require_admin` answering 404); 404 counts only there, inside a check
+# on the caller's credentials, never as a handler's own "not found".
+HIDING_CODES = (401, 403, 404)
+
+
+def _is_deny_value(n: ast.AST, codes=DENY_CODES) -> bool:
+    return (isinstance(n, ast.Constant) and n.value in codes) or \
            (isinstance(n, ast.Attribute) and bool(DENY_STATUS_ATTR.search(n.attr))) or \
            (isinstance(n, ast.Name) and bool(DENY_STATUS_ATTR.search(n.id)))
 
@@ -70,7 +81,8 @@ def _walk_no_defs(node):
                 stack.append(c)
 
 
-def denies(node: ast.AST, resolve: Optional[Callable[[ast.Call], Optional[ast.AST]]] = None, depth: int = 0) -> bool:
+def denies(node: ast.AST, resolve: Optional[Callable[[ast.Call], Optional[ast.AST]]] = None, depth: int = 0,
+           codes=DENY_CODES) -> bool:
     """Does this code refuse a request? `resolve` maps a call to the repository function it calls (or None), so a
     denial made by a helper (`return wall()` where wall() returns a 401 page) counts."""
     for n in _walk_no_defs(node):
@@ -78,13 +90,13 @@ def denies(node: ast.AST, resolve: Optional[Callable[[ast.Call], Optional[ast.AS
             exc = n.exc.func if isinstance(n.exc, ast.Call) else n.exc
             if DENY_EXCEPTION.search(dotted(exc)):
                 return True
-            if isinstance(n.exc, ast.Call) and any(_is_deny_value(a) for a in list(n.exc.args) + [k.value for k in n.exc.keywords]):
+            if isinstance(n.exc, ast.Call) and any(_is_deny_value(a, codes) for a in list(n.exc.args) + [k.value for k in n.exc.keywords]):
                 return True
         if isinstance(n, ast.Call):
             name = dotted(n.func).split(".")[-1]
             args = list(n.args) + [k.value for k in n.keywords]
             if name in ("abort", "HTTPException", "JSONResponse", "HTMLResponse", "PlainTextResponse", "Response", "make_response",
-                        "jsonify") and any(_is_deny_value(a) for a in args):
+                        "jsonify") and any(_is_deny_value(a, codes) for a in args):
                 return True
             if name in ("redirect", "RedirectResponse", "HttpResponseRedirect", "redirect_to_login") and (
                     name == "redirect_to_login" or any(isinstance(c, ast.Constant) and isinstance(c.value, str) and LOGIN_TARGET.search(c.value)
@@ -92,9 +104,9 @@ def denies(node: ast.AST, resolve: Optional[Callable[[ast.Call], Optional[ast.AS
                 return True
             if resolve is not None and depth < 2:
                 target = resolve(n)
-                if target is not None and denies(target, resolve, depth + 1):
+                if target is not None and denies(target, resolve, depth + 1, codes):
                     return True
-        if isinstance(n, ast.Return) and isinstance(n.value, ast.Tuple) and any(_is_deny_value(e) for e in n.value.elts):
+        if isinstance(n, ast.Return) and isinstance(n.value, ast.Tuple) and any(_is_deny_value(e, codes) for e in n.value.elts):
             return True     # Flask: return "nope", 401
     return False
 
@@ -125,13 +137,13 @@ def _terminates(body) -> bool:
         isinstance(s, ast.Expr) and isinstance(s.value, ast.Call) and dotted(s.value.func).split(".")[-1] == "abort" for s in body)
 
 
-def inline_guards(fn: ast.AST, resolve=None, max_statements: int = 12):
+def inline_guards(fn: ast.AST, resolve=None, max_statements: int = 12, codes=DENY_CODES):
     """Early-exit checks at the top of a function body that refuse unauthenticated (or unprivileged) callers.
     Yields (kind, if-node); kind is "inline_check" (presence of a user) or "inline_role_check"."""
     for st in list(getattr(fn, "body", []))[:max_statements]:
         if not isinstance(st, ast.If):
             continue
-        if not _terminates(st.body) or not denies(ast.Module(body=st.body, type_ignores=[]), resolve):
+        if not _terminates(st.body) or not denies(ast.Module(body=st.body, type_ignores=[]), resolve, codes=codes):
             continue
         if _negative_presence(st.test):
             yield "inline_check", st

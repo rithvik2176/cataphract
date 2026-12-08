@@ -23,7 +23,10 @@ from typing import Any, Dict, List, Optional
 MODEL_VERSION = "si-0.1"
 
 EVIDENCE_KINDS = ("source", "propagation", "sanitizer", "guard", "sink", "call_edge", "entrypoint", "pattern_match",
-                  "credential", "config", "advisory", "runtime_response", "mitigation", "llm_note")
+                  "credential", "config", "advisory", "runtime_response", "mitigation", "llm_note",
+                  # SI-S1: a checked negative ("nothing in the tree calls or names this function"); only reachability
+                  # writes it, and only after proving the graph complete for that function.
+                  "absence")
 PRODUCERS = ("deterministic", "runtime", "external", "llm")
 LOCATOR_KINDS = ("code", "http", "cloud", "external")
 EFFECTS = ("raises", "lowers", "neutral")
