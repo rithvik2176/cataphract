@@ -16,5 +16,9 @@ for f in result["findings"]:
     print(f["severity"], f["file"], f["line"], f["title"])
 ```
 
+The package also carries the Python taint tracer (`pyindex`) and the security-intelligence records (`intel_schema`,
+`evidence`): evidence with checkable locators, assumptions and missing information for every finding. The CLI's local
+scan does not use them yet.
+
 Optional: `pip install 'cataphract-engine[yaml]'` enables the YAML-based infrastructure checks (CloudFormation,
 Kubernetes, docker-compose). Without it, only those checks are skipped.

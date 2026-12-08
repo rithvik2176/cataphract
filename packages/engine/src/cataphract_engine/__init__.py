@@ -4,7 +4,10 @@
   sast          security-integration rules (all languages)
   secrets_scan  credentials in files, staged blobs and (server side) git history
   iac           Terraform, CloudFormation, Kubernetes, Dockerfile, docker-compose
+  pyindex       Python AST index (functions, routes, imports) and the inter-procedural taint tracer
   code_findings one finding format: merge across engines, fingerprints, summaries, baselines
+  intel_schema  security-intelligence records: evidence, assumptions, missing information, verdicts, graphs
+  evidence      adapters from every finding shape to evidence records, and locator verification
   files         which files are read and how
   local         the scan that runs on a developer's machine
   sarif         SARIF 2.1.0 output

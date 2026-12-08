@@ -1,0 +1,349 @@
+{
+ "by_engine": {
+  "rules": {
+   "fp": 2,
+   "precision": 0.9333,
+   "tp": 28
+  },
+  "secrets": {
+   "precision": 1.0,
+   "tp": 3
+  },
+  "taint": {
+   "fp": 4,
+   "precision": 0.8095,
+   "tp": 17
+  }
+ },
+ "by_vclass": {
+  "authz": {
+   "expected": 7,
+   "found": 3,
+   "fp_findings": 1,
+   "precision": 0.75,
+   "recall": 0.4286,
+   "tp_findings": 3
+  },
+  "bola": {
+   "expected": 4,
+   "found": 2,
+   "precision": 1.0,
+   "recall": 0.5,
+   "tp_findings": 2
+  },
+  "cmdi": {
+   "expected": 1,
+   "found": 1,
+   "precision": 1.0,
+   "recall": 1.0,
+   "tp_findings": 1
+  },
+  "code": {
+   "precision": 1.0,
+   "recall": null,
+   "tp_findings": 1
+  },
+  "cors": {
+   "expected": 2,
+   "found": 1,
+   "precision": 1.0,
+   "recall": 0.5,
+   "tp_findings": 1
+  },
+  "crypto": {
+   "expected": 2,
+   "found": 1,
+   "precision": 1.0,
+   "recall": 0.5,
+   "tp_findings": 1
+  },
+  "debug": {
+   "expected": 2,
+   "precision": null,
+   "recall": 0.0
+  },
+  "deserialization": {
+   "expected": 2,
+   "found": 2,
+   "precision": 1.0,
+   "recall": 1.0,
+   "tp_findings": 2
+  },
+  "jwt": {
+   "expected": 3,
+   "found": 1,
+   "precision": 1.0,
+   "recall": 0.3333,
+   "tp_findings": 1
+  },
+  "llm": {
+   "expected": 1,
+   "found": 1,
+   "precision": 1.0,
+   "recall": 1.0,
+   "tp_findings": 1
+  },
+  "mass_assignment": {
+   "expected": 1,
+   "precision": null,
+   "recall": 0.0
+  },
+  "path": {
+   "expected": 1,
+   "found": 1,
+   "fp_findings": 1,
+   "precision": 0.5,
+   "recall": 1.0,
+   "tp_findings": 1
+  },
+  "redirect": {
+   "expected": 3,
+   "found": 2,
+   "fp_findings": 1,
+   "precision": 0.6667,
+   "recall": 0.6667,
+   "tp_findings": 2
+  },
+  "secrets": {
+   "expected": 4,
+   "found": 3,
+   "precision": 1.0,
+   "recall": 0.75,
+   "tp_findings": 3
+  },
+  "session": {
+   "expected": 4,
+   "found": 2,
+   "precision": 1.0,
+   "recall": 0.5,
+   "tp_findings": 2
+  },
+  "sqli": {
+   "expected": 12,
+   "found": 12,
+   "fp_findings": 2,
+   "precision": 0.8571,
+   "recall": 1.0,
+   "tp_findings": 12
+  },
+  "ssrf": {
+   "expected": 1,
+   "precision": null,
+   "recall": 0.0
+  },
+  "ssti": {
+   "expected": 1,
+   "found": 1,
+   "precision": 1.0,
+   "recall": 1.0,
+   "tp_findings": 1
+  },
+  "upload": {
+   "expected": 1,
+   "precision": null,
+   "recall": 0.0
+  },
+  "xss": {
+   "expected": 5,
+   "found": 4,
+   "fp_findings": 1,
+   "precision": 0.8,
+   "recall": 0.8,
+   "tp_findings": 4
+  }
+ },
+ "corpus": {
+  "labels": {
+   "absent": 4,
+   "ambiguous": 3,
+   "true": 57
+  },
+  "python_loc": 1441,
+  "roots": 51,
+  "twin_cases": 25
+ },
+ "demotion_error": null,
+ "determinism": {
+  "identical": true,
+  "runs": 2,
+  "sha256": "cad9d7dd383831f495e213f41d83b255268026fa08e1a8466f1debd4d46c53a3"
+ },
+ "engine_version": "0.1.0",
+ "false_positives": [
+  {
+   "engines": [
+    "rules"
+   ],
+   "family": "authz",
+   "file": "api_lab.py",
+   "key": "labs:api_lab.py:route-missing-auth:12c5d7c02b9a9ef0",
+   "line": 157,
+   "root": "labs",
+   "rule": "route-missing-auth",
+   "trap": "labs/api_lab.py:157:authz"
+  },
+  {
+   "engines": [
+    "taint"
+   ],
+   "family": "xss",
+   "file": "chain_lab.py",
+   "key": "labs:chain_lab.py:taint-xss:ea2b888f88900ddf",
+   "line": 55,
+   "root": "labs",
+   "rule": "taint-xss",
+   "trap": "labs/chain_lab.py:55:xss"
+  },
+  {
+   "engines": [
+    "taint"
+   ],
+   "family": "sqli",
+   "file": "graphql_lab.py",
+   "key": "labs:graphql_lab.py:taint-sqli:7ae48537be6e2221",
+   "line": 85,
+   "root": "labs",
+   "rule": "taint-sqli",
+   "trap": "labs/graphql_lab.py:85:sqli"
+  },
+  {
+   "engines": [
+    "taint"
+   ],
+   "family": "redirect",
+   "file": "oidc_idp.py",
+   "key": "labs:oidc_idp.py:taint-redirect:9f72d44dfd060003",
+   "line": 56,
+   "root": "labs",
+   "rule": "taint-redirect",
+   "trap": "labs/oidc_idp.py:56:redirect"
+  },
+  {
+   "engines": [
+    "taint"
+   ],
+   "family": "path",
+   "file": "app.py",
+   "key": "twins/path_traversal/fixed:app.py:taint-path:d3d209182e24b7ef",
+   "line": 15,
+   "root": "twins/path_traversal/fixed",
+   "rule": "taint-path",
+   "trap": null
+  },
+  {
+   "engines": [
+    "rules"
+   ],
+   "family": "sqli",
+   "file": "app.py",
+   "key": "twins/sqli_int_cast/fixed:app.py:sql-python-format:89950102a28abe97",
+   "line": 11,
+   "root": "twins/sqli_int_cast/fixed",
+   "rule": "sql-python-format",
+   "trap": null
+  }
+ ],
+ "fixed_twins": {
+  "fp_findings": 2,
+  "rate": 0.08,
+  "variants": 25,
+  "with_fp": 2
+ },
+ "hit_labels": [
+  "labs/api_lab.py:132:bola",
+  "labs/api_lab.py:152:authz",
+  "labs/api_lab.py:159:sqli",
+  "labs/api_lab.py:193:authz",
+  "labs/chain_lab.py:103:sqli",
+  "labs/chain_lab.py:193:sqli",
+  "labs/chain_lab.py:33:session",
+  "labs/chain_lab.py:36:secrets",
+  "labs/llm_lab.py:24:secrets",
+  "labs/llm_lab.py:65:secrets",
+  "labs/vuln_lab.py:104:redirect",
+  "labs/vuln_lab.py:37:xss",
+  "labs/vuln_lab.py:59:xss",
+  "labs/vuln_lab.py:88:sqli",
+  "twins/bola_flask/vulnerable/app.py:10",
+  "twins/cmdi_shell/vulnerable/app.py:12",
+  "twins/cors_credentials/vulnerable/main.py:6",
+  "twins/deserialization_pickle/vulnerable/app.py:11",
+  "twins/hardcoded_signing_key/vulnerable/tokens.py:4",
+  "twins/jwt_no_verify/vulnerable/app.py:12",
+  "twins/llm_output_eval/vulnerable/app.py:15",
+  "twins/missing_auth_sibling/vulnerable/app.py:20",
+  "twins/path_traversal/vulnerable/app.py:12",
+  "twins/redirect_guard/vulnerable/app.py:11",
+  "twins/sqli_authenticated/vulnerable/app.py:15",
+  "twins/sqli_dead_code/vulnerable/app.py:11",
+  "twins/sqli_direct/vulnerable/app.py:12",
+  "twins/sqli_helper_module/vulnerable/users.py:3",
+  "twins/sqli_int_cast/vulnerable/app.py:12",
+  "twins/sqli_method_view/vulnerable/app.py:14",
+  "twins/sqli_second_order/vulnerable/app.py:18",
+  "twins/sqli_test_only/vulnerable/tests/test_reports.py:6",
+  "twins/ssti/vulnerable/app.py:12",
+  "twins/weak_password_hash/vulnerable/accounts.py:6",
+  "twins/xss_fastapi_htmlresponse/vulnerable/app.py:10",
+  "twins/xss_flask_return/vulnerable/app.py:10",
+  "twins/yaml_load/vulnerable/app.py:11"
+ ],
+ "label_verdicts": {
+  "exploit": {
+   "likely": 49,
+   "possible": 6,
+   "theoretical": 2
+  },
+  "reach": {
+   "authenticated": 8,
+   "public": 45,
+   "test_only": 1,
+   "unknown": 2,
+   "unreachable": 1
+  }
+ },
+ "missed_labels": [
+  "labs/api_lab.py:106:bola",
+  "labs/api_lab.py:140:authz",
+  "labs/api_lab.py:181:mass_assignment",
+  "labs/api_lab.py:25:session",
+  "labs/api_lab.py:62:jwt",
+  "labs/api_lab.py:81:debug",
+  "labs/api_lab.py:91:crypto",
+  "labs/llm_lab.py:110:xss",
+  "labs/sim_lab.py:103:authz",
+  "labs/sim_lab.py:77:bola",
+  "labs/sim_lab.py:91:authz",
+  "labs/vuln_lab.py:147:secrets",
+  "labs/vuln_lab.py:173:upload",
+  "labs/vuln_lab.py:198:authz",
+  "labs/vuln_lab.py:204:jwt",
+  "labs/vuln_lab.py:45:debug",
+  "labs/vuln_lab.py:51:session",
+  "labs/vuln_lab.py:68:cors",
+  "twins/redirect_partial_guard/vulnerable/app.py:14",
+  "twins/ssrf_indirect/vulnerable/app.py:12"
+ ],
+ "model_version": "si-0.1",
+ "semgrep": false,
+ "totals": {
+  "expected": 57,
+  "f1": 0.7411,
+  "fp_findings": 6,
+  "hits": 37,
+  "ignored_findings": 3,
+  "misses": 20,
+  "precision": 0.8636,
+  "recall": 0.6491,
+  "tp_findings": 38
+ },
+ "traps": {
+  "absent_labels": 4,
+  "triggered": [
+   "labs/api_lab.py:157:authz",
+   "labs/chain_lab.py:55:xss",
+   "labs/graphql_lab.py:85:sqli",
+   "labs/oidc_idp.py:56:redirect"
+  ]
+ }
+}

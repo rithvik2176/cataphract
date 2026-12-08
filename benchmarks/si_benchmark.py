@@ -1,0 +1,317 @@
+"""Security-intelligence benchmark harness (M2_SECURITY_INTELLIGENCE_DESIGN.md, section 8).
+
+Runs the server's code engines (the same CodeIntel + code_findings.build path a code analysis uses; Semgrep off so
+results do not depend on an optional binary) over a labelled corpus and scores the result:
+
+  corpus/twins/<case>/{vulnerable,fixed}/   purpose-built pairs; expectations are `# SI-EXPECT` markers in the code
+  corpus/labs.yml                           labels for the runtime labs in testlab/ (located by substring, not line)
+
+Scoring
+  * a finding matches a label when it is in the label's file, its line is within [label line - 2, label line + span],
+    and its weakness family is one of the label's vclass alternatives;
+  * expected labels matched by at least one finding are hits; the rest are misses;
+  * findings matching an `ambiguous` label are not counted; every other finding that matches no expected label is a
+    false positive (including findings on `absent` trap labels, which are reported by name);
+  * fixed twins carry no labels, so every finding there is a false positive.
+
+Determinism: the corpus is analysed twice and the normalised results hashed; the hashes must be equal.
+
+The gate (compare) is deliberately strict, like a golden file: a lost hit, a new false positive, a changed corpus or
+a stale baseline (an improvement not yet recorded) all fail, so baseline.json always describes the engines in the
+tree. Update it with `python benchmarks/run.py --write-baseline`.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import sys
+import time
+from collections import Counter, defaultdict
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent
+CORPUS = HERE / "corpus"
+BASELINE = HERE / "baseline.json"
+MARKER = re.compile(r"#\s*SI-EXPECT\s+(?P<vclass>[\w|]+)(?P<attrs>(?:\s+\w+=[\w|]+)*)")
+FAMILY = {"deser": "deserialization", "code": "code", "secret": "secrets"}
+DEFAULT_SPAN = 2
+SLACK_ABOVE = 2
+
+
+@dataclass
+class Label:
+    id: str
+    root: str
+    file: str
+    line: int
+    vclass: Tuple[str, ...]
+    expect: str = "true"            # true | ambiguous | absent
+    span: int = DEFAULT_SPAN
+    reach: Optional[str] = None
+    exploit: Optional[str] = None
+    note: str = ""
+
+    def covers(self, f: Dict) -> bool:
+        return (f.get("file") == self.file and self.line - SLACK_ABOVE <= int(f.get("line") or 0) <= self.line + self.span
+                and family(f) in self.vclass)
+
+
+@dataclass
+class Root:
+    name: str                       # twins/<case>/<variant> or labs
+    path: Path
+    labels: List[Label] = field(default_factory=list)
+    fixed_twin: bool = False
+
+
+def family(f: Dict) -> str:
+    v = (f.get("vclass") or "").lower()
+    if not v and "secrets" in (f.get("engines") or [f.get("engine")]):
+        v = "secrets"
+    return FAMILY.get(v, v)
+
+
+# ---------------------------------------------------------------------------------------------------------- corpus
+def _attrs(s: str) -> Dict[str, str]:
+    return dict(kv.split("=", 1) for kv in s.split())
+
+
+def load_corpus(corpus: Path = CORPUS, include_labs: bool = True) -> List[Root]:
+    roots: List[Root] = []
+    twins = corpus / "twins"
+    for case in sorted(p for p in twins.iterdir() if p.is_dir()) if twins.is_dir() else []:
+        for variant in ("vulnerable", "fixed"):
+            vdir = case / variant
+            if not vdir.is_dir():
+                continue
+            r = Root(f"twins/{case.name}/{variant}", vdir, fixed_twin=variant == "fixed")
+            for p in sorted(vdir.rglob("*.py")):
+                rel = p.relative_to(vdir).as_posix()
+                lines = p.read_text(encoding="utf-8").splitlines()
+                for i, line in enumerate(lines, 1):
+                    m = MARKER.search(line)
+                    if not m:
+                        continue
+                    if r.fixed_twin:
+                        raise ValueError(f"{r.name}/{rel}:{i}: fixed twins carry no expectations")
+                    if line.lstrip().startswith("#"):  # a marker on its own line labels the next code line
+                        i = next((j for j in range(i + 1, len(lines) + 1) if lines[j - 1].strip() and
+                                  not lines[j - 1].lstrip().startswith("#")), i)
+                    a = _attrs(m.group("attrs"))
+                    r.labels.append(Label(f"{r.name}/{rel}:{i}", r.name, rel, i, tuple(m.group("vclass").split("|")),
+                                          span=int(a.get("span", DEFAULT_SPAN)), reach=a.get("reach"), exploit=a.get("exploit")))
+            roots.append(r)
+    if include_labs and (corpus / "labs.yml").is_file():
+        import yaml
+        spec = yaml.safe_load((corpus / "labs.yml").read_text(encoding="utf-8"))
+        root = Root("labs", (REPO / spec["root"]).resolve())
+        texts: Dict[str, List[str]] = {}
+        seen = Counter()
+        for d in spec["labels"]:
+            lines = texts.setdefault(d["file"], (root.path / d["file"]).read_text(encoding="utf-8").splitlines())
+            line = next((i for i, t in enumerate(lines, 1) if d["match"] in t), None)
+            if line is None:
+                raise ValueError(f"labs.yml: {d['file']} has no line containing {d['match']!r}")
+            vclass = tuple(str(d["vclass"]).split("|"))
+            key = f"labs/{d['file']}:{line}:{vclass[0]}"
+            seen[key] += 1
+            expect = str(d.get("expect", True)).lower()
+            root.labels.append(Label(key + (f"#{seen[key]}" if seen[key] > 1 else ""), "labs", d["file"], line, vclass,
+                                     "true" if expect == "true" else expect, int(d.get("span", DEFAULT_SPAN)),
+                                     d.get("reach"), d.get("exploit"), d.get("note", "")))
+        roots.append(root)
+    return roots
+
+
+# ---------------------------------------------------------------------------------------------------------- engines
+def _server_engines():
+    backend = REPO / "backend"
+    if str(backend) not in sys.path:
+        sys.path.insert(0, str(backend))
+    import app  # noqa: F401  (puts the engine package on the path)
+    from app.codeintel.engine import CodeIntel
+    from cataphract_engine import code_findings
+    return CodeIntel, code_findings
+
+
+def analyze(root: Path) -> List[Dict]:
+    CodeIntel, code_findings = _server_engines()
+    ci = CodeIntel(root, with_semgrep=False)
+    return code_findings.build(ci, root)["findings"]
+
+
+def _norm(root: str, f: Dict) -> Tuple:
+    return (root, f.get("file"), int(f.get("line") or 0), f.get("rule"), f.get("fingerprint"), f.get("severity"),
+            tuple(f.get("engines") or []), f.get("confidence"))
+
+
+# ---------------------------------------------------------------------------------------------------------- scoring
+def _ratio(a: int, b: int) -> Optional[float]:
+    return round(a / b, 4) if b else None
+
+
+def score(roots: List[Root], results: Dict[str, List[Dict]]) -> Dict:
+    hits, misses = [], []
+    fps: List[Dict] = []
+    ignored = 0
+    by_vclass: Dict[str, Counter] = defaultdict(Counter)
+    by_engine: Dict[str, Counter] = defaultdict(Counter)
+    traps_triggered: List[str] = []
+    fixed = {"variants": 0, "with_fp": 0, "fp_findings": 0}
+    for r in roots:
+        findings = results[r.name]
+        expected = [l for l in r.labels if l.expect == "true"]
+        for l in expected:
+            by_vclass[l.vclass[0]]["expected"] += 1
+            if any(l.covers(f) for f in findings):
+                hits.append(l.id)
+                by_vclass[l.vclass[0]]["found"] += 1
+            else:
+                misses.append(l.id)
+        r_fp = 0
+        for f in findings:
+            fam = family(f) or "unknown"
+            engines = f.get("engines") or [f.get("engine")]
+            if any(l.covers(f) for l in expected):
+                by_vclass[fam]["tp_findings"] += 1
+                for e in engines:
+                    by_engine[e]["tp"] += 1
+                continue
+            if any(l.covers(f) for l in r.labels if l.expect == "ambiguous"):
+                ignored += 1
+                continue
+            trap = next((l for l in r.labels if l.expect == "absent" and l.covers(f)), None)
+            if trap:
+                traps_triggered.append(trap.id)
+            by_vclass[fam]["fp_findings"] += 1
+            for e in engines:
+                by_engine[e]["fp"] += 1
+            r_fp += 1
+            fps.append({"key": f"{r.name}:{f.get('file')}:{f.get('rule')}:{f.get('fingerprint')}", "root": r.name,
+                        "file": f.get("file"), "line": f.get("line"), "rule": f.get("rule"), "family": fam, "engines": engines,
+                        "trap": trap.id if trap else None})
+        if r.fixed_twin:
+            fixed["variants"] += 1
+            fixed["fp_findings"] += r_fp
+            fixed["with_fp"] += bool(r_fp)
+    tp_f = sum(c["tp_findings"] for c in by_vclass.values())
+    fp_f = len(fps)
+    precision, recall = _ratio(tp_f, tp_f + fp_f), _ratio(len(hits), len(hits) + len(misses))
+    f1 = round(2 * precision * recall / (precision + recall), 4) if precision and recall else None
+    labels = [l for r in roots for l in r.labels]
+    return {
+        "totals": {"expected": len(hits) + len(misses), "hits": len(hits), "misses": len(misses), "tp_findings": tp_f,
+                   "fp_findings": fp_f, "ignored_findings": ignored, "precision": precision, "recall": recall, "f1": f1},
+        "by_vclass": {k: {**v, "recall": _ratio(v["found"], v["expected"]),
+                          "precision": _ratio(v["tp_findings"], v["tp_findings"] + v["fp_findings"])}
+                      for k, v in sorted(by_vclass.items())},
+        "by_engine": {k: {**v, "precision": _ratio(v["tp"], v["tp"] + v["fp"])} for k, v in sorted(by_engine.items())},
+        "fixed_twins": {**fixed, "rate": _ratio(fixed["with_fp"], fixed["variants"])},
+        "traps": {"absent_labels": sum(l.expect == "absent" for l in labels), "triggered": sorted(set(traps_triggered))},
+        "label_verdicts": {"reach": dict(Counter(l.reach or "unlabelled" for l in labels if l.expect == "true")),
+                           "exploit": dict(Counter(l.exploit or "unlabelled" for l in labels if l.expect == "true"))},
+        # No component demotes findings yet (reachability arrives in SI-S1); recorded so the gate exists from day one.
+        "demotion_error": None,
+        "hit_labels": sorted(hits), "missed_labels": sorted(misses), "false_positives": sorted(fps, key=lambda x: x["key"]),
+    }
+
+
+def _loc(roots: List[Root]) -> int:
+    n = 0
+    for r in roots:
+        for p in r.path.rglob("*.py"):
+            if "__pycache__" not in p.parts:
+                n += sum(1 for line in p.read_text(encoding="utf-8", errors="replace").splitlines() if line.strip())
+    return n
+
+
+def run(include_labs: bool = True, runs: int = 2) -> Dict:
+    roots = load_corpus(include_labs=include_labs)
+    hashes, results, seconds = [], {}, 0.0
+    for _ in range(max(1, runs)):
+        t0 = time.perf_counter()
+        results = {r.name: analyze(r.path) for r in roots}
+        seconds = time.perf_counter() - t0
+        norm = sorted(_norm(name, f) for name, fs in results.items() for f in fs)
+        hashes.append(hashlib.sha256(json.dumps(norm, default=str).encode()).hexdigest())
+    from cataphract_engine import ENGINE_VERSION
+    from cataphract_engine.intel_schema import MODEL_VERSION
+    loc = _loc(roots)
+    out = {"model_version": MODEL_VERSION, "engine_version": ENGINE_VERSION, "semgrep": False,
+           "corpus": {"roots": len(roots), "twin_cases": len({r.name.split('/')[1] for r in roots if r.name.startswith("twins/")}),
+                      "labels": dict(Counter(l.expect for r in roots for l in r.labels)), "python_loc": loc},
+           **score(roots, results),
+           "determinism": {"runs": len(hashes), "identical": len(set(hashes)) == 1, "sha256": hashes[-1]},
+           "timing": {"seconds_last_run": round(seconds, 2), "seconds_per_kloc": round(seconds / max(loc / 1000, 0.001), 2)}}
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------- gate
+def compare(cur: Dict, base: Dict) -> Dict[str, List[str]]:
+    """Problems that fail the gate, and improvements that mean the baseline must be updated."""
+    problems, stale = [], []
+    if not cur["determinism"]["identical"]:
+        problems.append("results differ between two runs of the same corpus (non-deterministic engine output)")
+    if cur["corpus"] != base["corpus"] and cur["corpus"]["labels"] != base["corpus"]["labels"]:
+        problems.append(f"corpus labels changed ({base['corpus']['labels']} -> {cur['corpus']['labels']}): update the baseline")
+    lost = sorted(set(base["hit_labels"]) - set(cur["hit_labels"]))
+    problems += [f"lost hit: {x}" for x in lost]
+    base_fp = {x["key"] for x in base["false_positives"]}
+    cur_fp = {x["key"] for x in cur["false_positives"]}
+    problems += [f"new false positive: {x}" for x in sorted(cur_fp - base_fp)]
+    stale += [f"new hit: {x}" for x in sorted(set(cur["hit_labels"]) - set(base["hit_labels"]))]
+    stale += [f"false positive gone: {x}" for x in sorted(base_fp - cur_fp)]
+    if cur.get("demotion_error"):
+        problems.append(f"demotion error {cur['demotion_error']}: a true vulnerability was labelled unreachable or theoretical")
+    return {"problems": problems, "stale": stale}
+
+
+def render_markdown(r: Dict) -> str:
+    t = r["totals"]
+    pct = lambda v: "n/a" if v is None else f"{v * 100:.1f}%"  # noqa: E731
+    lines = [
+        "# Security-intelligence benchmark baseline", "",
+        f"Engine {r['engine_version']}, model {r['model_version']}, Semgrep off. Corpus: {r['corpus']['roots']} source trees "
+        f"({r['corpus']['twin_cases']} twin cases plus the testlab apps), {r['corpus']['python_loc']} lines of Python, labels "
+        f"{r['corpus']['labels']}.", "",
+        "| Metric | Value |", "|---|---|",
+        f"| Expected weaknesses | {t['expected']} |", f"| Found (recall) | {t['hits']} ({pct(t['recall'])}) |",
+        f"| Findings: true / false positive / not counted | {t['tp_findings']} / {t['fp_findings']} / {t['ignored_findings']} |",
+        f"| Precision | {pct(t['precision'])} |", f"| F1 | {t['f1']} |",
+        f"| Fixed twins with a false positive | {r['fixed_twins']['with_fp']} of {r['fixed_twins']['variants']} "
+        f"({pct(r['fixed_twins']['rate'])}), {r['fixed_twins']['fp_findings']} findings |",
+        f"| False-positive traps triggered | {len(r['traps']['triggered'])} of {r['traps']['absent_labels']} |",
+        f"| Demotion error | {'n/a (no demoting component yet)' if r['demotion_error'] is None else r['demotion_error']} |",
+        f"| Deterministic over {r['determinism']['runs']} runs | {'yes' if r['determinism']['identical'] else 'NO'} |",
+        f"| Time (last run) | {r['timing']['seconds_last_run']} s, {r['timing']['seconds_per_kloc']} s per kLOC |", "",
+        "## By weakness class", "", "| Class | Expected | Found | Recall | TP findings | FP findings | Precision |",
+        "|---|---|---|---|---|---|---|"]
+    for k, v in r["by_vclass"].items():
+        lines.append(f"| {k} | {v.get('expected', 0)} | {v.get('found', 0)} | {pct(v['recall'])} | {v.get('tp_findings', 0)} | "
+                     f"{v.get('fp_findings', 0)} | {pct(v['precision'])} |")
+    lines += ["", "## By engine", "", "| Engine | TP findings | FP findings | Precision |", "|---|---|---|---|"]
+    for k, v in r["by_engine"].items():
+        lines.append(f"| {k} | {v.get('tp', 0)} | {v.get('fp', 0)} | {pct(v['precision'])} |")
+    lines += ["", "## Missed", ""] + [f"- `{x}`" for x in r["missed_labels"]]
+    lines += ["", "## False positives", ""] + [f"- `{x['root']}` {x['file']}:{x['line']} `{x['rule']}` ({'+'.join(x['engines'])})"
+                                               + (f" (trap `{x['trap']}`)" if x["trap"] else "") for x in r["false_positives"]]
+    lines += ["", "## Expected verdicts in the labels (for SI-S1 and SI-S3)", "",
+              f"- reachability: {r['label_verdicts']['reach']}", f"- exploitability: {r['label_verdicts']['exploit']}", ""]
+    return "\n".join(lines)
+
+
+def load_baseline(path: Path = BASELINE) -> Dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def stable_view(r: Dict) -> Dict:
+    """The baseline without timings, which vary between machines."""
+    return {k: v for k, v in r.items() if k != "timing"}
+
+
+__all__ = ["Label", "Root", "load_corpus", "analyze", "score", "run", "compare", "render_markdown", "load_baseline",
+           "stable_view", "family", "asdict"]
