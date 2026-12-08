@@ -49,6 +49,8 @@ async def lifespan(app):
         verify.recover()
         from .services import analysis_service
         analysis_service.recover()
+        from .services import verification_service
+        verification_service.recover()
     if config.ROLE == "all":
         db.mark_interrupted()  # distributed: workers own running scans; the reaper handles lost ones
     security.fernet()

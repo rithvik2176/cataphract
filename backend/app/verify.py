@@ -138,6 +138,9 @@ def finish(org_id: str, vid: str, verdict: Dict):
     if verdict["result"] == "fixed":   # close it in every monitor that tracks this finding
         store.x("UPDATE finding_state SET status='fixed', fixed_at=? WHERE org_id=? AND fingerprint=? AND status='open'",
                 (time.time(), org_id, v["fingerprint"]))
+        if v.get("finding_index_id"):  # started from the CLI: close it in the finding index too
+            store.x("UPDATE findings SET status='fixed', fixed_at=? WHERE id=? AND org_id=? AND status='open'",
+                    (time.time(), v["finding_index_id"], org_id))
     store.audit(org_id, v["created_by"], f"finding.retest_{verdict['result']}", v["fingerprint"],
                 {"verification": vid, "job": v["job_id"], "retest_scan": v["retest_scan_id"]})
 
@@ -159,7 +162,7 @@ def history(org_id: str, fingerprint: str) -> List[Dict]:
 
 def recover():
     """Retests watched in-process and interrupted by a restart are re-watched (their scans may have finished)."""
-    for r in store.q("SELECT id, org_id FROM finding_verifications WHERE status='running'"):
+    for r in store.q("SELECT id, org_id FROM finding_verifications WHERE status='running' AND retest_scan_id IS NOT NULL"):
         try:
             asyncio.get_running_loop().create_task(watch(r["org_id"], r["id"]))
         except RuntimeError:

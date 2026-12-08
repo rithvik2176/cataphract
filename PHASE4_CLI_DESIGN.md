@@ -732,5 +732,67 @@ Not verified yet: the Docker image with the copied engine (Docker was not run in
 on macOS and Linux (the tests run there in CI, which has not run yet); a real `pipx install 'cataphract[local]'`
 (the packages are not published).
 
-Next: phase D (investigation and hybrid remediation: `investigate_code.py`, remediation for code findings and snapshot
-sources, `autonomy.py` tiers, approvals, apply grants, CLI `investigate` and `fix`).
+### Phase D: investigation and hybrid remediation, built 2026-12-07 (branch `phase4-d`, not merged)
+
+| Item | Where | Verified by |
+|---|---|---|
+| Two-pass deterministic tiers (pre-patch from the finding and analysis; post-patch from the diff, tests and reviews; only ever raised) and `decide(mode, tier)` | `backend/app/remediation/autonomy.py` | `tests/test_cli_remediation.py` |
+| Investigation of code and dependency findings, same analysis shape as web findings; Explorer and Reviewer dispatch on the finding's source | `remediation/investigate_code.py`, `agents.py` | same, and `test_cli_fix_e2e.py` |
+| Jobs from code findings, sourced from the project's clone or an uploaded full snapshot (an isolated git repository with no remote); investigate mode; high tier stops before the Engineer or discards the patch; autopublish only on `auto` (P6); tier written to the finding index | `remediation/orchestrator.py`, `repos/gitops.init_snapshot_repo`, `services/remediation_service.start_finding` | same |
+| Approvals with tier, scope, role, `cli_approvals` and base-commit checks; apply grants; application reports; console approvals tier-checked (P4, P6) | `remediation_service.approve/apply_grant/report_applied`, migration 9, `api_v1.py`, `frontend/platform.js` | same |
+| Dependency playbook: exact `requirements*.txt` pin bumped to the advisory's fixed version | `remediation/playbooks.bump_requirement` | same |
+| CLI `investigate`, `fix` (`--dry-run`, `--approve`, `--no-apply`, `--revert`, `--job`) and the strict patch applier | `cli/src/cataphract_cli/commands/fix.py`, `git/patch.py` | `cli/tests/test_patch.py`, `tests/test_cli_fix_e2e.py` (real CLI, server and git repository: investigate, refusal without approval, dry run, approve and apply, revert, a secret that never gets a patch, a fix refused on a different commit) |
+
+Live check on Windows against a local server over real HTTP, signed in through the console with Windows Credential
+Manager and all four scopes: consent `full`, `scan --full`, `investigate` (confirmed source, data flow, entry point),
+`fix` (stopped at medium risk, exit 4), `--dry-run`, `--approve` (approved, patch applied to the working tree, backup
+and records under `.git/cataphract/applied/`), `--revert` (original restored), and the console job page showing the
+tier and its reasons. It found two bugs that only appear when a project's tests really run, both fixed with tests:
+files the test run creates (the app's SQLite database) entered the patch and failed the review, and a generated
+regression test that failed both before and after the patch rolled the fix back. CI (where Docker exists) found a
+third: bytecode written inside the sandbox container entered the patch.
+
+Deviations from the design:
+- **The CLI does not use `git apply`.** With the repository's `.gitattributes` in effect, git can run filter drivers
+  while it reads and writes files, and `--attr-source` / `GIT_ATTR_SOURCE` (the switch that ignores them) crashes
+  `git apply` on Git for Windows 2.53 (reproduced: exit 0xC0000005). The CLI applies the reviewed diff itself, strictly,
+  and keeps each touched file's original bytes instead of `git stash create` (which also reads the working tree).
+- **Web-scan findings are still fixed from the console** (where the repository is chosen); the CLI fixes code and
+  dependency findings.
+- **High-tier and investigate jobs still run the Explorer and Analyst**, which need the code: CLI projects upload a
+  full snapshot (consent `full`) even to investigate.
+- **The investigation is a remediation job in investigate mode**, so `/investigations/{id}` and `/remediations/{id}`
+  serve the same resource.
+- **Credits:** an investigation costs one remediation-agent credit, like a fix.
+
+Not verified yet: real GitHub or GitLab delivery of CLI-approved fixes (`--no-apply` on a linked repository; covered by
+the existing publish path, which is verified only against local repositories); low tier in practice (it needs the
+phase E sandbox runner); macOS and Linux for the CLI (CI).
+
+### Phase E: sandbox runner and verification, built 2026-12-07 (branch `phase4-e`, on `phase4-d`, not merged)
+
+| Item | Where | Verified by |
+|---|---|---|
+| Sandbox runner service: token-authenticated HTTP API; archive checked with the snapshot member rules; fresh directory per run; dependency container (network, project read-only) and test container (`--network none`, not root, limits) with a configurable runtime (`runsc`); concurrency cap; nothing returned but results | `backend/app/sandbox/service.py`, `remediation/testing.execute_in_containers` | `tests/test_sandbox_runner.py` (auth, hash, hostile archives, unsafe test paths, what the client sends, output kept on the runner); `tests/test_sandbox_real.py` with real Docker in CI (pass, fail, no network) |
+| Client used by workers when `CATAPHRACT_SANDBOX_URL` is set; an unreachable runner is a test run that did not happen; startup refuses a URL without a 32+ character token | `backend/app/sandbox/client.py`, `remediation/testing.run_tests`, `deploy.config_problems` | same |
+| Low tier only from runner test runs (P7); `/meta` reports the sandbox only when a runner is configured | `remediation/autonomy.post_patch`, `api_v1.meta` | `test_cli_remediation.py` (a runner-proven playbook fix is low; Docker on the worker and unsandboxed runs are not) |
+| Code and dependency verification: re-analysis of an upload or the server clone; taint findings only confirmed from the whole project; dependency versions compared with the fixed version; the fix's regression test run on the runner; `fixed` closes the finding; verifications share `finding_verifications` with web retests (migration 10); task kind `code_verification`; lost and interrupted runs are inconclusive (P9) | `services/verification_service.py`, `verify.py`, `worker.py`, `taskqueue.py`, `api_v1.py` | `tests/test_cli_verify.py` |
+| CLI `verify` (exit 0 / 1 / 8; uploads per consent) | `cli/src/cataphract_cli/commands/verify.py` | `test_cli_fix_e2e.py` (still reproducible before the fix, fixed after `fix --approve`) |
+
+Results: 460 backend tests pass on SQLite and on PostgreSQL 16 (13 new in phase E; the real-Docker runner test is
+skipped locally and runs in CI), 60 engine and CLI tests.
+
+Deviations from the design:
+- **The runner is a FastAPI service in this repository** run on its own hosts from the existing image (`uvicorn
+  app.sandbox.service:app`), not a separately built product. It imports nothing that needs the database.
+- **gVisor is configured, not tested:** `CATAPHRACT_SANDBOX_RUNTIME=runsc` passes `--runtime runsc`; hosted CI runners
+  have no gVisor, so CI exercises the same runner with Docker's default runtime.
+- **Test code runs as the service's user, not root** (`--user uid:gid`, POSIX hosts), so files it writes stay deletable.
+- **Verification is not a new remediation-job mode:** it is its own record, linked to the finding; a verification
+  started for a web finding is the existing live retest.
+
+Not verified yet: a gVisor node pool; the real-Docker runner test on GitHub (new CI step); this machine could not run
+Docker (WSL reports `HCS_E_SERVICE_NOT_AVAILABLE`, the Windows virtual machine service is unavailable).
+
+Next: phase F (release: PyPI publishing with trusted publishing, signed artifacts and SBOM, `docs/cli.md`, staging
+validation with real GitHub/GitLab).

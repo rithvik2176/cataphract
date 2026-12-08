@@ -51,6 +51,10 @@ def config_problems() -> List[str]:
                         ("CATAPHRACT_RATE_LIMIT_PER_MIN", config.RATE_LIMIT_PER_MIN, 1), ("CATAPHRACT_SMTP_PORT", config.SMTP_PORT, 1)):
         if v < lo:
             out.append(f"{name} must be at least {lo}")
+    if config.SANDBOX_URL and not config.SANDBOX_URL.startswith(("http://", "https://")):
+        out.append("CATAPHRACT_SANDBOX_URL must start with http:// or https://")
+    if config.SANDBOX_URL and len(config.SANDBOX_TOKEN) < 32:
+        out.append("CATAPHRACT_SANDBOX_URL is set: CATAPHRACT_SANDBOX_TOKEN must be at least 32 characters (the runner refuses shorter tokens)")
     if config.SMTP_TLS not in ("starttls", "ssl", "none"):
         out.append("CATAPHRACT_SMTP_TLS must be starttls, ssl or none")
     if config.LOG_FORMAT not in ("text", "json"):

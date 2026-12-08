@@ -37,7 +37,7 @@ ALLOWED = [("POST", re.compile(r"^/api/scans$")), ("GET", re.compile(r"^/api/sca
            ("GET", re.compile(r"^/api/v1/auth/whoami$")),
            # CLI in CI: read projects, upload a snapshot, analyse it, read findings and reports. Never remediation.
            ("GET", re.compile(r"^/api/v1/(meta|projects|consent-text|findings)$")),
-           ("GET", re.compile(r"^/api/v1/(projects|analyses|findings)/[A-Za-z0-9_]{1,40}$")),
+           ("GET", re.compile(r"^/api/v1/(projects|analyses|findings|verifications)/[A-Za-z0-9_]{1,40}$")),
            ("GET", re.compile(r"^/api/v1/projects/[A-Za-z0-9_]{1,40}/report$")),
            ("POST", re.compile(r"^/api/v1/projects/[A-Za-z0-9_]{1,40}/(snapshots|analyses)$"))]
 SEV = ("critical", "high", "medium", "low", "info")

@@ -1149,6 +1149,77 @@ Access: `viewer` or above; CLI devices need the `read` scope · **API key** allo
 
 Query parameters: `format` (default `json`), `analysis` (default `None`)
 
+### `POST /api/v1/findings/{finding_id}/investigations`
+
+Access: public · Success: 202
+
+| Body field | Type | Default |
+|---|---|---|
+| `snapshot_id` | `Optional[str]` | `None` |
+
+### `POST /api/v1/findings/{finding_id}/remediations`
+
+Access: public · Success: 202
+
+| Body field | Type | Default |
+|---|---|---|
+| `snapshot_id` | `Optional[str]` | `None` |
+
+### `GET /api/v1/remediations/{job_id}`
+
+Access: `viewer` or above; CLI devices need the `read` scope
+
+### `GET /api/v1/investigations/{job_id}`
+
+Access: `viewer` or above; CLI devices need the `read` scope
+
+### `GET /api/v1/remediations/{job_id}/patch`
+
+The diff, for review. Reading it is not applying it: application goes through apply-grant (design 9.4).
+
+Access: `viewer` or above; CLI devices need the `read` scope
+
+### `POST /api/v1/remediations/{job_id}/approve`
+
+Access: `admin` or above; CLI devices need the `approve` scope
+
+| Body field | Type | Default |
+|---|---|---|
+| `base_commit` | `Optional[str]` | `None` |
+| `publish` | `bool` | `False` |
+
+### `POST /api/v1/remediations/{job_id}/apply-grant`
+
+Access: `member` or above; CLI devices need the `remediate` scope
+
+### `POST /api/v1/remediations/{job_id}/applied`
+
+Access: `member` or above; CLI devices need the `remediate` scope
+
+| Body field | Type | Default |
+|---|---|---|
+| `grant_id` | `str` | **required** |
+| `result` | `str` | **required** |
+| `head_commit` | `Optional[str]` | `None` |
+
+### `POST /api/v1/remediations/{job_id}/discard`
+
+Access: `member` or above; CLI devices need the `remediate` scope
+
+### `POST /api/v1/findings/{finding_id}/verifications`
+
+Code and dependency findings: re-analysis of the uploaded code (and the fix's regression test on the sandbox runner). Web findings: a live retest. Async: both start their work on the running event loop.
+
+Access: `member` or above; CLI devices need the `remediate` scope · Success: 202
+
+| Body field | Type | Default |
+|---|---|---|
+| `snapshot_id` | `Optional[str]` | `None` |
+
+### `GET /api/v1/verifications/{verification_id}`
+
+Access: `viewer` or above; CLI devices need the `read` scope · **API key** allowed
+
 ### `GET /api/me/cli-devices`
 
 Access: signed-in console session

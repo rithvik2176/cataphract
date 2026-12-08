@@ -15,7 +15,7 @@ from typing import Callable, Dict, List, Optional
 
 from ..codeintel.engine import CodeIntel, run_semgrep
 from ..repos import gitops
-from . import llm, mapping, playbooks, testing
+from . import investigate_code, llm, mapping, playbooks, testing
 
 
 @dataclass
@@ -129,7 +129,7 @@ class Explorer:
         c.log("explorer", f"Indexed {s['file_count']} files: {', '.join(l['name'] for l in s['languages'][:4]) or 'no source'}; "
                           f"frameworks {', '.join(s['frameworks']) or 'none detected'}; {len(s['routes'])} routes; "
                           f"{s['taint']['total']} taint paths; semgrep {'on' if s['semgrep']['available'] else 'unavailable'}.")
-        pre = mapping.investigate(c.ci, finding)
+        pre = investigate_code.analyze(c.ci, finding)
         boost = {r["file"]: 3.0 for r in pre.get("routes", [])}
         ctx = c.ci.search(mapping.retrieval_query(finding, pre), k=8, boost_files=boost)
         snippets = [{**h, "code": c.ci.numbered(h["file"], h["start"], min(h["end"], h["start"] + 80))} for h in ctx]
@@ -221,6 +221,13 @@ class Engineer:
     spec = SPECS["engineer"]
 
     def run(self, c: Ctx, finding: Dict, analysis: Dict) -> Dict:
+        if analysis.get("classification") == "dependency":
+            res = playbooks.apply_playbook(c.wt, analysis)
+            if res:
+                c.log("engineer", f"Applied deterministic playbook {res['playbook']}: {res['notes']}")
+                return {"strategy": "playbook", **res}
+            return {"strategy": "none", "files": [], "notes": "No automatic upgrade: only exact pins in requirements files are bumped "
+                                                               "automatically. " + (analysis.get("explanation") or "")}
         if analysis.get("classification") == "confirmed_source":
             res = playbooks.apply_playbook(c.wt, analysis)
             if res:
@@ -327,8 +334,16 @@ class TestEngineer:
         before = (base.get("generated_before") or {})
         after = out.get("generated_after") or {}
         if gen and before.get("ran") and after.get("ran"):
-            out["fix_verified"] = (not before.get("ok")) and bool(after.get("ok"))
-            c.log("tests", f"Regression test before fix: {'FAIL' if not before.get('ok') else 'pass'}; after fix: {'pass' if after.get('ok') else 'FAIL'}.")
+            bc, ac = before.get("cases") or {}, after.get("cases") or {}
+            if not bc or not ac or "error" in bc.values() or "error" in ac.values():
+                # The test never executed (e.g. the app's dependencies are not installable in the sandbox): that proves
+                # nothing either way, so it is neither evidence for the fix nor a reason to roll the patch back.
+                out["fix_verified_inconclusive"] = ("The generated regression test could not run in the sandbox (collection or "
+                                                    "import error, often a dependency that is not declared); it proves nothing.")
+                c.log("tests", out["fix_verified_inconclusive"])
+            else:
+                out["fix_verified"] = (not before.get("ok")) and bool(after.get("ok"))
+                c.log("tests", f"Regression test before fix: {'FAIL' if not before.get('ok') else 'pass'}; after fix: {'pass' if after.get('ok') else 'FAIL'}.")
         c.log("tests", "Static checks: " + ", ".join(f"{s['check']}={'ok' if s['ok'] else 'FAIL'}" for s in out["static"]))
         if out["quality"]:
             c.log("tests", "Lint/type checks (issues introduced by the patch): " + ", ".join(
@@ -362,7 +377,7 @@ class Reviewer:
         prim = analysis.get("primary") or {}
         vcls = analysis.get("vclass")
         if analysis.get("classification") == "confirmed_source":
-            post_an = mapping.investigate(post, finding)
+            post_an = investigate_code.analyze(post, finding)
             still = post_an.get("classification") == "confirmed_source"
             checks.append({"check": "Original taint path removed", "ok": not still,
                            "detail": "Re-trace no longer reaches the sink." if not still else f"Still reachable at {post_an['primary']['file']}:{post_an['primary']['line']}"})
@@ -429,7 +444,7 @@ class RegressionAnalyst:
         issues, notes = [], []
         b, a = base.get("baseline") or {}, after.get("post") or {}
         if b.get("ran") and a.get("ran"):
-            broke = [t for t, s in b.get("cases", {}).items() if s == "passed" and a.get("cases", {}).get(t) == "failed"]
+            broke = [t for t, s in b.get("cases", {}).items() if s == "passed" and a.get("cases", {}).get(t) in ("failed", "error")]
             if broke:
                 issues.append(f"{len(broke)} previously passing test(s) now fail: " + ", ".join(broke[:6]))
             if not b.get("cases") and b.get("ok") and not a.get("ok"):
@@ -438,7 +453,11 @@ class RegressionAnalyst:
         else:
             notes.append("Behavioural regression testing was not possible: " + (b.get("reason") or a.get("reason") or "no test framework detected") + ".")
         if after.get("fix_verified") is False:
-            issues.append("Generated security regression test does not show the fix (it must fail before and pass after).")
+            # Not a regression: a generated test that fails after the patch too (or passes before it) often fails for
+            # reasons of its own (an app that needs a database or fixtures). Whether the weakness is gone is the security
+            # review's re-trace; an unproven fix is never low risk (autonomy.post_patch), so a person decides.
+            notes.append("The generated regression test did not demonstrate the fix (it must fail before and pass after); "
+                         "the fix is unproven, not reverted.")
         for s in after.get("static", []):
             if not s["ok"]:
                 issues.append(f"{s['check']} failed for {s['file']}: {s.get('detail', '')[:200]}")

@@ -115,6 +115,29 @@ def _m8_scrub_aws_key_remnants(d: db.Database):
                 d.execute(f"UPDATE {table} SET {col}=? WHERE {pk}=?", (fixed, r["k"]))
 
 
+def _m9_remediation_decisions(d: db.Database):
+    # Who approved which fix (and through which credential), and every time a patch was handed to a CLI to apply.
+    d.script("""
+      CREATE TABLE IF NOT EXISTS remediation_approvals (
+        id TEXT PRIMARY KEY, org_id TEXT NOT NULL, job_id TEXT NOT NULL, tier TEXT, decision TEXT NOT NULL,
+        decided_by TEXT, via TEXT, device_id TEXT, base_commit TEXT, created {FLOAT} NOT NULL);
+      CREATE INDEX IF NOT EXISTS ix_remediation_approvals_job ON remediation_approvals(org_id, job_id);
+      CREATE TABLE IF NOT EXISTS apply_grants (
+        id TEXT PRIMARY KEY, org_id TEXT NOT NULL, job_id TEXT NOT NULL, user_id TEXT, device_id TEXT, via TEXT,
+        diff_sha256 TEXT NOT NULL, base_commit TEXT, created {FLOAT} NOT NULL, reported {FLOAT}, result TEXT, head_commit TEXT);
+      CREATE INDEX IF NOT EXISTS ix_apply_grants_job ON apply_grants(org_id, job_id)""")
+
+
+def _m10_code_verifications(d: db.Database):
+    # One verification record for web retests and code re-analysis: which kind, which indexed finding, which upload.
+    from . import verify
+    d.script(verify.SCHEMA)  # the table predates versioned migrations; make sure it exists before altering it
+    d.add_column("finding_verifications", "source TEXT")
+    d.add_column("finding_verifications", "finding_index_id TEXT")
+    d.add_column("finding_verifications", "snapshot_id TEXT")
+    d.add_column("finding_verifications", "via TEXT")
+
+
 # (version, name, function). Append only; never renumber or edit a released entry.
 MIGRATIONS: List[Tuple[int, str, Callable[[db.Database], None]]] = [
     (2, "email verification", _m2_email_verification),
@@ -124,6 +147,8 @@ MIGRATIONS: List[Tuple[int, str, Callable[[db.Database], None]]] = [
     (6, "snapshots and code analyses", _m6_snapshots_analyses),
     (7, "finding index", _m7_findings_index),
     (8, "scrub unmasked AWS key remnants", _m8_scrub_aws_key_remnants),
+    (9, "remediation approvals and apply grants", _m9_remediation_decisions),
+    (10, "code verifications", _m10_code_verifications),
 ]
 HEAD = max([BASELINE] + [v for v, _, _ in MIGRATIONS])
 

@@ -29,6 +29,13 @@ jobs:
         env:
           CATAPHRACT_DATA_DIR: ${{ runner.temp }}/cataphract-data
         run: cd backend && python -m pytest -q -p no:cacheprovider tests
+      # The runner's real path: Docker containers, the project's tests, no network for test code (runc here; gVisor's
+      # runsc is the production runtime and is not available on hosted runners).
+      - name: Sandbox runner with real containers
+        env:
+          CATAPHRACT_DATA_DIR: ${{ runner.temp }}/cataphract-data
+          CATAPHRACT_TEST_REAL_DOCKER: "1"
+        run: cd backend && python -m pytest -q -p no:cacheprovider tests/test_sandbox_real.py
       - name: Production guard refuses unsafe configuration
         working-directory: backend
         env:

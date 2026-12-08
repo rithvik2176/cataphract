@@ -695,4 +695,11 @@ test that fails without the fix (`tests/test_stabilization.py`, `tests/test_simu
   repository, the CLI installs it as `cataphract[local]`), fingerprint parity tests, `scan --local`, the pre-commit
   hook, and the old checker's secrets rebuilt on the engine. Writing those tests found that AWS keys were only partly
   masked in stored findings; fixed, with migration 8 masking stored data.
-- Not yet: investigation and remediation (D), sandboxed tests and verification (E).
+- Phase D (branch `phase4-d`): risk tiers (`app/remediation/autonomy.py`), code and dependency finding investigation
+  (`app/remediation/investigate_code.py`), snapshot-sourced remediation jobs, an investigate mode, approvals and apply
+  grants (migration 9), tier checks on console approvals and autonomous publishing (fixes P4, P6), the console's tier
+  display, and CLI `investigate` and `fix` with a strict patch applier (`cli/.../git/patch.py`).
+- Phase E (branch `phase4-e`, on `phase4-d`): the sandbox runner service and client (`app/sandbox/`, fixes P7), low tier
+  only from runner test runs, code and dependency verification (`app/services/verification_service.py`, migration 10,
+  fixes P9) and `cataphract verify`. Not verified: a gVisor node pool.
+- Not yet: phase F (release: PyPI, signed artifacts, docs, staging with real GitHub/GitLab).

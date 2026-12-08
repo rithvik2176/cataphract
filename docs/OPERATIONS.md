@@ -109,7 +109,22 @@ applies any migrations newer than the backup). Do this monthly with a dump taken
   code under test can neither reach internal services nor send data out. Dependencies are installed first in a
   separate container that has network access, the repository mounted read-only and no tests run. Test suites that
   need the network fail by design. The production images ship with `CATAPHRACT_TEST_SANDBOX=none` (no Docker socket),
-  so repository tests are not executed there at all; give workers a Docker socket only on hosts dedicated to it.
+  so workers never execute repository tests themselves.
+- **Sandbox runner (recommended for production):** a separate service, `app.sandbox.service`, on hosts of its own (a
+  node pool that runs nothing else). Workers send it a job's files over HTTP and get the test results back; they never
+  need Docker. Only test runs from the runner make a fix eligible for the low risk tier (automatic application under the
+  `autonomous` repository policy); without a runner every fix needs a person's approval.
+  - Runner hosts: Docker plus gVisor (`runsc`), the `cataphract-api` image, and
+    `CATAPHRACT_SANDBOX_TOKEN=<32+ random characters> CATAPHRACT_SANDBOX_RUNTIME=runsc uvicorn app.sandbox.service:app --host 0.0.0.0 --port 8090`.
+    Each run is extracted into a fresh directory, tested by one container that installs dependencies (network, project
+    read-only) and one that runs the tests (`--network none`, not root, CPU/memory/PID limits), then deleted.
+    `CATAPHRACT_SANDBOX_CONCURRENCY` (default 2) caps parallel runs.
+  - Workers: `CATAPHRACT_SANDBOX_URL=http://<runner>:8090` and the same `CATAPHRACT_SANDBOX_TOKEN`. Startup refuses a
+    URL without a 32+ character token.
+  - Network: only workers may reach the runner's port; the runner needs outbound internet for dependency installs and
+    nothing else (no database, no internal services, no object storage).
+  - The runner holds no Cataphract data or secrets other than its token. Files a project's tests create stay on the
+    runner and are deleted with the run.
 
 ## Load-test baseline
 

@@ -1,5 +1,79 @@
 # Changelog
 
+## 2026-12-07: Phase 4E, sandbox runner and verification
+
+### Added
+- **Sandbox runner** (`app.sandbox.service`): a separate service for hosts of its own that runs projects' tests in
+  throwaway containers (no network for test code, not root, resource limits, gVisor via `CATAPHRACT_SANDBOX_RUNTIME=runsc`).
+  Workers use it when `CATAPHRACT_SANDBOX_URL` and `CATAPHRACT_SANDBOX_TOKEN` are set, and never need Docker. See
+  `docs/OPERATIONS.md`.
+- **`cataphract verify <finding>`** (exit 0 fixed, 1 still reproducible, 8 inconclusive) and
+  `POST /api/v1/findings/{id}/verifications`. Code and dependency findings are re-analysed from the code as it is now
+  (and the fix's regression test runs on the runner); web findings get the existing live retest. A `fixed` verdict
+  closes the finding. Migration 10 extends `finding_verifications`.
+
+### Changed (behaviour)
+- **Only test runs on the sandbox runner count for the low risk tier.** Docker on the worker shares the worker's
+  kernel and network, so it no longer makes a fix low risk; without a runner every fix needs an approval.
+  `/api/v1/meta` reports `sandbox: true` only when a runner is configured.
+- Test code in containers runs as the service's user instead of root (POSIX hosts).
+
+## 2026-12-07: Phase 4D, investigation and hybrid remediation
+
+### Changed (behaviour)
+- **Every fix now has a risk tier, decided by the server**, and the tier decides what may happen:
+  - low: may be applied automatically, but only under the `autonomous` repository policy;
+  - medium: a person with the approve role must approve it;
+  - high: guidance only. No patch is kept, nothing can be approved, applied or published.
+  Classes that change who may do what (authentication, sessions, authorization, cryptography, CORS, CSRF), secrets
+  (fixed by rotation), infrastructure network or IAM changes, protected paths and anything without a traced root cause
+  are high. A patch that touches auth, CI, migrations or other manifests, deletes functions or changes file modes is
+  raised to high afterwards. Low needs a deterministic playbook, a small diff and a passing test run in the isolated
+  sandbox, so without a sandbox every fix needs an approval.
+- **Autonomous mode publishes only low-risk fixes.** Before, it opened a draft pull request for any fix whose
+  regression test passed, including authentication and access-control changes. Medium-risk fixes now wait for an
+  approval like in assisted mode. This only makes autonomous mode stricter.
+- **Console approvals follow the same tier check:** high-risk jobs show "Recommendation only" and the approve call is
+  refused (403).
+
+### Added
+- `cataphract investigate <finding>`: root cause, data flow, entry point, related locations, recommended fix and tier.
+  Changes nothing.
+- `cataphract fix <finding>`: the server writes, tests and reviews a patch in an isolated copy (the project's clone, or
+  an uploaded full snapshot for CLI projects) and assigns the tier.
+  - `--dry-run` shows the diff; `--approve` asks for an approval (the server can refuse); `--no-apply` lets the server
+    deliver it (pull request or branch).
+  - The CLI applies a patch only with a server-issued grant and only on the commit it was made for. It keeps the
+    original files and the patch under `.git/cataphract/applied/`, and `fix <finding> --revert` undoes it.
+- Remediation for code and dependency findings (it used to accept web-scan findings only), including a deterministic
+  playbook that bumps an exact `requirements*.txt` pin to the advisory's fixed version.
+- `/api/v1`: investigations, remediations, the review diff, approve, apply grants and application reports.
+  `remediation_approvals` and `apply_grants` (migration 9) record who approved, through which credential, and every
+  patch handed to a CLI. Tiers are stored on the finding index.
+- Org setting `cli_approvals: console_only` makes CLI approvals return 403.
+
+### Security
+- The CLI applies patches itself, never through `git apply`: git consults the repository's `.gitattributes`, whose
+  filter drivers run commands, and Git for Windows 2.53 crashes when told to ignore them (`--attr-source`). Paths are
+  validated (inside the repository, outside `.git`, no symlinks, no mode changes, renames or binary hunks), every hunk
+  must match exactly, and nothing is written unless every file matches.
+- Fix branches are named from sanitised finding data (dependency fingerprints contain characters git rejects).
+
+### Fixed
+- Patches made where the test sandbox runs (Docker) were rejected: Python inside the container wrote `__pycache__`
+  into the job's copy (`docker run` does not inherit the host's `PYTHONDONTWRITEBYTECODE`), the `.pyc` files entered
+  the diff, and the review refused the change. The variable is now set inside the container, and bytecode, pytest
+  caches and the JUnit report are excluded from every job diff and commit.
+- A generated regression test that could not run at all (for example, a dependency missing from the sandbox) was
+  recorded as "does not prove the fix" and the patch was rolled back. It is now inconclusive: the fix is not rolled
+  back, but it still cannot be low risk. Test errors are recorded separately from failures.
+- Files a test run creates (a SQLite database the app opens, reports) entered the patch and made the review reject the
+  fix. They are now removed after every test run, so only the Engineer's change can become the patch.
+- A generated regression test that fails both before and after the patch (for example, because the app needs a
+  database the test does not set up) no longer rolls the fix back. The security review's re-trace decides whether the
+  weakness is gone; the fix is marked unproven, so it stays medium risk and needs an approval.
+- An approved job's summary now says it was approved, instead of still saying it awaits approval.
+
 ## 2026-12-07: Phase 4C, one engine and local scanning
 
 ### Added

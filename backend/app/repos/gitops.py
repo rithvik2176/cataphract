@@ -121,6 +121,19 @@ def add_worktree(clone: Path, path: Path, branch: str, base: str) -> Path:
     return path
 
 
+def init_snapshot_repo(path: Path, branch: str) -> str:
+    """Make an extracted CLI snapshot a git repository: one commit holding exactly the uploaded files, then the fix
+    branch. Diffs against it are the developer's own paths. No remote exists, so nothing can ever be pushed from it.
+    (The snapshot carries no .git: its .gitattributes can name filter drivers, but none is configured on the server,
+    so git runs none.)"""
+    run(["init", "-q", "-b", "cataphract-base"], cwd=path)
+    run(["add", "-A"], cwd=path)
+    run(["-c", "user.name=Cataphract", "-c", "user.email=cataphract-bot@users.noreply.localhost",
+         "commit", "-q", "-m", "snapshot", "--no-verify", "--allow-empty"], cwd=path)
+    run(["checkout", "-q", "-b", branch], cwd=path)
+    return head_sha(path)
+
+
 def remove_worktree(clone: Path, path: Path, branch: Optional[str] = None):
     with clone_lock(clone):
         run(["worktree", "remove", "--force", str(path)], cwd=clone, check=False)
@@ -131,17 +144,42 @@ def remove_worktree(clone: Path, path: Path, branch: Optional[str] = None):
             run(["branch", "-D", branch], cwd=clone, check=False)
 
 
+# What running a project's tests leaves in a job's copy. Never part of a fix: excluded from every diff and commit, so a
+# patch cannot pick up bytecode or caches, whatever the test tooling wrote.
+ARTIFACTS = ["--", ".", ":(exclude,glob)**/__pycache__/**", ":(exclude,glob)**/*.py[co]", ":(exclude,glob)**/.pytest_cache/**",
+             ":(exclude).cataphract-junit.xml"]
+
+
+def untracked(worktree: Path) -> set:
+    """Untracked files (respecting .gitignore), as repository-relative paths."""
+    out = run(["ls-files", "--others", "--exclude-standard", "-z"], cwd=worktree, check=False).stdout
+    return {p for p in out.split("\0") if p}
+
+
+def remove_new_files(worktree: Path, before: set, keep: Optional[set] = None) -> list:
+    """Delete untracked files that appeared since `before` (what a test run created: databases, reports, caches), so
+    only the Engineer's change can become the patch. Paths outside the worktree are never touched."""
+    root = worktree.resolve()
+    gone = []
+    for rel in sorted(untracked(worktree) - before - (keep or set())):
+        p = (worktree / rel).resolve()
+        if root in p.parents and p.is_file():
+            p.unlink()
+            gone.append(rel)
+    return gone
+
+
 def diff(worktree: Path, base_ref: str = "HEAD") -> str:
-    run(["add", "-A", "--intent-to-add", "."], cwd=worktree, check=False)
-    return run(["diff", base_ref], cwd=worktree).stdout
+    run(["add", "-A", "--intent-to-add", *ARTIFACTS], cwd=worktree, check=False)
+    return run(["diff", base_ref, *ARTIFACTS], cwd=worktree).stdout
 
 
 def diff_stat(worktree: Path, base_ref: str = "HEAD") -> str:
-    return run(["diff", "--stat", base_ref], cwd=worktree).stdout
+    return run(["diff", "--stat", base_ref, *ARTIFACTS], cwd=worktree).stdout
 
 
 def changed_files(worktree: Path, base_ref: str = "HEAD") -> List[str]:
-    out = run(["diff", "--name-only", base_ref], cwd=worktree).stdout
+    out = run(["diff", "--name-only", base_ref, *ARTIFACTS], cwd=worktree).stdout
     return [l.strip() for l in out.splitlines() if l.strip()]
 
 
@@ -151,8 +189,7 @@ def reset_hard(worktree: Path):
 
 
 def commit(worktree: Path, message: str):
-    run(["add", "-A"], cwd=worktree)
-    run(["reset", "-q", "--", ".cataphract-junit.xml"], cwd=worktree, check=False)
+    run(["add", "-A", *ARTIFACTS], cwd=worktree)
     run(["-c", "user.name=Cataphract", "-c", "user.email=cataphract-bot@users.noreply.localhost",
          "commit", "-m", message, "--no-verify"], cwd=worktree)
 

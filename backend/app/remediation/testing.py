@@ -60,6 +60,10 @@ def _docker_ready() -> bool:
 
 
 def sandbox_mode() -> str:
+    """runner (the dedicated sandbox service; the only mode that counts as isolated for the low risk tier) | docker
+    (containers on this host) | unsandboxed (explicitly allowed, development) | disabled."""
+    if config.SANDBOX_URL:
+        return "runner"
     if config.TEST_SANDBOX == "docker" and _docker_ready():
         return "docker"
     if config.ALLOW_UNSANDBOXED_TESTS:
@@ -139,59 +143,86 @@ def _clean_env() -> Dict[str, str]:
     return env
 
 
+def test_command(framework: str, select: Optional[List[str]] = None) -> Optional[List[str]]:
+    if framework == "pytest":
+        return ["-m", "pytest", "-q", "-p", "no:cacheprovider", "--tb=short", "-rN", "--junit-xml=.cataphract-junit.xml", *(select or [])]
+    return {"npm": ["npm", "test", "--silent"], "go": ["go", "test", "./..."], "maven": ["mvn", "-q", "test"]}.get(framework)
+
+
 def run_tests(root: Path, framework: str, select: Optional[List[str]] = None) -> Dict:
     mode = sandbox_mode()
     if mode == "disabled":
-        return {"ran": False, "mode": mode, "reason": "Test execution disabled: no Docker sandbox and CATAPHRACT_ALLOW_UNSANDBOXED_TESTS is not set."}
-    if framework != "pytest":
-        cmd = {"npm": ["npm", "test", "--silent"], "go": ["go", "test", "./..."], "maven": ["mvn", "-q", "test"]}.get(framework)
-        if not cmd:
-            return {"ran": False, "mode": mode, "reason": f"Unsupported test framework {framework}"}
-    else:
-        cmd = ["-m", "pytest", "-q", "-p", "no:cacheprovider", "--tb=short", "-rN", "--junit-xml=.cataphract-junit.xml", *(select or [])]
-    deps = None
+        return {"ran": False, "mode": mode, "reason": "Test execution disabled: no sandbox runner or Docker, and "
+                                                      "CATAPHRACT_ALLOW_UNSANDBOXED_TESTS is not set."}
+    cmd = test_command(framework, select)
+    if not cmd:
+        return {"ran": False, "mode": mode, "reason": f"Unsupported test framework {framework}"}
+    if mode == "runner":
+        from ..sandbox import client
+        return client.run(root, framework, select)
     if mode == "docker":
-        image = config.TEST_IMAGE_PYTHON if framework == "pytest" else config.TEST_IMAGE_NODE
-        if framework == "pytest":
-            # Two containers. The first installs dependencies (it needs the network) into a scratch directory and has the
-            # repository mounted read-only; it runs no repository tests. The second runs the tests with no network at
-            # all, so customer code can neither reach internal services nor send data out.
-            import tempfile
-            deps = Path(tempfile.mkdtemp(prefix="cataphract-deps-"))
-            reqs = "-r requirements.txt " if (root / "requirements.txt").exists() else ""
-            install = _sandbox_cmd("bridge", root, image, f"pip install -q --target /deps {reqs}pytest httpx",
-                                   ["-v", f"{deps}:/deps"], src_ro=True)
-            try:
-                subprocess.run(install, cwd=str(root), env=_clean_env(), capture_output=True, text=True, encoding="utf-8",
-                               errors="replace", timeout=config.TEST_TIMEOUT_S)
-            except (subprocess.TimeoutExpired, OSError):
-                pass  # the test run reports missing modules
-            full = _sandbox_cmd("none", root, image, "python " + " ".join(cmd), ["-v", f"{deps}:/deps:ro", "-e", "PYTHONPATH=/deps"])
-        else:
-            full = _sandbox_cmd("none", root, image, " ".join(cmd), [])
+        return execute_in_containers(root, framework, select)
+    return _finish(root, mode, lambda: subprocess.run([sys.executable, *cmd] if framework == "pytest" else cmd, cwd=str(root),
+                                                      env=_clean_env(), capture_output=True, text=True, encoding="utf-8",
+                                                      errors="replace", timeout=config.TEST_TIMEOUT_S))
+
+
+def execute_in_containers(root: Path, framework: str, select: Optional[List[str]] = None, runtime: str = "",
+                          mode: str = "docker") -> Dict:
+    """Run a project's tests in throwaway containers: dependencies installed by one container (network, project
+    read-only, no tests run), tests run by another with no network at all. Shared by the worker's local Docker mode
+    and the sandbox runner service (which adds a stronger runtime such as gVisor)."""
+    cmd = test_command(framework, select) or []
+    image = config.TEST_IMAGE_PYTHON if framework == "pytest" else config.TEST_IMAGE_NODE
+    deps = None
+    if framework == "pytest":
+        import tempfile
+        deps = Path(tempfile.mkdtemp(prefix="cataphract-deps-"))
+        reqs = "-r requirements.txt " if (root / "requirements.txt").exists() else ""
+        install = _sandbox_cmd("bridge", root, image, f"pip install -q --target /deps {reqs}pytest httpx",
+                               ["-v", f"{deps}:/deps"], src_ro=True, runtime=runtime)
+        try:
+            subprocess.run(install, cwd=str(root), env=_clean_env(), capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=config.TEST_TIMEOUT_S)
+        except (subprocess.TimeoutExpired, OSError):
+            pass  # the test run reports missing modules
+        full = _sandbox_cmd("none", root, image, "python " + " ".join(cmd), ["-v", f"{deps}:/deps:ro", "-e", "PYTHONPATH=/deps"],
+                            runtime=runtime)
     else:
-        full = [sys.executable, *cmd] if framework == "pytest" else cmd
+        full = _sandbox_cmd("none", root, image, " ".join(cmd), [], runtime=runtime)
     try:
-        cp = subprocess.run(full, cwd=str(root), env=_clean_env(), capture_output=True, text=True, encoding="utf-8",
-                            errors="replace", timeout=config.TEST_TIMEOUT_S)
+        return _finish(root, mode, lambda: subprocess.run(full, cwd=str(root), env=_clean_env(), capture_output=True, text=True,
+                                                          encoding="utf-8", errors="replace", timeout=config.TEST_TIMEOUT_S))
+    finally:
+        if deps is not None:
+            shutil.rmtree(deps, ignore_errors=True)
+
+
+def _finish(root: Path, mode: str, execute) -> Dict:
+    try:
+        cp = execute()
     except subprocess.TimeoutExpired:
         return {"ran": True, "mode": mode, "ok": False, "timeout": True, "output": "timed out", "cases": {}}
     except OSError as e:
         return {"ran": False, "mode": mode, "reason": str(e)}
-    finally:
-        if deps is not None:
-            shutil.rmtree(deps, ignore_errors=True)
     cases = _junit(root / ".cataphract-junit.xml")
     (root / ".cataphract-junit.xml").unlink(missing_ok=True)
     return {"ran": True, "mode": mode, "ok": cp.returncode == 0, "exit": cp.returncode, "cases": cases,
             "summary": _tail(cp.stdout), "output": (cp.stdout + cp.stderr)[-6000:]}
 
 
-def _sandbox_cmd(network: str, root: Path, image: str, inner: str, extra: List[str], src_ro: bool = False) -> List[str]:
+def _sandbox_cmd(network: str, root: Path, image: str, inner: str, extra: List[str], src_ro: bool = False,
+                 runtime: str = "") -> List[str]:
     """docker run for repository code: resource limits, no privilege escalation, and an explicit network mode
     ("none" whenever repository code executes)."""
-    return ["docker", "run", "--rm", "--network", network, "--cpus", "2", "--memory", "2g", "--pids-limit", "512",
-            "--security-opt", "no-new-privileges", "-v", f"{root}:/src" + (":ro" if src_ro else ""), *extra, "-w", "/src",
+    # PYTHONDONTWRITEBYTECODE must be set inside the container: `docker run` does not inherit the host's environment,
+    # and bytecode written into the mounted copy would end up in the patch.
+    # Project code never runs as root, and files it writes into the mount stay deletable by the service (POSIX hosts).
+    user = ["--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp"] if hasattr(os, "getuid") else []
+    return ["docker", "run", "--rm", *(["--runtime", runtime] if runtime else []), *user, "--network", network, "--cpus", "2",
+            "--memory", "2g", "--pids-limit", "512",
+            "--security-opt", "no-new-privileges", "-e", "PYTHONDONTWRITEBYTECODE=1",
+            "-v", f"{root}:/src" + (":ro" if src_ro else ""), *extra, "-w", "/src",
             image, "sh", "-c", inner]
 
 
@@ -210,8 +241,10 @@ def _junit(path: Path) -> Dict[str, str]:
             name = f"{tc.get('classname')}::{tc.get('name')}"
             status = "passed"
             for child in tc:
-                if child.tag in ("failure", "error"):
+                if child.tag == "failure":
                     status = "failed"
+                elif child.tag == "error":  # could not run (collection, import, fixture error): not the same as failing
+                    status = "error"
                 elif child.tag == "skipped":
                     status = "skipped"
             out[name] = status

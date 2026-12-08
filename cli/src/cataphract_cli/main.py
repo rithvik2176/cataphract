@@ -81,9 +81,12 @@ def cli(ctx, profile, server_flag, json_out, debug, timeout):
     ctx.obj = Ctx(profile, server_flag, json_out, debug, timeout, UserConfig())
 
 
-from .commands import auth, findings, hook, project, scan  # noqa: E402
+from .commands import auth, findings, fix, hook, project, scan, verify  # noqa: E402
 
 cli.add_command(auth.auth)
+cli.add_command(verify.verify)
+cli.add_command(fix.investigate)
+cli.add_command(fix.fix)
 cli.add_command(hook.hook)
 cli.add_command(project.project)
 cli.add_command(scan.scan)
