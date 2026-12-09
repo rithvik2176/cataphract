@@ -39,9 +39,10 @@ def scan(root: Path, custom_rules: Optional[List[Dict]] = None, only: Optional[L
     index, taint = None, []
     if assess:
         try:
+            from . import jsindex
             from .pyindex import PyIndex
             index = PyIndex(texts)
-            taint = code_findings.from_taint(index.trace_all())
+            taint = code_findings.from_taint(index.trace_all() + jsindex.trace_all(texts))
         except Exception as e:  # the tracer never breaks the scan
             errors.append(f"taint: {type(e).__name__}")
             index = None

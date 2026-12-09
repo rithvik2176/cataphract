@@ -55,8 +55,38 @@ class Assessor:
         if any(p.endswith(".py") for p in texts):
             self.rc = Reach(Program(texts, index=index), commit)
 
+    def _js_reach(self, f: Dict):
+        """SI-S6: a JS/TS finding the tracer found inside a route handler is reachable through that route, publicly or
+        behind the auth middleware it names; test code is test_only. Anything else is unknown (no JS call graph yet)."""
+        from .intel_schema import Evidence
+        from .jsindex import is_test
+        from .reach import REACH_VERSION, ReachResult
+        file, ref = f.get("file") or "", f.get("fingerprint")
+
+        def ev(kind, claim, at, line, derived=()):
+            loc, excerpt, verified = evidence_mod.code_locator(at, line, line, texts=self.texts, commit=self.commit)
+            return Evidence(kind, claim, loc, "deterministic", "reach-js", REACH_VERSION, ref, excerpt, list(derived), verified)
+        if is_test(file):
+            e = ev("entrypoint", f"{file} is test code (its path follows the test layout); only the test runner runs it", file, 1)
+            return ReachResult(Reachability("test_only", [e.id]), [e], None, ["test path"])
+        route = f.get("route") or {}
+        entry = route.get("entry")
+        if not entry:
+            return ReachResult(Reachability("unknown"), [], None, ["no JavaScript route handler is known to run this line"])
+        methods = "/".join(route.get("methods") or []) or "ALL"
+        e = ev("entrypoint", f"{methods} {route.get('path')} is registered at {entry['file']}:{entry['line']} and runs "
+                             f"{route.get('handler')} ({entry['access']})", entry["file"], entry["line"])
+        gs = [ev("guard", f"{g['evidence']} runs before the handler ({g['kind']})", entry["file"], entry["line"], [e.id])
+              for g in entry.get("guards") or []]
+        verdict = "reachable_authenticated" if entry["access"] == "authenticated" else "reachable_public"
+        guards = [{"kind": g["kind"], "name": g["evidence"], "evidence": x.id} for g, x in zip(entry.get("guards") or [], gs)]
+        return ReachResult(Reachability(verdict, [e.id] + [x.id for x in gs], guards), [e] + gs, route.get("handler"), [])
+
     def reach(self, f: Dict):
+        from .jsindex import JS_EXT
         from .reach import ReachResult
+        if evidence_mod.shape_of(f) == "code" and any((f.get("file") or "").lower().endswith(x) for x in JS_EXT):
+            return self._js_reach(f)
         if self.rc is None or evidence_mod.shape_of(f) != "code":
             return ReachResult(Reachability("unknown"), [], None, ["no program model for this finding's source"])
         rr = self.rc.for_finding(f)

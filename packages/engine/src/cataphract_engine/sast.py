@@ -240,7 +240,7 @@ RULES: List[Rule] = [
       r"resolve_entities\s*=\s*True|noent\s*:\s*true|XMLInputFactory\.SUPPORT_DTD\s*,\s*true|setExpandEntityReferences\(\s*true", "high", "CWE-611", "injection", "xxe",
       "External entities read local files and reach internal hosts.", "Disable DTDs and external entities; in Python prefer defusedxml."),
     R("path-from-request", "File path built from request data", PY + JS + PHP,
-      r"(?:open|send_file|send_from_directory|FileResponse)\([^)\n]*request\.(?:args|form|values|json|files)|res\.(?:sendFile|download)\([^)\n]*req\.(?:query|params|body)|fs\.(?:readFile|readFileSync|createReadStream|writeFile)\w*\([^)\n]*req\.(?:query|params|body)|(?:include|require|file_get_contents|fopen)\s*\(?\s*\$_(?:GET|POST|REQUEST)",
+      r"(?:open|send_file|send_from_directory|FileResponse)\([^)\n]*request\.(?:args|form|values|json|files)|res\.(?:sendFile|download)\((?![^)\n]*basename\()[^)\n]*req\.(?:query|params|body)|fs\.(?:readFile|readFileSync|createReadStream|writeFile)\w*\((?![^)\n]*basename\()[^)\n]*req\.(?:query|params|body)|(?:include|require|file_get_contents|fopen)\s*\(?\s*\$_(?:GET|POST|REQUEST)",
       "high", "CWE-22", "access", "path", "../ sequences read or write files outside the intended directory.",
       "Map identifiers to files server-side, or resolve the path and check it stays inside a base directory.",
       "p = (BASE / name).resolve()\nif BASE not in p.parents: abort(400)"),

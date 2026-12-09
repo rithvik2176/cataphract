@@ -36,8 +36,10 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 CORPUS = HERE / "corpus"
 BASELINE = HERE / "baseline.json"
-MARKER = re.compile(r"#\s*SI-EXPECT\s+(?P<vclass>[\w|]+)(?P<attrs>(?:\s+\w+=[\w|]+)*)")
+MARKER = re.compile(r"(?:#|//)\s*SI-EXPECT\s+(?P<vclass>[\w|]+)(?P<attrs>(?:\s+\w+=[\w|]+)*)")
 FAMILY = {"deser": "deserialization", "code": "code", "secret": "secrets"}
+LABELLED = (".py", ".js", ".ts", ".tsx", ".jsx", ".mjs")
+JS = (".js", ".ts", ".tsx", ".jsx", ".mjs")
 DEFAULT_SPAN = 2
 SLACK_ABOVE = 2
 
@@ -89,7 +91,7 @@ def load_corpus(corpus: Path = CORPUS, include_labs: bool = True) -> List[Root]:
             if not vdir.is_dir():
                 continue
             r = Root(f"twins/{case.name}/{variant}", vdir, fixed_twin=variant == "fixed")
-            for p in sorted(vdir.rglob("*.py")):
+            for p in sorted(x for x in vdir.rglob("*") if x.suffix in LABELLED):
                 rel = p.relative_to(vdir).as_posix()
                 lines = p.read_text(encoding="utf-8").splitlines()
                 for i, line in enumerate(lines, 1):
@@ -98,9 +100,9 @@ def load_corpus(corpus: Path = CORPUS, include_labs: bool = True) -> List[Root]:
                         continue
                     if r.fixed_twin:
                         raise ValueError(f"{r.name}/{rel}:{i}: fixed twins carry no expectations")
-                    if line.lstrip().startswith("#"):  # a marker on its own line labels the next code line
+                    if line.lstrip().startswith(("#", "//")):  # a marker on its own line labels the next code line
                         i = next((j for j in range(i + 1, len(lines) + 1) if lines[j - 1].strip() and
-                                  not lines[j - 1].lstrip().startswith("#")), i)
+                                  not lines[j - 1].lstrip().startswith(("#", "//"))), i)
                     a = _attrs(m.group("attrs"))
                     r.labels.append(Label(f"{r.name}/{rel}:{i}", r.name, rel, i, tuple(m.group("vclass").split("|")),
                                           span=int(a.get("span", DEFAULT_SPAN)), reach=a.get("reach"), exploit=a.get("exploit")))
@@ -443,6 +445,10 @@ def run(include_labs: bool = True, runs: int = 2) -> Dict:
     out["reach"] = score_reach(roots, verdicts, stats)
     out["assessment"] = score_assessment(roots, ex_verdicts, samples, dict(ev))
     out["ranking"] = score_ranking(ranks)
+    js_roots = [r for r in roots if r.name.startswith("twins/") and any(p.suffix in JS for p in r.path.rglob("*"))]
+    out["javascript"] = {"roots": len(js_roots), **score(js_roots, results)["totals"]}
+    py_roots = [r for r in roots if r not in js_roots]
+    out["python"] = {"roots": len(py_roots), **score(py_roots, results)["totals"]}
     out["demotion_error"] = out["reach"]["demotion_error"]
     return out
 
@@ -501,6 +507,15 @@ def compare(cur: Dict, base: Dict) -> Dict[str, List[str]]:
                 stale.append(f"exploitability changed: {lid} {was} -> {v}")
         if ca["calibration"] != ba["calibration"]:
             stale.append(f"confidence calibration changed (ECE {ba['ece']} -> {ca['ece']})")
+    js, py = cur.get("javascript"), cur.get("python")
+    if js and js.get("expected") and py and py.get("recall") is not None:
+        # design section 6, SI-S6: the JS subset meets the Python thresholds with a 10-point recall allowance
+        if (js["recall"] or 0) < py["recall"] - 0.10:
+            problems.append(f"JavaScript recall {js['recall']} is more than 10 points below Python's {py['recall']}")
+        if (js["precision"] or 0) < (py["precision"] or 0) - 0.10:
+            problems.append(f"JavaScript precision {js['precision']} is more than 10 points below Python's {py['precision']}")
+    if js and not base.get("javascript"):
+        stale.append("JavaScript subset is new: record it in the baseline")
     cn, bn = cur.get("ranking"), base.get("ranking")
     if cn and not bn:
         stale.append("ranking scoring is new: record it in the baseline")
@@ -573,6 +588,11 @@ def render_markdown(r: Dict) -> str:
         if ra["exploit_mismatches"]:
             lines += ["", "Mismatches:", ""] + [f"- `{m['label']}`: expected {m['expected']}, got {m['got']}"
                                                 for m in ra["exploit_mismatches"]]
+    for lang in ("python", "javascript"):
+        t = r.get(lang)
+        if t and t.get("expected"):
+            lines += ["", f"## {lang.capitalize()} subset", "",
+                      f"{t['roots']} trees, {t['expected']} expected labels: recall {pct(t['recall'])}, precision {pct(t['precision'])}."]
     rk = r.get("ranking")
     if rk and rk.get("ndcg_v2") is not None:
         lines += ["", "## Ranking (priority v2)", "",

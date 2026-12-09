@@ -32,6 +32,9 @@ sources, sanitizers and sinks are data, in `models/python.json`. On top of the t
   - an explanation in which every sentence cites evidence.
 
   The server runs it during each code analysis, and the CLI's local scan runs it on this machine.
+- `jsindex` traces request data in JavaScript and TypeScript route handlers (Express, Koa, Next.js API routes) to
+  SQL, shell, eval, HTML, file, redirect and outbound-request sinks, using the model in `models/javascript.json`.
+  It needs tree-sitter (`pip install 'cataphract-engine[js]'`); without it, JavaScript gets the rule engine only.
 - `graph_model` builds attack graphs: entry points, weaknesses, the capabilities they grant and the assets those
   reach, from declarative rules (`graph_model/rules.json`). A path is `proven` only when every step was proven at
   runtime. The server builds one per project after each analysis.

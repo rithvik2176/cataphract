@@ -37,6 +37,8 @@ exploitability (SI-S3) are scored against them.
 | Exploitability | At every labelled weakness some finding covers: the verdict of the best covering finding against the label's `exploit`, exact and within one level (theoretical < possible < likely < proven) |
 | Confidence calibration | For every counted finding: the observed true-positive rate in each detection-confidence decile against the decile's midpoint, and the expected calibration error (ECE) |
 | Evidence coverage | Assessments that carry at least one evidence item re-verified against the tree. Must be 100 % |
+| Ranking | NDCG of the priority-v2 order against the labels' expected exploitability (false positives count 0), over all counted findings as one backlog, beside v1 on the same findings |
+| Language subsets | Recall and precision of the JavaScript/TypeScript twins (`js_*`, `ts_*`; labels as `// SI-EXPECT …`) and of the Python trees, separately |
 
 ## The gate
 
@@ -46,6 +48,8 @@ The gate is a golden file:
 - A reachability verdict that changes away from its label, any demotion of a true weakness, a verdict without a
   witness, or a call-resolution drop of more than half a point fails.
 - An exploitability verdict that changes away from its label, or an assessment without verified evidence, fails.
+- Priority v2 ranking worse than v1, or its NDCG dropping by more than 0.01, fails.
+- JavaScript recall or precision more than 10 points below Python's fails (design section 6, SI-S6).
 - An improvement also fails until the baseline is rewritten.
 
 This way `baseline.json` always describes the engines in the tree, and every change in results is visible in review.

@@ -65,7 +65,8 @@ class CodeIntel:
         self.texts: Dict[str, str] = self.inv.pop("_texts")
         self.py = PyIndex(self.texts)
         self.poly_routes = polyglot.routes(self.texts)
-        self.hits = self.py.trace_all()
+        from cataphract_engine import jsindex
+        self.hits = self.py.trace_all() + jsindex.trace_all(self.texts)     # SI-S6: JS/TS routes too
         self.graph = DepGraph(self.texts, self.py.trees)
         self.semgrep = run_semgrep(self.root) if with_semgrep else {"available": False, "results": [], "errors": ["skipped"]}
         from . import iac
