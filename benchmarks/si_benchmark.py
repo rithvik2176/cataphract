@@ -150,9 +150,7 @@ def reach_verdicts(root: Root) -> Tuple[Dict[str, Dict], Dict]:
     _server_engines()
     from cataphract_engine.ir import Program
     from cataphract_engine.reach import Reach
-    texts = {p.relative_to(root.path).as_posix(): p.read_text(encoding="utf-8", errors="replace")
-             for p in sorted(root.path.rglob("*")) if p.is_file() and "__pycache__" not in p.parts and p.stat().st_size < 2_000_000}
-    rc = Reach(Program(texts))
+    rc = Reach(Program(_texts(root)))
     out = {}
     for l in root.labels:
         if l.expect != "true":
@@ -160,6 +158,74 @@ def reach_verdicts(root: Root) -> Tuple[Dict[str, Dict], Dict]:
         res = rc.at(l.file, l.line)
         out[l.id] = {"verdict": res.verdict, "witness": len(res.reachability.witness)}
     return out, rc.pm.stats()
+
+
+def _texts(root: Root) -> Dict[str, str]:
+    return {p.relative_to(root.path).as_posix(): p.read_text(encoding="utf-8", errors="replace")
+            for p in sorted(root.path.rglob("*")) if p.is_file() and "__pycache__" not in p.parts and p.stat().st_size < 2_000_000}
+
+
+EXPLOIT_ORDER = {"theoretical": 0, "possible": 1, "unknown": 1.5, "likely": 2, "proven": 3}
+
+
+def assess_root(root: Root, findings: List[Dict]) -> Tuple[Dict[str, str], List[Tuple[int, bool]], Dict[str, int]]:
+    """Assessments (C5/C6) for the findings of one tree: ({label id: exploitability of its best covering finding},
+    [(detection confidence, counted as a true positive)] over every counted finding, evidence counts)."""
+    _server_engines()
+    from cataphract_engine.assessment import assess_findings
+    docs = {a["fingerprint"]: a for a in assess_findings(findings, _texts(root))}
+    expected = [l for l in root.labels if l.expect == "true"]
+    verdicts: Dict[str, str] = {}
+    samples: List[Tuple[int, bool]] = []
+    ev = {"assessments": 0, "with_verified_evidence": 0, "errors": 0}
+    for f in findings:
+        a = docs.get(f.get("fingerprint"))
+        if not a or "error" in a:
+            ev["errors"] += 1
+            continue
+        ev["assessments"] += 1
+        ev["with_verified_evidence"] += any(e["verified"] for e in a["evidence"])
+        doc = a["assessment"]
+        tp = any(l.covers(f) for l in expected)
+        if tp or not any(l.covers(f) for l in root.labels if l.expect == "ambiguous"):
+            samples.append((doc["confidence"]["detection"], tp))
+        for l in expected:
+            if l.exploit and l.covers(f):
+                v = doc["exploitability"]["verdict"]
+                if l.id not in verdicts or EXPLOIT_ORDER[v] > EXPLOIT_ORDER[verdicts[l.id]]:
+                    verdicts[l.id] = v
+    return verdicts, samples, ev
+
+
+def score_assessment(roots: List[Root], verdicts: Dict[str, str], samples: List[Tuple[int, bool]], ev: Dict[str, int]) -> Dict:
+    """Section 7 C5 (d) and C6 (a) on the corpus: exploitability agreement with the labels, over labels some finding
+    covers; detection-confidence calibration by decile (observed true-positive rate against the decile midpoint)."""
+    labels = {l.id: l for r in roots for l in r.labels}
+    exact = within = 0
+    mismatches = []
+    for lid in sorted(verdicts):
+        got, exp = verdicts[lid], labels[lid].exploit
+        exact += got == exp
+        within += abs(EXPLOIT_ORDER[got] - EXPLOIT_ORDER[exp]) <= 1
+        if got != exp:
+            mismatches.append({"label": lid, "expected": exp, "got": got})
+    bins = []
+    for d in range(10):
+        lo, hi = d * 10, d * 10 + 10
+        xs = [tp for s, tp in samples if lo <= s < hi or (d == 9 and s == 100)]
+        if xs:
+            rate = sum(xs) / len(xs)
+            bins.append({"decile": f"{lo}-{hi}", "n": len(xs), "tp_rate": round(rate, 4), "gap": round(rate - (lo + 5) / 100, 4)})
+    n = sum(b["n"] for b in bins)
+    ece = round(sum(b["n"] * abs(b["gap"]) for b in bins) / n, 4) if n else None
+    return {"exploit_labelled": len(verdicts), "exploit_exact": _ratio(exact, len(verdicts)),
+            "exploit_within_one": _ratio(within, len(verdicts)), "exploit_mismatches": mismatches,
+            "exploit_verdicts": {k: verdicts[k] for k in sorted(verdicts)},
+            "exploit_counts": dict(sorted(Counter(verdicts.values()).items())),
+            "calibration": bins, "ece": ece,
+            "calibrated_bins": sum(1 for b in bins if b["n"] >= 5 and abs(b["gap"]) <= 0.10),
+            "bins_with_5": sum(1 for b in bins if b["n"] >= 5),
+            "evidence": {**ev, "coverage": _ratio(ev["with_verified_evidence"], ev["assessments"])}}
 
 
 def expected_reach(label_reach: Optional[str]) -> Optional[str]:
@@ -319,8 +385,17 @@ def run(include_labs: bool = True, runs: int = 2) -> Dict:
             verdicts.update(v)
             stats.append(s)
         reach_seconds = time.perf_counter() - t0
+        t0 = time.perf_counter()
+        ex_verdicts, samples, ev = {}, [], Counter()
+        for r in roots:
+            v, s, e = assess_root(r, results[r.name])
+            ex_verdicts.update(v)
+            samples += s
+            ev.update(e)
+        assess_seconds = time.perf_counter() - t0
         norm = sorted(_norm(name, f) for name, fs in results.items() for f in fs)
-        hashes.append(hashlib.sha256(json.dumps([norm, sorted(verdicts.items())], default=str).encode()).hexdigest())
+        hashes.append(hashlib.sha256(json.dumps([norm, sorted(verdicts.items()), sorted(ex_verdicts.items()), samples],
+                                                default=str).encode()).hexdigest())
     from cataphract_engine import ENGINE_VERSION
     from cataphract_engine.intel_schema import MODEL_VERSION
     loc = _loc(roots)
@@ -330,8 +405,9 @@ def run(include_labs: bool = True, runs: int = 2) -> Dict:
            **score(roots, results),
            "determinism": {"runs": len(hashes), "identical": len(set(hashes)) == 1, "sha256": hashes[-1]},
            "timing": {"seconds_last_run": round(seconds, 2), "seconds_per_kloc": round(seconds / max(loc / 1000, 0.001), 2),
-                      "reach_seconds": round(reach_seconds, 2)}}
+                      "reach_seconds": round(reach_seconds, 2), "assess_seconds": round(assess_seconds, 2)}}
     out["reach"] = score_reach(roots, verdicts, stats)
+    out["assessment"] = score_assessment(roots, ex_verdicts, samples, dict(ev))
     out["demotion_error"] = out["reach"]["demotion_error"]
     return out
 
@@ -373,6 +449,23 @@ def compare(cur: Dict, base: Dict) -> Dict[str, List[str]]:
         rate, brate = cr["call_resolution"]["rate"] or 0, br["call_resolution"]["rate"] or 0
         if rate < brate - 0.005:
             problems.append(f"call resolution dropped from {brate} to {rate}")
+    ca, ba = cur.get("assessment"), base.get("assessment")
+    if ca and not ba:
+        stale.append("assessment scoring is new: record it in the baseline")
+    elif ca and ba:
+        if (ca["evidence"]["coverage"] or 0) < 1 or ca["evidence"]["errors"]:
+            problems.append(f"assessments without verified evidence or failing: {ca['evidence']}")
+        exp = {m["label"]: m["expected"] for m in ca["exploit_mismatches"]}
+        for lid, v in sorted(ca["exploit_verdicts"].items()):
+            was = ba["exploit_verdicts"].get(lid)
+            if v == was:
+                continue
+            if lid in exp:
+                problems.append(f"exploitability regression: {lid} is now {v} (was {was}, label {exp[lid]})")
+            else:
+                stale.append(f"exploitability changed: {lid} {was} -> {v}")
+        if ca["calibration"] != ba["calibration"]:
+            stale.append(f"confidence calibration changed (ECE {ba['ece']} -> {ca['ece']})")
     return {"problems": problems, "stale": stale}
 
 
@@ -418,6 +511,23 @@ def render_markdown(r: Dict) -> str:
                   f"Verdicts: {rr['verdict_counts']}. Unresolved call reasons: {cres['unresolved_reasons'] or 'none'}."]
         if rr["mismatches"]:
             lines += ["", "Mismatches:", ""] + [f"- `{m['label']}`: expected {m['expected']}, got {m['got']}" for m in rr["mismatches"]]
+    ra = r.get("assessment")
+    if ra:
+        lines += ["", "## Assessments (exploitability and confidence)", "",
+                  "Exploitability is scored at every labelled weakness some finding covers (the best verdict among them).", "",
+                  "| Metric | Value | Target |", "|---|---|---|",
+                  f"| Exploitability equals the label | {pct(ra['exploit_exact'])} of {ra['exploit_labelled']} | >= 80% |",
+                  f"| Within one level | {pct(ra['exploit_within_one'])} | >= 95% |",
+                  f"| Assessments with verified evidence | {pct(ra['evidence']['coverage'])} of {ra['evidence']['assessments']} | 100% |",
+                  f"| Detection-confidence ECE | {ra['ece']} | |",
+                  f"| Deciles within 10 points (of those with 5+ findings) | {ra['calibrated_bins']} of {ra['bins_with_5']} | all |",
+                  f"| Time | {r['timing'].get('assess_seconds', 'n/a')} s | |", "",
+                  f"Verdicts: {ra['exploit_counts']}.", "", "Confidence calibration:", "",
+                  "| Detection confidence | Findings | True-positive rate |", "|---|---|---|"]
+        lines += [f"| {b['decile']} | {b['n']} | {pct(b['tp_rate'])} |" for b in ra["calibration"]]
+        if ra["exploit_mismatches"]:
+            lines += ["", "Mismatches:", ""] + [f"- `{m['label']}`: expected {m['expected']}, got {m['got']}"
+                                                for m in ra["exploit_mismatches"]]
     lines += ["", "## Missed", ""] + [f"- `{x}`" for x in r["missed_labels"]]
     lines += ["", "## False positives", ""] + [f"- `{x['root']}` {x['file']}:{x['line']} `{x['rule']}` ({'+'.join(x['engines'])})"
                                                + (f" (trap `{x['trap']}`)" if x["trap"] else "") for x in r["false_positives"]]

@@ -13,7 +13,7 @@ Engine 0.1.1, model si-0.1, Semgrep off. Corpus: 51 source trees (25 twin cases 
 | False-positive traps triggered | 1 of 4 |
 | Demotion error | 0 |
 | Deterministic over 2 runs | yes |
-| Time (last run) | 0.37 s, 0.26 s per kLOC |
+| Time (last run) | 0.38 s, 0.26 s per kLOC |
 
 ## By weakness class
 
@@ -60,9 +60,40 @@ Computed at every expected-weakness label, whether or not a finding fired there.
 | Verdict equals the label | 100.0% of 57 | |
 | Verdicts with a witness | 100.0% | 100% |
 | Call sites resolved | 99.8% of 849 | >= 90% |
-| Time | 0.15 s | |
+| Time | 0.14 s | |
 
 Verdicts: {'reachable_authenticated': 8, 'reachable_public': 45, 'test_only': 1, 'unknown': 2, 'unreachable': 1}. Unresolved call reasons: {'higher-order call (a parameter or local variable)': 2}.
+
+## Assessments (exploitability and confidence)
+
+Exploitability is scored at every labelled weakness some finding covers (the best verdict among them).
+
+| Metric | Value | Target |
+|---|---|---|
+| Exploitability equals the label | 90.0% of 40 | >= 80% |
+| Within one level | 100.0% | >= 95% |
+| Assessments with verified evidence | 100.0% of 46 | 100% |
+| Detection-confidence ECE | 0.0802 | |
+| Deciles within 10 points (of those with 5+ findings) | 3 of 3 | all |
+| Time | 0.16 s | |
+
+Verdicts: {'likely': 30, 'possible': 8, 'theoretical': 2}.
+
+Confidence calibration:
+
+| Detection confidence | Findings | True-positive rate |
+|---|---|---|
+| 60-70 | 1 | 100.0% |
+| 70-80 | 6 | 83.3% |
+| 80-90 | 18 | 94.4% |
+| 90-100 | 18 | 100.0% |
+
+Mismatches:
+
+- `twins/deserialization_pickle/vulnerable/app.py:11`: expected likely, got possible
+- `twins/llm_output_eval/vulnerable/app.py:15`: expected likely, got possible
+- `twins/sqli_method_view/vulnerable/app.py:14`: expected likely, got possible
+- `twins/yaml_load/vulnerable/app.py:11`: expected likely, got possible
 
 ## Missed
 

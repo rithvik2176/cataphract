@@ -1,4 +1,113 @@
 {
+ "assessment": {
+  "bins_with_5": 3,
+  "calibrated_bins": 3,
+  "calibration": [
+   {
+    "decile": "60-70",
+    "gap": 0.35,
+    "n": 1,
+    "tp_rate": 1.0
+   },
+   {
+    "decile": "70-80",
+    "gap": 0.0833,
+    "n": 6,
+    "tp_rate": 0.8333
+   },
+   {
+    "decile": "80-90",
+    "gap": 0.0944,
+    "n": 18,
+    "tp_rate": 0.9444
+   },
+   {
+    "decile": "90-100",
+    "gap": 0.05,
+    "n": 18,
+    "tp_rate": 1.0
+   }
+  ],
+  "ece": 0.0802,
+  "evidence": {
+   "assessments": 46,
+   "coverage": 1.0,
+   "errors": 0,
+   "with_verified_evidence": 46
+  },
+  "exploit_counts": {
+   "likely": 30,
+   "possible": 8,
+   "theoretical": 2
+  },
+  "exploit_exact": 0.9,
+  "exploit_labelled": 40,
+  "exploit_mismatches": [
+   {
+    "expected": "likely",
+    "got": "possible",
+    "label": "twins/deserialization_pickle/vulnerable/app.py:11"
+   },
+   {
+    "expected": "likely",
+    "got": "possible",
+    "label": "twins/llm_output_eval/vulnerable/app.py:15"
+   },
+   {
+    "expected": "likely",
+    "got": "possible",
+    "label": "twins/sqli_method_view/vulnerable/app.py:14"
+   },
+   {
+    "expected": "likely",
+    "got": "possible",
+    "label": "twins/yaml_load/vulnerable/app.py:11"
+   }
+  ],
+  "exploit_verdicts": {
+   "labs/api_lab.py:132:bola": "likely",
+   "labs/api_lab.py:152:authz": "likely",
+   "labs/api_lab.py:159:sqli": "likely",
+   "labs/api_lab.py:193:authz": "likely",
+   "labs/chain_lab.py:103:sqli": "likely",
+   "labs/chain_lab.py:193:sqli": "likely",
+   "labs/chain_lab.py:33:session": "likely",
+   "labs/chain_lab.py:36:secrets": "likely",
+   "labs/llm_lab.py:110:xss": "likely",
+   "labs/llm_lab.py:24:secrets": "likely",
+   "labs/llm_lab.py:65:secrets": "likely",
+   "labs/vuln_lab.py:104:redirect": "likely",
+   "labs/vuln_lab.py:37:xss": "likely",
+   "labs/vuln_lab.py:59:xss": "likely",
+   "labs/vuln_lab.py:88:sqli": "likely",
+   "twins/bola_flask/vulnerable/app.py:10": "likely",
+   "twins/cmdi_shell/vulnerable/app.py:12": "likely",
+   "twins/cors_credentials/vulnerable/main.py:6": "likely",
+   "twins/deserialization_pickle/vulnerable/app.py:11": "possible",
+   "twins/hardcoded_signing_key/vulnerable/tokens.py:4": "possible",
+   "twins/jwt_no_verify/vulnerable/app.py:12": "likely",
+   "twins/llm_output_eval/vulnerable/app.py:15": "possible",
+   "twins/missing_auth_sibling/vulnerable/app.py:20": "likely",
+   "twins/path_traversal/vulnerable/app.py:12": "likely",
+   "twins/redirect_guard/vulnerable/app.py:11": "likely",
+   "twins/redirect_partial_guard/vulnerable/app.py:14": "likely",
+   "twins/sqli_authenticated/vulnerable/app.py:15": "possible",
+   "twins/sqli_dead_code/vulnerable/app.py:11": "theoretical",
+   "twins/sqli_direct/vulnerable/app.py:12": "likely",
+   "twins/sqli_helper_module/vulnerable/users.py:3": "likely",
+   "twins/sqli_int_cast/vulnerable/app.py:12": "likely",
+   "twins/sqli_method_view/vulnerable/app.py:14": "possible",
+   "twins/sqli_second_order/vulnerable/app.py:18": "possible",
+   "twins/sqli_test_only/vulnerable/tests/test_reports.py:6": "theoretical",
+   "twins/ssrf_indirect/vulnerable/app.py:12": "likely",
+   "twins/ssti/vulnerable/app.py:12": "likely",
+   "twins/weak_password_hash/vulnerable/accounts.py:6": "possible",
+   "twins/xss_fastapi_htmlresponse/vulnerable/app.py:10": "likely",
+   "twins/xss_flask_return/vulnerable/app.py:10": "likely",
+   "twins/yaml_load/vulnerable/app.py:11": "possible"
+  },
+  "exploit_within_one": 1.0
+ },
  "by_engine": {
   "rules": {
    "fp": 2,
@@ -164,7 +273,7 @@
  "determinism": {
   "identical": true,
   "runs": 2,
-  "sha256": "167e8c59d469ccf635213bf0d860f08dd9cd5d20ce8ebf623aee6982c111e6c0"
+  "sha256": "502b3d78cea154a1a5276dd6d57a1c7fb9f22c572213b23ce7abcb9004005cb2"
  },
  "engine_version": "0.1.1",
  "false_positives": [

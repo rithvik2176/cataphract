@@ -24,4 +24,4 @@ version = { attr = "cataphract_engine.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-cataphract_engine = ["models/*.json"]
+cataphract_engine = ["models/*.json", "exploit/*.json"]
