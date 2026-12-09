@@ -181,8 +181,13 @@ def build(org_id: str, cross_domain: bool = True) -> Dict:
                                   "severity": "critical" if proven_meta else cp["severity"], "domains": [nodes[an]["division"], "cloud"],
                                   "status": "proven" if all(s.get("proven") for s in steps) else "partially inferred", "steps": steps,
                                   "fix_first": f"Fix the SSRF ({f.get('check_id')}) and " + cp.get("fix_first", "").lower()})
-    paths = cross + paths
+    from .services import graph_service       # code attack paths persisted per project (SI-S5)
+    try:
+        code = graph_service.code_paths(org_id)
+    except Exception:
+        code = []
+    paths = cross + paths + code
     paths.sort(key=lambda p: (-SEV.get(p.get("severity"), 0), p.get("status") != "proven"))
-    return {"nodes": list(nodes.values()), "edges": edges, "paths": paths, "cross_domain_paths": len(cross),
+    return {"nodes": list(nodes.values()), "edges": edges, "paths": paths, "cross_domain_paths": len(cross), "code_paths": len(code),
             "cross_domain_enabled": cross_domain,
             "rules": "Edges cite evidence or are marked inferred; cross-domain links require IP or host equality."}

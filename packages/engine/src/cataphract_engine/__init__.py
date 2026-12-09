@@ -15,6 +15,7 @@
   exploit       exploitability: factors and a versioned decision table (exploit/table.json)
   confidence    detection and assessment confidence, with reasons
   assessment    one assessment per finding: evidence, reachability, exploitability, confidence, explanation
+  graph_model   attack graphs: declarative rules (graph_model/rules.json), path search, root-cause groups
   models/       framework models as data (sources, sanitizers, sinks)
   files         which files are read and how
   local         the scan that runs on a developer's machine

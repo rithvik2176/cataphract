@@ -152,6 +152,12 @@ def _m12_assessments(d: db.Database):
     d.add_column("findings", "priority_score {FLOAT}")
 
 
+def _m13_attack_graphs(d: db.Database):
+    # Persisted attack graphs, owner-set asset <-> repository links, and the correlator's web <-> code links (SI-S5).
+    from .services import graph_service
+    d.script(graph_service.SCHEMA)
+
+
 # (version, name, function). Append only; never renumber or edit a released entry.
 MIGRATIONS: List[Tuple[int, str, Callable[[db.Database], None]]] = [
     (2, "email verification", _m2_email_verification),
@@ -165,6 +171,7 @@ MIGRATIONS: List[Tuple[int, str, Callable[[db.Database], None]]] = [
     (10, "code verifications", _m10_code_verifications),
     (11, "security-intelligence evidence", _m11_evidence),
     (12, "finding assessments", _m12_assessments),
+    (13, "attack graphs and asset repositories", _m13_attack_graphs),
 ]
 HEAD = max([BASELINE] + [v for v, _, _ in MIGRATIONS])
 

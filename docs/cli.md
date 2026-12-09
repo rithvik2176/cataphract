@@ -63,6 +63,8 @@ cataphract finding fnd_3f2a9c            # detail; a unique prefix is enough
 cataphract finding fnd_3f2a9c --evidence # plus the evidence its assessment rests on
 cataphract findings --exploitability likely,proven   # only findings judged this exploitable
 cataphract findings --sort priority      # highest risk first: the P1–P4 tier and score
+cataphract paths                         # attack paths: how this project's weaknesses combine
+cataphract paths ap-3f2a9c41d0           # one path, step by step, with what is proven and what is inferred
 cataphract investigate fnd_3f2a9c        # root cause, data flow, entry point, related code, recommended fix
 cataphract fix fnd_3f2a9c                # a patch, written, tested and reviewed on the server
 cataphract verify fnd_3f2a9c             # exit 0 fixed, 1 still reproducible, 8 inconclusive
@@ -81,8 +83,18 @@ plus the assumptions made and the information that is missing. Assessments never
 needs positive evidence, such as a proof that nothing calls the code.
 
 Every open finding has a **priority** tier, P1 (fix now) to P4. It combines severity with the exploitability, the
-exposure and the detection confidence of the assessment, the threat feeds (CISA KEV, EPSS) and attack chains, and lists
+exposure and the detection confidence of the assessment, the threat feeds (CISA KEV, EPSS) and attack paths, and lists
 each factor's contribution. A finding on the KEV list is always P1, and one a runtime test proved is never below P2.
+
+**Attack paths** (Professional plans and up) show how weaknesses combine: from an entry point, through what each
+weakness gives an attacker (reading files, running code, forging a session), to a database, a secret, an admin function
+or the host. Each step either cites evidence or says why it is inferred. A path is `proven` only when every step was
+proven at runtime; until then it is a hypothesis, and a hypothesis is never rated critical.
+
+When an owner or admin links a web asset to the repositories that serve it (console, or
+`PUT /api/v1/assets/{id}/repositories`), a confirmed web finding is matched to its code by route and parameter. The
+code finding then counts as proven, and the web finding joins the project's attack paths. Without that link, nothing is
+correlated.
 
 Every fix gets a **risk tier**, decided by the server: the risk of applying it without a person, not the finding's
 severity.

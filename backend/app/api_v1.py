@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import cli_auth, projects, security, snapshots, store
-from .services import analysis_service, assessment_service, findings_service
+from .services import analysis_service, assessment_service, findings_service, graph_service
 
 API_VERSION = 1
 MIN_CLI_VERSION = "0.1.0"
@@ -59,7 +59,7 @@ def meta():
             "auth": {"device_flow": True, "scopes": list(cli_auth.SCOPES)},
             # What this server implements of the CLI API, so an older server can tell a newer CLI what it lacks.
             "features": {"projects": True, "scanning": True, "findings": True, "remediation": True, "verification": True,
-                         "local_engine": True, "assessments": True,
+                         "local_engine": True, "assessments": True, "attack_graphs": True,
                          # Without an isolated test sandbox no fix can be low risk, so every fix needs an approval.
                          "sandbox": _sandbox()},
             # The engine this server analyses with. A CLI whose local engine differs may report different findings.
@@ -296,6 +296,42 @@ def get_assessment_history(finding_id: str, request: Request):
 def get_evidence(finding_id: str, request: Request):
     p = scoped(request, "read")
     return assessment_service.evidence(p.org_id, finding_id)
+
+
+# ------------------------------------------------------------------ attack graphs (SI-S5)
+@router.get("/projects/{project_id}/attack-graph")
+def get_attack_graph(project_id: str, request: Request):
+    p = scoped(request, "read")
+    repo = projects.load(p.org_id, project_id)
+    return graph_service.project_graph(p.org_id, repo["id"])
+
+
+@router.get("/attack-paths/{path_id}")
+def get_attack_path(path_id: str, request: Request):
+    p = scoped(request, "read")
+    return graph_service.path(p.org_id, path_id[:20])
+
+
+class AssetRepositories(BaseModel):
+    repositories: List[str]
+
+
+@router.get("/assets/{asset_id}/repositories")
+def get_asset_repositories(asset_id: str, request: Request):
+    p = scoped(request, "read")
+    from . import assets
+    if not assets.get(p.org_id, asset_id):
+        raise HTTPException(404, "Asset not found")
+    return {"repositories": graph_service.asset_repositories(p.org_id, asset_id)}
+
+
+@router.put("/assets/{asset_id}/repositories")
+def put_asset_repositories(asset_id: str, body: AssetRepositories, request: Request):
+    """Owner/admin: link a web asset to the repositories that serve it, so its runtime findings correlate with code."""
+    p = session_only(request)
+    if not p.can("admin"):
+        raise HTTPException(403, "Requires admin role")
+    return {"repositories": graph_service.set_asset_repositories(p.org_id, asset_id, body.repositories[:50], p.user_id)}
 
 
 @router.get("/projects/{project_id}/report")

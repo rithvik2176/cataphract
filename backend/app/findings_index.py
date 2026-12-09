@@ -159,6 +159,9 @@ def ingest_web_safe(org_id: Optional[str], doc: Dict) -> None:
     except Exception:
         import logging
         logging.getLogger("cataphract.findings").exception("indexing web scan %s failed", doc.get("id"))
+        return
+    from .services import graph_service
+    graph_service.refresh_for_web_scan(org_id, doc.get("target") or "")    # correlate with linked repositories (SI-S5)
 
 
 def backfill(d=None) -> Dict[str, int]:

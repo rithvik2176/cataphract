@@ -51,18 +51,32 @@ def _latest_row(org_id: str, finding_id: str) -> Optional[Dict]:
                    (org_id, finding_id), one=True)
 
 
-def priority_for(detail: Dict, doc: Dict) -> Dict:
-    """Prioritizer v2 (SI-S4) for a code finding with its assessment, against the cached threat feeds (no network)."""
+def priority_for(detail: Dict, doc: Dict, paths: Optional[List[Dict]] = None) -> Dict:
+    """Prioritizer v2 (SI-S4) for a code finding with its assessment, against the cached threat feeds (no network),
+    plus the path term (SI-S5) of the best attack path the finding is on."""
     from ..intel import _epss_cached, feeds
-    from ..intel.priority import finding_cves, prioritize
+    from ..intel.priority import finding_cves, path_term, prioritize, tier_of
     cves = finding_cves(detail)
     p = prioritize(detail, feeds.kev_lookup(cves) if cves else {}, _epss_cached(cves) if cves else {}, None, doc)
-    return {"score": p["score"], "tier": p["tier"], "reasons": p["reasons"], "paths": [], "model": p.get("model")}
+    paths = sorted(paths or [], key=lambda x: (-path_term(x["severity"], x["status"]), x["path"]))
+    score, reasons, tier = p["score"], list(p["reasons"]), p["tier"]
+    if paths and tier is not None:
+        best = paths[0]
+        add = path_term(best["severity"], best["status"])
+        if add > 0:
+            score = round(min(100.0, score + add), 1)
+            reasons.append(f"+{add:g} step in attack path “{best['title']}” ({best['status']}, {best['severity']})")
+            tier = tier_of(score, bool(p.get("kev")), True)
+    return {"score": score, "tier": tier, "reasons": reasons, "paths": paths[:10], "model": p.get("model")}
 
 
-def _apply_priority(org_id: str, fid: str, doc: Dict) -> Dict:
+def _prev_paths(prev: Optional[Dict]) -> List[Dict]:
+    return ((_doc(prev).get("priority") or {}).get("paths") or []) if prev else []
+
+
+def _apply_priority(org_id: str, fid: str, doc: Dict, paths: Optional[List[Dict]] = None) -> Dict:
     row = store.q("SELECT detail FROM findings WHERE id=? AND org_id=?", (fid, org_id), one=True)
-    pr = priority_for(store.jload(row["detail"], {}) if row else {}, doc)
+    pr = priority_for(store.jload(row["detail"], {}) if row else {}, doc, paths)
     store.x("UPDATE findings SET exploitability=?, tier=?, tier_reasons=?, priority_score=? WHERE id=? AND org_id=?",
             (doc["exploitability"]["verdict"], pr["tier"], json.dumps(pr["reasons"]), pr["score"], fid, org_id))
     return pr
@@ -83,9 +97,10 @@ def persist(org_id: str, assessments: List[Dict], ids_by_fingerprint: Dict[str, 
             continue
         doc = a["assessment"]
         prev = _latest_row(org_id, fid)
-        if prev and prev["inputs_hash"] == doc["inputs_hash"]:
-            pdoc = _doc(prev)
-            pr = _apply_priority(org_id, fid, pdoc)
+        pdoc = _doc(prev) if prev else {}
+        # unchanged: the same inputs, or the same inputs plus a runtime proof the correlator added (SI-S5)
+        if prev and doc["inputs_hash"] in (prev["inputs_hash"], pdoc.get("base_inputs_hash")):
+            pr = _apply_priority(org_id, fid, pdoc, _prev_paths(prev))
             if pr != pdoc.get("priority"):
                 pdoc["priority"] = pr
                 store.x("UPDATE finding_assessments SET doc=?, priority_score=?, tier=? WHERE id=?",
@@ -94,24 +109,84 @@ def persist(org_id: str, assessments: List[Dict], ids_by_fingerprint: Dict[str, 
             continue
         version = (prev["version"] + 1) if prev else 1
         doc = {**doc, "finding_id": fid, "version": version, "computed_at": now}
-        doc["priority"] = _apply_priority(org_id, fid, doc)
+        doc["priority"] = _apply_priority(org_id, fid, doc, _prev_paths(prev))
         try:
-            store.x("""INSERT INTO finding_assessments (id, org_id, finding_id, version, model_version, inputs_hash, doc, exploitability,
-                       reachability, priority_score, tier, origin, computed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                    (store.new_id("asm"), org_id, fid, version, doc["model_version"], doc["inputs_hash"], json.dumps(doc),
-                     doc["exploitability"]["verdict"], doc["reachability"]["verdict"], doc["priority"]["score"],
-                     doc["priority"]["tier"], origin[:60] or None, now))
+            _insert(org_id, fid, doc, origin, now)
         except Exception:      # a concurrent analysis stored this version first; its result is as good as ours
             out["unchanged"] += 1
             continue
-        for e in a.get("evidence") or []:
-            store.x("""INSERT INTO evidence (org_id, finding_id, id, kind, claim, locator, excerpt, produced_by, engine, engine_version,
-                       derived_from, verified, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
-                       ON CONFLICT (org_id, finding_id, id) DO NOTHING""",
-                    (org_id, fid, e["id"], e["kind"], e["claim"], json.dumps(e["locator"]), e.get("excerpt"), e["produced_by"],
-                     e.get("engine"), e.get("engine_version"), json.dumps(e.get("derived_from") or []), int(bool(e.get("verified"))), now))
+        _store_evidence(org_id, fid, a.get("evidence") or [], now)
         out["stored"] += 1
     return out
+
+
+def _insert(org_id: str, fid: str, doc: Dict, origin: str, now: float) -> None:
+    store.x("""INSERT INTO finding_assessments (id, org_id, finding_id, version, model_version, inputs_hash, doc, exploitability,
+               reachability, priority_score, tier, origin, computed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (store.new_id("asm"), org_id, fid, doc["version"], doc["model_version"], doc["inputs_hash"], json.dumps(doc),
+             doc["exploitability"]["verdict"], doc["reachability"]["verdict"], doc["priority"]["score"],
+             doc["priority"]["tier"], (origin or "")[:60] or None, now))
+
+
+def _store_evidence(org_id: str, fid: str, items: List[Dict], now: float) -> None:
+    for e in items:
+        store.x("""INSERT INTO evidence (org_id, finding_id, id, kind, claim, locator, excerpt, produced_by, engine, engine_version,
+                   derived_from, verified, created) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                   ON CONFLICT (org_id, finding_id, id) DO NOTHING""",
+                (org_id, fid, e["id"], e["kind"], e["claim"], json.dumps(e["locator"]), e.get("excerpt"), e["produced_by"],
+                 e.get("engine"), e.get("engine_version"), json.dumps(e.get("derived_from") or []), int(bool(e.get("verified"))), now))
+
+
+def reprioritize(org_id: str, fid: str, paths: List[Dict]) -> bool:
+    """New attack-path memberships for an assessed finding (SI-S5): recompute its priority in place (no new version:
+    the assessment did not change). True when the finding has an assessment."""
+    prev = _latest_row(org_id, fid)
+    if not prev:
+        return False
+    pdoc = _doc(prev)
+    pr = _apply_priority(org_id, fid, pdoc, paths)
+    if pr != pdoc.get("priority"):
+        pdoc["priority"] = pr
+        store.x("UPDATE finding_assessments SET doc=?, priority_score=?, tier=? WHERE id=?",
+                (json.dumps(pdoc), pr["score"], pr["tier"], prev["id"]))
+    return True
+
+
+def apply_runtime_proof(org_id: str, fid: str, web: Dict) -> bool:
+    """A confirmed web finding the correlator linked to this code finding (SI-S5, C7): the runtime-proof factor becomes
+    `proven` and the decision table runs again. Stored as a new version whose inputs hash covers the web finding, with
+    the analysis's own hash kept as base_inputs_hash, so a re-analysis of the same tree does not drop the proof."""
+    import hashlib
+    from cataphract_engine.exploit import decide
+    prev = _latest_row(org_id, fid)
+    if not prev:
+        return False
+    doc = _doc(prev)
+    ex = doc.get("exploitability") or {}
+    fx = dict(ex.get("factors") or {})
+    if not fx or fx.get("runtime_proof") == "proven":
+        return False
+    fx["runtime_proof"] = "proven"
+    verdict, _row = decide(fx)
+    now = time.time()
+    base = doc.get("base_inputs_hash") or prev["inputs_hash"]
+    why = (f"A confirmed web finding ({web.get('check_id')} on {web.get('url')}"
+           + (f", parameter '{web['parameter']}'" if web.get("parameter") else "") + ") exercises this code at runtime.")
+    doc.update(version=prev["version"] + 1, computed_at=now, base_inputs_hash=base,
+               inputs_hash=hashlib.sha256(f"{base}|runtime:{web.get('id')}".encode()).hexdigest(),
+               runtime_proof={"web_finding": web.get("id"), "check_id": web.get("check_id"), "url": web.get("url")})
+    doc["exploitability"] = {**ex, "verdict": verdict.verdict, "rule": verdict.rule, "factors": fx,
+                             "why": ((ex.get("why") or "") + " " + why).strip()}
+    conf = dict(doc.get("confidence") or {})
+    if isinstance(conf.get("detection"), (int, float)):
+        conf["detection"] = max(conf["detection"], 95)
+    doc["confidence"] = conf
+    doc["priority"] = _apply_priority(org_id, fid, doc, _prev_paths(prev))
+    try:
+        _insert(org_id, fid, doc, "correlation", now)
+    except Exception:
+        return False
+    return True
 
 
 def persist_safe(org_id: str, assessments: Optional[List[Dict]], ids_by_fingerprint: Dict[str, str], origin: str = "") -> Optional[Dict]:

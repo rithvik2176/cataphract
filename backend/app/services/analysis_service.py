@@ -41,10 +41,13 @@ def options_for(org_id: str, previous: Optional[Dict] = None, worktree: bool = T
             "assess": True}
 
 
-def _store_assessments(org_id: str, assessments, indexed: Dict, origin: str) -> None:
-    """SI-S3: persist the engine's assessments for the findings just indexed. Never fails the analysis."""
-    from . import assessment_service
+def _store_assessments(org_id: str, assessments, indexed: Dict, origin: str, repo_id: Optional[str] = None) -> None:
+    """SI-S3: persist the engine's assessments for the findings just indexed; SI-S5: then correlate the repository with
+    its linked assets and rebuild its attack graph. Never fails the analysis."""
+    from . import assessment_service, graph_service
     assessment_service.persist_safe(org_id, assessments, {fp: r["id"] for fp, r in (indexed or {}).items() if r.get("id")}, origin)
+    if assessments and repo_id:
+        graph_service.refresh_safe(org_id, repo_id)
 
 
 def previous_intel(org_id: str, repo_id: str) -> Optional[Dict]:
@@ -59,7 +62,7 @@ def store_repo_intel(org_id: str, repo: Dict, intel: Dict, origin: str) -> Dict:
     complete = (intel.get("branch") or "") == (repo.get("default_branch") or "")
     try:
         indexed = findings_index.ingest_code(org_id, repo["id"], cf.get("findings") or [], intel.get("commit") or "", origin, complete)
-        _store_assessments(org_id, assessments, indexed, origin)
+        _store_assessments(org_id, assessments, indexed, origin, repo["id"])
     except Exception:  # the index is derived data; never lose the analysis over it
         log.exception("indexing analysis of %s failed", repo["id"])
     if not entitlements.has(org_id, "web.iac_scan"):   # plan gate: the scan ran with the analysis, the results are withheld
@@ -209,7 +212,7 @@ def _analyze(org_id: str, repo: Dict, row: Dict, snap: Optional[Dict]) -> Dict:
         findings = [f for f in findings if f.get("file") in wanted]
     complete = snap["scope"] == "full" and changed is None and bool(snap["branch"]) and snap["branch"] == repo.get("default_branch")
     indexed = findings_index.ingest_code(org_id, repo["id"], findings, snap["head_commit"] or "", row["id"], complete)
-    _store_assessments(org_id, assessments, indexed, row["id"])
+    _store_assessments(org_id, assessments, indexed, row["id"], repo["id"])
     limited = snap["scope"] != "full"
     return _result(findings, cf, snap["scope"], snap["head_commit"], snap["branch"], len(files), limited)
 

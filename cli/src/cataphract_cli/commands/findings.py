@@ -173,3 +173,45 @@ def report(c, fmt, output, analysis, project_flag):
         click.echo(f"Wrote {output}", err=True)
     else:
         click.echo(text)
+
+
+def path_lines(p: dict) -> list:
+    out = [f"{p['id']}  {p['severity']:<8} {p['status']:<10} {p['title']}"]
+    for s in p.get("steps") or []:
+        if s["kind"] == "entry":
+            out.append(f"    entry       {s['label']}")
+        elif s["kind"] == "weakness":
+            out.append(f"    weakness    {s['label']}  ({s.get('finding')})")
+        elif s["kind"] == "capability":
+            out.append(f"    gains       {s['label'].replace('_', ' ')}")
+        else:
+            out.append(f"    reaches     {s['label'].replace('_', ' ')}")
+    inferred = [e for e in p.get("edges") or [] if not e.get("proven")]
+    if inferred:
+        out.append(f"    {len(inferred)} inferred step(s): " + "; ".join(e.get("reason") or e["kind"] for e in inferred[:3])
+                   + (" …" if len(inferred) > 3 else ""))
+    return out
+
+
+@click.command()
+@click.argument("path_id", required=False)
+@click.option("--project", "project_flag", metavar="ID", help="Project ID (default: from the project file).")
+@click.pass_obj
+def paths(c, path_id, project_flag):
+    """Attack paths: how this project's weaknesses combine, from an entry point to a database, secret, admin function
+    or host. A path is `proven` only when every step was proven at runtime; otherwise it is a hypothesis."""
+    api = c.api()
+    if path_id:
+        p = api.get(f"/api/v1/attack-paths/{path_id}")
+        c.out(p, "\n".join(path_lines(p)))
+        return
+    _, _, pid = current(c, required=True, project_flag=project_flag)
+    g = api.get(f"/api/v1/projects/{pid}/attack-graph")
+    lines = [f"{len(g['paths'])} attack path(s) in project {pid} ({g['model_version']}, "
+             f"{g['stats'].get('nodes', 0)} nodes, {g['stats'].get('edges', 0)} edges)"]
+    for p in g["paths"]:
+        lines += [""] + path_lines(p)
+    if g.get("groups"):
+        lines += ["", f"{len(g['groups'])} shared root cause(s):"]
+        lines += [f"    {r['file']}:{r['line']}  {', '.join(r['findings'])}" for r in g["groups"]]
+    c.out(g, "\n".join(lines))

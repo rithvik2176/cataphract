@@ -865,3 +865,70 @@ drop by more than 1 pp, determinism). The full corpus runs nightly on `main`, an
   - The `unknown` weight is 0.65 rather than the 0.6 in §3.2. With 0.6 the "unknown ≥ possible" guardrail fails by
     construction.
   - Local scans carry no tier, because tiers need the threat feeds, which live on the server.
+
+### SI-S5: correlation and attack graphs (done)
+
+- **Engine `graph_model/`** (C8):
+  - Declarative rules in `rules.json` (`attack-rules@v1`):
+    - `grants`: weakness family → capability;
+    - `requires`: a committed secret or signing key is exposed by `read_file` or `exec_code`, never reached directly
+      from an entry;
+    - `derives`: capability → capability;
+    - `accesses`: capability → asset;
+    - `techniques`: the MITRE techniques of attack-path validation steps that prove a capability;
+    - a `signing` name pattern.
+  - `build()` makes entry, weakness, capability and asset nodes. Its edges are reaches, exploits, enables, derives,
+    accesses and corroborates, and each carries `evidence` or `inferred` + `reason`.
+  - Path search runs a Dijkstra from each capability (fewest inferred steps, then fewest steps) and keeps the best
+    path per entry and asset. It keeps the top 50, ordered by proven, then severity, then weakest step, then length.
+    A path whose weaknesses strictly contain a shorter path's to the same asset is dropped.
+  - `root_causes()` groups findings that share a sink location: it references them and never merges them.
+- **Backend `services/graph_service.py`** (C7 + persistence), migration 13: `attack_graphs`, `asset_repositories`
+  and `finding_links`.
+  - Correlation needs an owner/admin-set asset ↔ repository link (`PUT /api/v1/assets/{id}/repositories`, audited).
+    It matches a web finding to a code taint finding by class, route and traced parameter. Taint findings now record
+    `params`; older findings are parsed from their description.
+  - A confirmed web finding gives its code finding runtime proof:
+    - a new assessment version, with the table re-run and `exploit-table@v1#1` → `proven`;
+    - `base_inputs_hash` keeps a re-analysis of the same tree from dropping it.
+  - Each project's graph is built from:
+    - its open code findings and their latest assessments;
+    - the linked assets' open web findings;
+    - the links;
+    - what the latest attack-path validation of those scans proved (harvested secret names are matched to the
+      committed secret's line).
+  - The graph is persisted when its content changes. Every assessed code finding gets the path term of the best path
+    it is on (`assessment_service.reprioritize`).
+  - The refresh runs after code analyses, web scans, attack-path validation and link changes, and never fails any of
+    them.
+- **API:**
+  - `GET /api/v1/projects/{id}/attack-graph`;
+  - `GET /api/v1/attack-paths/{id}`, with each edge's evidence;
+  - `GET|PUT /api/v1/assets/{id}/repositories`;
+  - capability `intel.attack_graph` (Professional and up);
+  - `/api/graph` (`graph.py`) adds the persisted code paths (`code_paths`).
+- **CLI:** `cataphract paths [ID]`.
+- **Acceptance:**
+  - C8 (b): every edge has evidence or an inferred reason (engine and API tests).
+  - C8 (c): no path is proven unless every step is.
+  - C8 (d): the chain_lab canonical path (traversal → committed `JWT_SECRET` → forged admin token → admin function)
+    is one path. It is a `hypothesis` (high) before attack-path validation and `proven` (critical) after it. This is
+    shown in the engine and also end to end, from a linked asset through the API to `/api/graph`.
+  - C8 (e): 5 296 nodes and 11 215 edges in 0.05 s (target ≤ 2 s).
+  - C7 (b): zero links without an association (tested).
+  - C7 (c): groups reference findings.
+  - Tenancy 404, plan 402, a role 403 on `PUT`, fault injection, deletion, and a CLI end-to-end test.
+- **Deviations:**
+  - The design planned to port `chains.py`'s 17 web rules to graph rules and wrap them. Instead `chains.py` is kept
+    as it is: the web scan's chain correlation, whose tests pass unchanged. The graph adds code and cross-source
+    rules beside it. Porting the web rules is left as SI+1 work, because their inputs (crawl pages, forms, headers)
+    are not graph nodes.
+  - C7 (a), 85 % of confirmed lab findings linked, needs live web scans of the labs, so it is not measured offline.
+    Correlation is covered by tests of the matcher and the end-to-end link.
+  - Dep ↔ code symbol reachability is not added here: it is C3's existing import reachability, already in the v1
+    priority as "package is imported".
+  - There is no `GET /assets/{id}/attack-graph`: the scope is the project, and an asset's paths are in the graphs of
+    its linked projects.
+- **Known limits:**
+  - A runtime proof is not withdrawn when the web finding is later fixed. The next analysis of a changed tree drops it.
+  - Paths start at code routes or scanned URLs; entry points the tracer cannot see are absent.
