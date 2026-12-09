@@ -10,9 +10,8 @@
    "tp": 3
   },
   "taint": {
-   "fp": 4,
-   "precision": 0.8095,
-   "tp": 17
+   "precision": 1.0,
+   "tp": 20
   }
  },
  "by_vclass": {
@@ -91,18 +90,16 @@
   "path": {
    "expected": 1,
    "found": 1,
-   "fp_findings": 1,
-   "precision": 0.5,
+   "precision": 1.0,
    "recall": 1.0,
    "tp_findings": 1
   },
   "redirect": {
    "expected": 3,
-   "found": 2,
-   "fp_findings": 1,
-   "precision": 0.6667,
-   "recall": 0.6667,
-   "tp_findings": 2
+   "found": 3,
+   "precision": 1.0,
+   "recall": 1.0,
+   "tp_findings": 3
   },
   "secrets": {
    "expected": 4,
@@ -121,15 +118,17 @@
   "sqli": {
    "expected": 12,
    "found": 12,
-   "fp_findings": 2,
-   "precision": 0.8571,
+   "fp_findings": 1,
+   "precision": 0.9231,
    "recall": 1.0,
    "tp_findings": 12
   },
   "ssrf": {
    "expected": 1,
-   "precision": null,
-   "recall": 0.0
+   "found": 1,
+   "precision": 1.0,
+   "recall": 1.0,
+   "tp_findings": 1
   },
   "ssti": {
    "expected": 1,
@@ -145,11 +144,10 @@
   },
   "xss": {
    "expected": 5,
-   "found": 4,
-   "fp_findings": 1,
-   "precision": 0.8,
-   "recall": 0.8,
-   "tp_findings": 4
+   "found": 5,
+   "precision": 1.0,
+   "recall": 1.0,
+   "tp_findings": 5
   }
  },
  "corpus": {
@@ -166,9 +164,9 @@
  "determinism": {
   "identical": true,
   "runs": 2,
-  "sha256": "45a3249e7743697aa062e2c785b521afee7971632339f5dcc585d61d61f3674b"
+  "sha256": "167e8c59d469ccf635213bf0d860f08dd9cd5d20ce8ebf623aee6982c111e6c0"
  },
- "engine_version": "0.1.0",
+ "engine_version": "0.1.1",
  "false_positives": [
   {
    "engines": [
@@ -184,54 +182,6 @@
   },
   {
    "engines": [
-    "taint"
-   ],
-   "family": "xss",
-   "file": "chain_lab.py",
-   "key": "labs:chain_lab.py:taint-xss:ea2b888f88900ddf",
-   "line": 55,
-   "root": "labs",
-   "rule": "taint-xss",
-   "trap": "labs/chain_lab.py:55:xss"
-  },
-  {
-   "engines": [
-    "taint"
-   ],
-   "family": "sqli",
-   "file": "graphql_lab.py",
-   "key": "labs:graphql_lab.py:taint-sqli:7ae48537be6e2221",
-   "line": 85,
-   "root": "labs",
-   "rule": "taint-sqli",
-   "trap": "labs/graphql_lab.py:85:sqli"
-  },
-  {
-   "engines": [
-    "taint"
-   ],
-   "family": "redirect",
-   "file": "oidc_idp.py",
-   "key": "labs:oidc_idp.py:taint-redirect:9f72d44dfd060003",
-   "line": 56,
-   "root": "labs",
-   "rule": "taint-redirect",
-   "trap": "labs/oidc_idp.py:56:redirect"
-  },
-  {
-   "engines": [
-    "taint"
-   ],
-   "family": "path",
-   "file": "app.py",
-   "key": "twins/path_traversal/fixed:app.py:taint-path:d3d209182e24b7ef",
-   "line": 15,
-   "root": "twins/path_traversal/fixed",
-   "rule": "taint-path",
-   "trap": null
-  },
-  {
-   "engines": [
     "rules"
    ],
    "family": "sqli",
@@ -244,10 +194,10 @@
   }
  ],
  "fixed_twins": {
-  "fp_findings": 2,
-  "rate": 0.08,
+  "fp_findings": 1,
+  "rate": 0.04,
   "variants": 25,
-  "with_fp": 2
+  "with_fp": 1
  },
  "hit_labels": [
   "labs/api_lab.py:132:bola",
@@ -258,6 +208,7 @@
   "labs/chain_lab.py:193:sqli",
   "labs/chain_lab.py:33:session",
   "labs/chain_lab.py:36:secrets",
+  "labs/llm_lab.py:110:xss",
   "labs/llm_lab.py:24:secrets",
   "labs/llm_lab.py:65:secrets",
   "labs/vuln_lab.py:104:redirect",
@@ -274,6 +225,7 @@
   "twins/missing_auth_sibling/vulnerable/app.py:20",
   "twins/path_traversal/vulnerable/app.py:12",
   "twins/redirect_guard/vulnerable/app.py:11",
+  "twins/redirect_partial_guard/vulnerable/app.py:14",
   "twins/sqli_authenticated/vulnerable/app.py:15",
   "twins/sqli_dead_code/vulnerable/app.py:11",
   "twins/sqli_direct/vulnerable/app.py:12",
@@ -282,6 +234,7 @@
   "twins/sqli_method_view/vulnerable/app.py:14",
   "twins/sqli_second_order/vulnerable/app.py:18",
   "twins/sqli_test_only/vulnerable/tests/test_reports.py:6",
+  "twins/ssrf_indirect/vulnerable/app.py:12",
   "twins/ssti/vulnerable/app.py:12",
   "twins/weak_password_hash/vulnerable/accounts.py:6",
   "twins/xss_fastapi_htmlresponse/vulnerable/app.py:10",
@@ -310,7 +263,6 @@
   "labs/api_lab.py:62:jwt",
   "labs/api_lab.py:81:debug",
   "labs/api_lab.py:91:crypto",
-  "labs/llm_lab.py:110:xss",
   "labs/sim_lab.py:103:authz",
   "labs/sim_lab.py:77:bola",
   "labs/sim_lab.py:91:authz",
@@ -320,9 +272,7 @@
   "labs/vuln_lab.py:204:jwt",
   "labs/vuln_lab.py:45:debug",
   "labs/vuln_lab.py:51:session",
-  "labs/vuln_lab.py:68:cors",
-  "twins/redirect_partial_guard/vulnerable/app.py:14",
-  "twins/ssrf_indirect/vulnerable/app.py:12"
+  "labs/vuln_lab.py:68:cors"
  ],
  "model_version": "si-0.1",
  "reach": {
@@ -412,22 +362,19 @@
  "semgrep": false,
  "totals": {
   "expected": 57,
-  "f1": 0.7411,
-  "fp_findings": 6,
-  "hits": 37,
+  "f1": 0.8085,
+  "fp_findings": 2,
+  "hits": 40,
   "ignored_findings": 3,
-  "misses": 20,
-  "precision": 0.8636,
-  "recall": 0.6491,
-  "tp_findings": 38
+  "misses": 17,
+  "precision": 0.9535,
+  "recall": 0.7018,
+  "tp_findings": 41
  },
  "traps": {
   "absent_labels": 4,
   "triggered": [
-   "labs/api_lab.py:157:authz",
-   "labs/chain_lab.py:55:xss",
-   "labs/graphql_lab.py:85:sqli",
-   "labs/oidc_idp.py:56:redirect"
+   "labs/api_lab.py:157:authz"
   ]
  }
 }

@@ -16,6 +16,10 @@ LEGACY_SINKS = {
     "ssti": {"render_template_string", "Template", "from_string", "jinja2.Template"},
     "deser": {"pickle.loads", "pickle.load", "cPickle.loads", "marshal.loads", "yaml.load", "yaml.unsafe_load", "jsonpickle.decode",
               "dill.loads", "shelve.open"},
+    # model version 2 (SI-S2): server-side request forgery, used by dataflow v2
+    "ssrf": {"requests.get", "requests.post", "requests.put", "requests.patch", "requests.delete", "requests.head", "requests.options",
+             "httpx.get", "httpx.post", "httpx.put", "httpx.patch", "httpx.delete", "httpx.head", "httpx.stream",
+             "urllib.request.urlopen", "urlopen", "urllib.request.Request", "urllib3.request"},
 }
 LEGACY_SANITIZERS = {
     "xss": {"escape", "html.escape", "markupsafe.escape", "bleach.clean", "cgi.escape", "quote", "quote_plus", "urlencode",

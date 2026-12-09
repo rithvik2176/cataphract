@@ -22,6 +22,9 @@ sources, sanitizers and sinks are data, in `models/python.json`. On top of the t
 
 - `ir` is the program model: call sites, entry points, and the authentication guards on each route (`guards`).
 - `reach` gives a reachability verdict for any file and line, with witness evidence.
+- `flow` is the tracer's dataflow (v2): a control-flow graph per function, so a check sanitises only where it
+  dominates the sink, and function summaries cached by content hash. `pyindex.trace_all` uses it; the previous tracer
+  is kept as `trace_all_v1` for comparison.
 
 The CLI's local scan does not use them yet.
 
