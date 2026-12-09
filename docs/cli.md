@@ -50,7 +50,8 @@ A file in the repository can never grant or widen consent. Untracked files are n
 | `cataphract hook install` | A git pre-commit hook running the local scan |
 
 `--format sarif --output results.sarif` feeds code-scanning dashboards. The local scan uses the same engine as the
-server, so a finding has the same fingerprint in both places. It traces Python data flow and assesses each finding
+server, so a finding has the same fingerprint in both places. It traces Python data flow (and JavaScript/TypeScript
+route handlers for Express, Koa and Next.js, when `tree-sitter-language-pack` is installed) and assesses each finding
 (the table shows its exploitability) over the files it scans; a `--full` scan sees the whole repository, so only it can
 conclude that nothing calls a function. SARIF results carry `exploitability`, `reachability` and, from the server,
 `priorityScore` and `tier`. The server adds Semgrep rules, git-history secrets and dependency advisories.

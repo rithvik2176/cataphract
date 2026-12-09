@@ -309,6 +309,8 @@ def _delete_repo(org_id: str, repo_id: str):
     from .services import assessment_service, graph_service
     assessment_service.delete_for_repo(org_id, repo_id)       # evidence and assessments follow their findings
     graph_service.delete_for_repo(org_id, repo_id)            # attack graphs, links and asset associations
+    from .services import reasoning_service
+    reasoning_service.delete_for_repo(org_id, repo_id)
     store.x("DELETE FROM findings WHERE org_id=? AND repo_id=?", (org_id, repo_id))
 
 

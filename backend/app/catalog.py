@@ -64,6 +64,11 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
                                      "admin function or host, with runtime findings of linked assets correlated to their code. "
                                      "Every step cites evidence or says it is inferred; a path is proven only when every step is.",
                            "implemented": True},
+    "intel.ai_reasoning": {"division": "web", "label": "AI reasoning about assessments",
+                           "detail": "On request: an explanation in which every sentence cites verified evidence, proposed "
+                                     "sanitizer adjudications, questions that would settle missing information, and attack-path "
+                                     "hypotheses. Never changes a verdict; a monthly token budget per organization.",
+                           "implemented": True},
     "web.authenticated_scan": {"division": "web", "label": "Authenticated testing",
                                "detail": "Crawl and test behind login with a customer-supplied test session (cookie or bearer token).",
                                "implemented": True},
@@ -234,7 +239,7 @@ _WEB_ESS = _WEB_FREE + ["web.api_basic", "web.asm_discovery", "web.nuclei", "int
 _WEB_PRO = _WEB_ESS + ["web.authenticated_scan", "web.api_advanced", "web.autonomous_pentest", "web.attack_simulation", "web.continuous_monitoring",
                        "web.browser_testing",
                        "web.source_correlation", "web.remediation_assisted", "web.remediation_ai", "web.sast_deep",
-                       "intel.attack_graph"]
+                       "intel.attack_graph", "intel.ai_reasoning"]
 _WEB_ENT = _WEB_PRO + ["web.pentest_high_impact", "web.remediation_autonomous"]
 _AI_FREE = ["ai.llm_testing"]
 _AI_ESS = _AI_FREE

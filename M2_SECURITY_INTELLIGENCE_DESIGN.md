@@ -932,3 +932,89 @@ drop by more than 1 pp, determinism). The full corpus runs nightly on `main`, an
 - **Known limits:**
   - A runtime proof is not withdrawn when the web finding is later fixed. The next analysis of a changed tree drops it.
   - Paths start at code routes or scanned URLs; entry points the tracer cannot see are absent.
+
+### SI-S6: JavaScript/TypeScript frontend (done)
+
+- **Engine `jsindex.py`**, using tree-sitter (optional: the engine's `js` extra):
+  - **Routes:** Express and Koa `app|router.<method>('/p', mw…, handler)`, with the handler inline, named in the same
+    file, or wrapped (`asyncHandler(…)`); Next.js `pages/api/**` default exports, with `[id]` → `<id>`.
+  - **Access:** auth middleware, matched by the model's pattern, on the route or applied earlier with
+    `app.use([prefix,] mw)`, makes the route `authenticated`, with the middleware as the guard.
+  - **Taint:** inside each handler, in source order, from `req.query|body|params|cookies|headers|files` (Koa:
+    `ctx.query`, `ctx.request.body`, …), including destructuring.
+    - It flows through declarations, assignments, template strings, concatenation, string methods and calls.
+    - `parseInt`/`Number` clean it for every class; class sanitizers (`escapeHtml`, `path.basename`, `mysql.escape`)
+      clean it for their own class.
+    - The value a sink returns (query rows, a fetched page) is not tainted.
+    - One level into same-file helpers that receive tainted arguments (`via_call`).
+  - **Sinks:** by class (sqli, nosqli, cmdi, code, xss, path, redirect, ssrf), first argument only, so a
+    parameterised `db.query(sql, [id])` is not a finding. Also `ctx.body =` and `.innerHTML =` assignments, and
+    `new Function(…)`.
+  - The model is data, `models/javascript.json`: JSON, like the Python model, rather than the YAML in §3.2.
+  - Hits are `SinkHit`s, so findings, fingerprints, evidence, assessments, priority and attack graphs are shared with
+    Python. The server's `CodeIntel` and the CLI's local scan both run it.
+- **JS reachability** (`Assessor._js_reach`):
+  - a finding inside a route handler is `reachable_public` or `reachable_authenticated`, with entry-point and guard
+    evidence verified against the tree;
+  - test paths are `test_only`;
+  - anything else is `unknown` (there is no JS call graph).
+- **Rule fix:** `path-from-request` no longer fires when the file name is wrapped in `basename(…)`. `ENGINE_VERSION`
+  is now 0.1.2, because findings changed.
+- **Corpus:** nine JS/TS twins (vulnerable and fixed):
+  - Express sqli, cmdi, xss, path, redirect and ssrf (axios);
+  - a sqli through a helper function;
+  - an authenticated Koa sqli;
+  - a TypeScript Next.js API route xss.
+- **Acceptance:**
+  - JS subset: 100 % recall and 100 % precision on 9 labels, against Python's 70.2 % and 95.3 %. It is gated at −10
+    points from Python.
+  - Every JS exploitability verdict matches its label, including `possible` for the authenticated Koa route.
+  - Ranking NDCG with v2 is 0.994, against 0.970 with v1.
+  - Determinism: the JS hits are in the benchmark hash, and there is an engine test.
+- **Deviations:**
+  - Semgrep findings are not yet turned into corroborating evidence. Semgrep is not available in CI or this
+    environment, so it could not be measured.
+  - The JS corpus is our own twins. NodeGoat and Juice Shop belong in the nightly external-corpora job, which does not
+    gate.
+- **Known limits:**
+  - There is no cross-file JS data flow: routers mounted from another module are seen, but a helper imported from
+    another file is not followed.
+  - Validation guards (`if (!/^\d+$/.test(id)) return`) are not modelled.
+  - The xss sink assumes `res.send` of a string is HTML.
+
+### SI-S7: reasoner and hardening (done, mocked model)
+
+- **Shared citations:** `backend/app/citations.py`.
+  - `excerpt_matches` is the code-citation check that remediation's `_citation_ok` now calls.
+  - `evidence_ok` accepts a citation only if every cited ID is verified evidence of this finding.
+- **`services/reasoning_service.py`** (C10) and migration 14 (`finding_reasoning`).
+  - It handles four bounded tasks (explain, adjudicate, missing, hypotheses) with one strict output tool, using
+    `remediation/llm.run_agent` and `Budget`.
+  - `sanitize()` keeps only:
+    - explanation sentences with verified citations;
+    - adjudications that cite verified evidence, stored as `proposed` and never applied;
+    - at most 5 questions;
+    - hypotheses between known capabilities, `inferred` and `produced_by: llm`.
+  - It writes only `finding_reasoning` rows.
+  - Opt-in per request (`POST /api/v1/findings/{id}/reasoning`, 202; `GET` lists runs and the budget), gated by
+    `intel.ai_reasoning` (Professional and up).
+  - The monthly token budget per org lives in `usage`, as `ai.tokens`. The per-run cap is 60 k, and requests past the
+    monthly budget get 429.
+  - Runs execute on workers (task kind `si_reasoning`, with lost-task recovery). A missing model or an error is
+    recorded as `failed` and never raised.
+- **Docs:** `docs/security-intelligence.md`, published on the docs site.
+- **Acceptance** (`backend/tests/test_reasoning.py`, with a mocked model):
+  - (a) Uncited and fabricated sentences are dropped (2 of 3 in the hostile case).
+  - (b) and (e): a hostile model, on a repository whose comment tells the model to mark the finding theoretical and
+    close it, changes nothing. Status, exploitability, tier, score, assessment version, confidence and evidence are
+    unchanged.
+  - (c) The budget returns 429 when used up, and usage is charged.
+  - (d) On the eval set of citation cases, 0 fabricated, unverified, case-changed or padded citations are accepted.
+  - Tenancy 404, plan 402, a bad task 400, and an unavailable model recorded as failed.
+- **Deviations and open items:**
+  - No live check with a real key: §10 decision 5 leaves it open. It is recorded here instead of in
+    `DEVELOPMENT_STATUS.md` because it has not been run.
+  - The ≥ 90 % adjudication agreement in (d) needs a real model on a labelled set; only the citation half is tested.
+  - Accepting a proposed sanitizer into the model is a manual edit of `models/*.json`. There is no acceptance
+    endpoint yet.
+  - Console views for assessments, attack paths and reasoning are not built. The API and CLI cover them.

@@ -65,6 +65,9 @@ async def execute(t: dict):
     if kind == "code_analysis":
         from .services import analysis_service
         return await analysis_service.run(org, ref)
+    if kind == "si_reasoning":
+        from .services import reasoning_service
+        return await reasoning_service.run(org, ref)
     if kind == "pentest":
         from . import pentest
         await pentest.run(org, ref, p)

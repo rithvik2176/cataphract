@@ -203,13 +203,9 @@ def _citation_ok(c: Ctx, l: Dict) -> bool:
         return False
     if not p.is_file():
         return False
-    lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-    ln = int(l.get("line") or 0)
-    if not 1 <= ln <= len(lines):
-        return False
-    window = "\n".join(lines[max(0, ln - 3):ln + 2])
-    excerpt = " ".join((l.get("code_excerpt") or "").split())
-    return bool(excerpt) and excerpt[:80] in " ".join(window.split())
+    from ..citations import excerpt_matches      # shared with security intelligence (SI-S7)
+    return excerpt_matches(p.read_text(encoding="utf-8", errors="replace").splitlines(), int(l.get("line") or 0),
+                           l.get("code_excerpt") or "")
 
 
 # =============================================================================

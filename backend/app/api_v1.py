@@ -298,6 +298,25 @@ def get_evidence(finding_id: str, request: Request):
     return assessment_service.evidence(p.org_id, finding_id)
 
 
+class ReasoningRequest(BaseModel):
+    tasks: List[str] = Field(default_factory=lambda: ["explain", "missing"])
+
+
+@router.post("/findings/{finding_id}/reasoning", status_code=202)
+def post_reasoning(finding_id: str, body: ReasoningRequest, request: Request):
+    """Opt-in AI reasoning about a finding's assessment (SI-S7). It never changes the assessment."""
+    p = scoped(request, "scan")
+    from .services import reasoning_service
+    return reasoning_service.request(p.org_id, p.user_id, finding_id, body.tasks[:4])
+
+
+@router.get("/findings/{finding_id}/reasoning")
+def get_reasoning(finding_id: str, request: Request):
+    p = scoped(request, "read")
+    from .services import reasoning_service
+    return reasoning_service.load(p.org_id, finding_id)
+
+
 # ------------------------------------------------------------------ attack graphs (SI-S5)
 @router.get("/projects/{project_id}/attack-graph")
 def get_attack_graph(project_id: str, request: Request):

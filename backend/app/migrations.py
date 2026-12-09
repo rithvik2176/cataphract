@@ -158,6 +158,12 @@ def _m13_attack_graphs(d: db.Database):
     d.script(graph_service.SCHEMA)
 
 
+def _m14_reasoning(d: db.Database):
+    # Opt-in AI reasoning about assessments (SI-S7): runs and their cited, sanitised output; never the verdicts.
+    from .services import reasoning_service
+    d.script(reasoning_service.SCHEMA)
+
+
 # (version, name, function). Append only; never renumber or edit a released entry.
 MIGRATIONS: List[Tuple[int, str, Callable[[db.Database], None]]] = [
     (2, "email verification", _m2_email_verification),
@@ -172,6 +178,7 @@ MIGRATIONS: List[Tuple[int, str, Callable[[db.Database], None]]] = [
     (11, "security-intelligence evidence", _m11_evidence),
     (12, "finding assessments", _m12_assessments),
     (13, "attack graphs and asset repositories", _m13_attack_graphs),
+    (14, "assessment reasoning", _m14_reasoning),
 ]
 HEAD = max([BASELINE] + [v for v, _, _ in MIGRATIONS])
 
