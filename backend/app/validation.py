@@ -153,7 +153,7 @@ def annotate(findings: List[Dict]) -> None:
 
 def chain_priority(findings, chains: List[Dict]) -> None:
     """Raise the priority of findings that are links in an attack chain (exploitability in context, not just severity)."""
-    rank = {"critical": 12, "high": 8, "medium": 4, "low": 1}
+    from .intel.priority import PATH_RANK as rank, path_term, tier_of   # the unified scorer owns the path term (SI-S4)
     best: Dict[str, Dict] = {}
     for c in chains:
         for fp in c["findings"]:
@@ -163,12 +163,11 @@ def chain_priority(findings, chains: List[Dict]) -> None:
         c = best.get(f.fingerprint)
         if not c or not f.intel or f.status not in ("confirmed", "potential"):
             continue
-        add = rank.get(c["severity"], 0) * (1.0 if c["status"] == "confirmed" else 0.5)
+        add = path_term(c["severity"], c["status"])
         if add <= 0:
             continue
         f.intel["score"] = round(min(100.0, (f.intel.get("score") or 0) + add), 1)
         f.intel.setdefault("reasons", []).append(f"+{add:g} link in attack chain “{c['title']}” ({c['status']}, {c['severity']})")
-        from .intel.priority import tier_of
         f.intel["tier"] = tier_of(f.intel["score"], bool(f.intel.get("kev")), True)
 
 

@@ -20,8 +20,10 @@ from .scan import finding_line
 @click.option("--limit", default=50, show_default=True, type=click.IntRange(1, 1000))
 @click.option("--exploitability", metavar="LIST", help="Only these exploitability verdicts, comma-separated "
               "(proven, likely, possible, theoretical, unknown).")
+@click.option("--sort", type=click.Choice(["severity", "priority"]), default="severity", show_default=True,
+              help="priority: the risk score (exploitability, exposure, confidence, threat intelligence) first.")
 @click.pass_obj
-def findings(c, project_flag, all_projects, status, severity, source, limit, exploitability):
+def findings(c, project_flag, all_projects, status, severity, source, limit, exploitability, sort):
     """List findings from the organization's finding index."""
     pid = None
     if not all_projects:
@@ -32,7 +34,7 @@ def findings(c, project_flag, all_projects, status, severity, source, limit, exp
     while len(out) < limit:
         page = api.get("/api/v1/findings", params={"project": pid, "status": status, "severity": severity, "source": source,
                                                    "limit": min(200, limit - len(out)), "cursor": cursor,
-                                                   "exploitability": exploitability})
+                                                   "exploitability": exploitability, "sort": sort})
         out += page["findings"]
         hidden = page.get("hidden_by_plan") or []
         cursor = page.get("next_cursor")
@@ -42,7 +44,8 @@ def findings(c, project_flag, all_projects, status, severity, source, limit, exp
     for f in out:
         loc = f.get("location") or {}
         line = finding_line({**f, "file": loc.get("file"), "line": loc.get("line"), "location": loc})
-        lines.append(line + (f"  [{f['exploitability']}]" if f.get("exploitability") else ""))
+        tags = [t for t in (f.get("tier"), f.get("exploitability")) if t]
+        lines.append(line + (f"  [{', '.join(tags)}]" if tags else ""))
     head = f"{len(out)} {status} finding(s)" + (f" in project {pid}" if pid else " in the organization")
     if cursor:
         head += " (more available: raise --limit)"
@@ -102,6 +105,9 @@ def assessment_lines(a, ev, fid: str):
            + (" behind " + ", ".join(g.get("name") or g.get("kind") or "" for g in reach["guards"]) if reach.get("guards") else ""),
            f"    confidence:     detection {conf.get('detection')} ({conf.get('detection_band')}), "
            f"assessment {conf.get('assessment')} ({conf.get('assessment_band')})"]
+    pr = a.get("priority") or {}
+    if pr.get("tier"):
+        out.append(f"    priority:       {pr['tier']} (score {pr.get('score')})")
     text = (a.get("explanation") or {}).get("text")
     if text:
         out.append(f"    why:            {text}")

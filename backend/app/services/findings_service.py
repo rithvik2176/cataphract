@@ -89,6 +89,9 @@ def _offset(cursor: Optional[str]) -> int:
 
 
 EXPLOITABILITY = ("proven", "likely", "possible", "theoretical", "unknown")
+# priority: the v2 score (SI-S4) where a finding has one; unscored findings follow, most severe first.
+SORTS = {"severity": "sev_rank, last_seen DESC, id",
+         "priority": "COALESCE(priority_score, -1) DESC, sev_rank, last_seen DESC, id"}
 
 
 def public(row: Dict, full: bool = False, strip_trace: bool = False, assessed: bool = False) -> Dict:
@@ -98,6 +101,7 @@ def public(row: Dict, full: bool = False, strip_trace: bool = False, assessed: b
            "first_seen": row["first_seen"], "last_seen": row["last_seen"], "fixed_at": row["fixed_at"]}
     if assessed:
         out["exploitability"] = row.get("exploitability")
+    out["priority_score"] = row.get("priority_score")
     if full:
         d = store.jload(row["detail"], {}) or {}
         if strip_trace:
@@ -110,7 +114,7 @@ def public(row: Dict, full: bool = False, strip_trace: bool = False, assessed: b
 
 def list_findings(org_id: str, project: Optional[str] = None, status: str = "open", min_severity: Optional[str] = None,
                   source: Optional[str] = None, limit: int = 50, cursor: Optional[str] = None,
-                  exploitability: Optional[str] = None) -> Dict:
+                  exploitability: Optional[str] = None, sort: str = "severity") -> Dict:
     hidden, no_iac, _ = _hidden(org_id)
     assessed = entitlements.has(org_id, "intel.reachability")
     where, args = ["org_id=?"], [org_id]
@@ -148,7 +152,9 @@ def list_findings(org_id: str, project: Optional[str] = None, status: str = "ope
         where.append("NOT (source='code' AND COALESCE(engine,'')='iac')")
     limit = max(1, min(int(limit), 200))
     off = _offset(cursor)
-    rows = store.q(f"SELECT * FROM findings WHERE {' AND '.join(where)} ORDER BY sev_rank, last_seen DESC, id LIMIT ? OFFSET ?",
+    if sort not in SORTS:
+        raise HTTPException(400, "sort must be " + " or ".join(SORTS))
+    rows = store.q(f"SELECT * FROM findings WHERE {' AND '.join(where)} ORDER BY {SORTS[sort]} LIMIT ? OFFSET ?",
                    (*args, limit + 1, off))
     more = len(rows) > limit
     return {"findings": [public(r, assessed=assessed) for r in rows[:limit]], "next_cursor": _cursor(off + limit) if more else None,

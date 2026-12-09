@@ -86,7 +86,7 @@ shows exactly what will be uploaded and records your organization's consent on t
 </tr>
 <tr>
 <td><code>cataphract scan --staged --local</code></td>
-<td>On this machine only: rules, secrets and infrastructure checks; nothing uploaded, no sign-in</td>
+<td>On this machine only: rules, secrets, infrastructure checks, Python data flow and assessments; nothing uploaded, no sign-in</td>
 </tr>
 <tr>
 <td><code>cataphract hook install</code></td>
@@ -95,13 +95,16 @@ shows exactly what will be uploaded and records your organization's consent on t
 </tbody>
 </table>
 <p><code>--format sarif --output results.sarif</code> feeds code-scanning dashboards. The local scan uses the same engine as the
-server, so a finding has the same fingerprint in both places; the server adds cross-file data-flow
-analysis, Semgrep rules, git-history secrets and dependency advisories.</p>
+server, so a finding has the same fingerprint in both places. It traces Python data flow and assesses each finding
+(the table shows its exploitability) over the files it scans; a <code>--full</code> scan sees the whole repository, so only it can
+conclude that nothing calls a function. SARIF results carry <code>exploitability</code>, <code>reachability</code> and, from the server,
+<code>priorityScore</code> and <code>tier</code>. The server adds Semgrep rules, git-history secrets and dependency advisories.</p>
 <h2 id="findings-investigation-fixes-and-verification">Findings, investigation, fixes and verification</h2>
 <pre><code>cataphract findings                      # this project's open findings, most severe first
 cataphract finding fnd_3f2a9c            # detail; a unique prefix is enough
 cataphract finding fnd_3f2a9c --evidence # plus the evidence its assessment rests on
 cataphract findings --exploitability likely,proven   # only findings judged this exploitable
+cataphract findings --sort priority      # highest risk first: the P1–P4 tier and score
 cataphract investigate fnd_3f2a9c        # root cause, data flow, entry point, related code, recommended fix
 cataphract fix fnd_3f2a9c                # a patch, written, tested and reviewed on the server
 cataphract verify fnd_3f2a9c             # exit 0 fixed, 1 still reproducible, 8 inconclusive
@@ -116,6 +119,9 @@ Assessment block:
 <p>With <code>--evidence</code> it also lists each piece of evidence (entry point, source, data-flow steps, sink) with its location,
 plus the assumptions made and the information that is missing. Assessments never hide or close a finding. <code>theoretical</code>
 needs positive evidence, such as a proof that nothing calls the code.</p>
+<p>Every open finding has a <strong>priority</strong> tier, P1 (fix now) to P4. It combines severity with the exploitability, the
+exposure and the detection confidence of the assessment, the threat feeds (CISA KEV, EPSS) and attack chains, and lists
+each factor's contribution. A finding on the KEV list is always P1, and one a runtime test proved is never below P2.</p>
 <p>Every fix gets a <strong>risk tier</strong>, decided by the server: the risk of applying it without a person, not the finding's
 severity.</p>
 <table>

@@ -168,16 +168,22 @@ def _texts(root: Root) -> Dict[str, str]:
 EXPLOIT_ORDER = {"theoretical": 0, "possible": 1, "unknown": 1.5, "likely": 2, "proven": 3}
 
 
-def assess_root(root: Root, findings: List[Dict]) -> Tuple[Dict[str, str], List[Tuple[int, bool]], Dict[str, int]]:
+GAIN = {"theoretical": 0, "possible": 1, "unknown": 1, "likely": 2, "proven": 3}
+
+
+def assess_root(root: Root, findings: List[Dict]) -> Tuple[Dict[str, str], List[Tuple[int, bool]], Dict[str, int], List[Tuple]]:
     """Assessments (C5/C6) for the findings of one tree: ({label id: exploitability of its best covering finding},
-    [(detection confidence, counted as a true positive)] over every counted finding, evidence counts)."""
+    [(detection confidence, counted as a true positive)] over every counted finding, evidence counts,
+    [(v2 priority, v1 priority, relevance, fingerprint)] for the ranking metric)."""
     _server_engines()
+    from app.intel.priority import prioritize
     from cataphract_engine.assessment import assess_findings
     docs = {a["fingerprint"]: a for a in assess_findings(findings, _texts(root))}
     expected = [l for l in root.labels if l.expect == "true"]
     verdicts: Dict[str, str] = {}
     samples: List[Tuple[int, bool]] = []
     ev = {"assessments": 0, "with_verified_evidence": 0, "errors": 0}
+    ranked: List[Tuple] = []
     for f in findings:
         a = docs.get(f.get("fingerprint"))
         if not a or "error" in a:
@@ -189,12 +195,39 @@ def assess_root(root: Root, findings: List[Dict]) -> Tuple[Dict[str, str], List[
         tp = any(l.covers(f) for l in expected)
         if tp or not any(l.covers(f) for l in root.labels if l.expect == "ambiguous"):
             samples.append((doc["confidence"]["detection"], tp))
+            # relevance: the label's expected exploitability (a weakness with no exploit label counts as possible)
+            rel = max((GAIN[l.exploit] if l.exploit else 1 for l in expected if l.covers(f)), default=0)
+            ranked.append((prioritize(f, {}, {}, None, doc)["score"], prioritize(f, {}, {})["score"], rel, f["fingerprint"]))
         for l in expected:
             if l.exploit and l.covers(f):
                 v = doc["exploitability"]["verdict"]
                 if l.id not in verdicts or EXPLOIT_ORDER[v] > EXPLOIT_ORDER[verdicts[l.id]]:
                     verdicts[l.id] = v
-    return verdicts, samples, ev
+    return verdicts, samples, ev, ranked
+
+
+def _ndcg(items: List[Tuple], key: int) -> float:
+    import math
+    order = sorted(items, key=lambda t: (-t[key], t[3]))
+    dcg = sum((2 ** t[2] - 1) / math.log2(i + 2) for i, t in enumerate(order))
+    ideal = sum((2 ** g - 1) / math.log2(i + 2) for i, g in enumerate(sorted((t[2] for t in items), reverse=True)))
+    return dcg / ideal if ideal else 1.0
+
+
+def score_ranking(per_root: List[List[Tuple]]) -> Dict:
+    """Section 7 C9 without expert ranks (a documented deviation): NDCG of the v2 priority order against the corpus
+    labels' expected exploitability (false positives have relevance 0), beside v1 on the same findings: once over the
+    whole corpus as one backlog (the gated number), and as a mean over trees with findings of different relevance."""
+    pool = [t for r in per_root for t in r]
+    rs = [r for r in per_root if len(r) >= 2 and len({t[2] for t in r}) > 1]
+    if len({t[2] for t in pool}) < 2:
+        return {"findings": len(pool), "ndcg_v2": None, "ndcg_v1": None}
+    v2, v1 = round(_ndcg(pool, 0), 4), round(_ndcg(pool, 1), 4)
+    out = {"findings": len(pool), "ndcg_v2": v2, "ndcg_v1": v1, "uplift": round(v2 - v1, 4), "trees": len(rs)}
+    if rs:
+        out["per_tree_v2"] = round(sum(_ndcg(r, 0) for r in rs) / len(rs), 4)
+        out["per_tree_v1"] = round(sum(_ndcg(r, 1) for r in rs) / len(rs), 4)
+    return out
 
 
 def score_assessment(roots: List[Root], verdicts: Dict[str, str], samples: List[Tuple[int, bool]], ev: Dict[str, int]) -> Dict:
@@ -386,9 +419,10 @@ def run(include_labs: bool = True, runs: int = 2) -> Dict:
             stats.append(s)
         reach_seconds = time.perf_counter() - t0
         t0 = time.perf_counter()
-        ex_verdicts, samples, ev = {}, [], Counter()
+        ex_verdicts, samples, ev, ranks = {}, [], Counter(), []
         for r in roots:
-            v, s, e = assess_root(r, results[r.name])
+            v, s, e, rk = assess_root(r, results[r.name])
+            ranks.append(rk)
             ex_verdicts.update(v)
             samples += s
             ev.update(e)
@@ -408,6 +442,7 @@ def run(include_labs: bool = True, runs: int = 2) -> Dict:
                       "reach_seconds": round(reach_seconds, 2), "assess_seconds": round(assess_seconds, 2)}}
     out["reach"] = score_reach(roots, verdicts, stats)
     out["assessment"] = score_assessment(roots, ex_verdicts, samples, dict(ev))
+    out["ranking"] = score_ranking(ranks)
     out["demotion_error"] = out["reach"]["demotion_error"]
     return out
 
@@ -466,6 +501,16 @@ def compare(cur: Dict, base: Dict) -> Dict[str, List[str]]:
                 stale.append(f"exploitability changed: {lid} {was} -> {v}")
         if ca["calibration"] != ba["calibration"]:
             stale.append(f"confidence calibration changed (ECE {ba['ece']} -> {ca['ece']})")
+    cn, bn = cur.get("ranking"), base.get("ranking")
+    if cn and not bn:
+        stale.append("ranking scoring is new: record it in the baseline")
+    elif cn and bn and cn.get("ndcg_v2") is not None:
+        if cn["ndcg_v2"] < cn["ndcg_v1"]:
+            problems.append(f"priority v2 ranks worse than v1 (NDCG {cn['ndcg_v2']} < {cn['ndcg_v1']})")
+        if bn.get("ndcg_v2") is not None and cn["ndcg_v2"] < bn["ndcg_v2"] - 0.01:
+            problems.append(f"ranking NDCG dropped from {bn['ndcg_v2']} to {cn['ndcg_v2']}")
+        elif cn != bn:
+            stale.append(f"ranking changed (NDCG {bn.get('ndcg_v2')} -> {cn['ndcg_v2']})")
     return {"problems": problems, "stale": stale}
 
 
@@ -528,6 +573,11 @@ def render_markdown(r: Dict) -> str:
         if ra["exploit_mismatches"]:
             lines += ["", "Mismatches:", ""] + [f"- `{m['label']}`: expected {m['expected']}, got {m['got']}"
                                                 for m in ra["exploit_mismatches"]]
+    rk = r.get("ranking")
+    if rk and rk.get("ndcg_v2") is not None:
+        lines += ["", "## Ranking (priority v2)", "",
+                  f"NDCG against the labels' expected exploitability, all {rk['findings']} counted findings as one backlog: "
+                  f"**{rk['ndcg_v2']}** with priority v2, {rk['ndcg_v1']} with v1 (uplift {rk['uplift']:+})."]
     lines += ["", "## Missed", ""] + [f"- `{x}`" for x in r["missed_labels"]]
     lines += ["", "## False positives", ""] + [f"- `{x['root']}` {x['file']}:{x['line']} `{x['rule']}` ({'+'.join(x['engines'])})"
                                                + (f" (trap `{x['trap']}`)" if x["trap"] else "") for x in r["false_positives"]]

@@ -36,13 +36,21 @@ def inputs_hash(f: Dict, tree: str, reach_version: str) -> str:
     return hashlib.sha256(json.dumps(parts, sort_keys=True, default=str).encode()).hexdigest()
 
 
+PARTIAL = ("the analysis covered only part of the repository (changed files), so finding no caller proves nothing; "
+           "a full analysis can settle it")
+
+
 class Assessor:
-    def __init__(self, texts: Dict[str, str], index=None, commit: Optional[str] = None):
+    """`complete`: the tree is the whole repository. On a partial tree (an upload of changed files) the completeness
+    proof behind `unreachable` does not hold, so that verdict becomes `unknown` instead (asymmetric demotion)."""
+
+    def __init__(self, texts: Dict[str, str], index=None, commit: Optional[str] = None, complete: bool = True):
         from .ir import Program
         from .reach import REACH_VERSION, Reach
-        self.texts, self.commit = texts, commit
+        self.texts, self.commit, self.complete = texts, commit, complete
         self.reach_version = REACH_VERSION
-        self.tree = commit or _tree_digest(texts)
+        # The files themselves, not only the commit: two uploads of one commit can hold different subsets of it.
+        self.tree = f"{commit or ''}:{_tree_digest(texts)}:{'full' if complete else 'partial'}"
         self.rc = None
         if any(p.endswith(".py") for p in texts):
             self.rc = Reach(Program(texts, index=index), commit)
@@ -51,7 +59,10 @@ class Assessor:
         from .reach import ReachResult
         if self.rc is None or evidence_mod.shape_of(f) != "code":
             return ReachResult(Reachability("unknown"), [], None, ["no program model for this finding's source"])
-        return self.rc.for_finding(f)
+        rr = self.rc.for_finding(f)
+        if rr.verdict == "unreachable" and not self.complete:
+            return ReachResult(Reachability("unknown"), [], rr.function, [PARTIAL])
+        return rr
 
     def one(self, f: Dict) -> Dict:
         ref = f.get("fingerprint")
@@ -100,10 +111,11 @@ def explain(fx: Dict, verdict: str, rule: str, row: Dict, rr, evs) -> Dict:
     return {"text": " ".join(s["text"] for s in sentences), "sentences": sentences, "citations": cites, "produced_by": "template"}
 
 
-def assess_findings(findings: List[Dict], texts: Dict[str, str], index=None, commit: Optional[str] = None) -> List[Dict]:
+def assess_findings(findings: List[Dict], texts: Dict[str, str], index=None, commit: Optional[str] = None,
+                    complete: bool = True) -> List[Dict]:
     """Assess every finding that has a fingerprint. A finding that fails to assess is skipped with its error, never
-    the batch."""
-    asr = Assessor(texts, index, commit)
+    the batch. `complete`: see Assessor."""
+    asr = Assessor(texts, index, commit, complete)
     out = []
     for f in findings:
         if not f.get("fingerprint"):

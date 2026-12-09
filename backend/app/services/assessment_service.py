@@ -51,8 +51,26 @@ def _latest_row(org_id: str, finding_id: str) -> Optional[Dict]:
                    (org_id, finding_id), one=True)
 
 
+def priority_for(detail: Dict, doc: Dict) -> Dict:
+    """Prioritizer v2 (SI-S4) for a code finding with its assessment, against the cached threat feeds (no network)."""
+    from ..intel import _epss_cached, feeds
+    from ..intel.priority import finding_cves, prioritize
+    cves = finding_cves(detail)
+    p = prioritize(detail, feeds.kev_lookup(cves) if cves else {}, _epss_cached(cves) if cves else {}, None, doc)
+    return {"score": p["score"], "tier": p["tier"], "reasons": p["reasons"], "paths": [], "model": p.get("model")}
+
+
+def _apply_priority(org_id: str, fid: str, doc: Dict) -> Dict:
+    row = store.q("SELECT detail FROM findings WHERE id=? AND org_id=?", (fid, org_id), one=True)
+    pr = priority_for(store.jload(row["detail"], {}) if row else {}, doc)
+    store.x("UPDATE findings SET exploitability=?, tier=?, tier_reasons=?, priority_score=? WHERE id=? AND org_id=?",
+            (doc["exploitability"]["verdict"], pr["tier"], json.dumps(pr["reasons"]), pr["score"], fid, org_id))
+    return pr
+
+
 def persist(org_id: str, assessments: List[Dict], ids_by_fingerprint: Dict[str, str], origin: str = "") -> Dict[str, int]:
-    """Store the engine's assessments for indexed findings. Returns counts {stored, unchanged, skipped, errors}."""
+    """Store the engine's assessments for indexed findings. Returns counts {stored, unchanged, skipped, errors}.
+    Priority is recomputed for every assessed finding, changed or not: threat feeds move independently of the code."""
     out = {"stored": 0, "unchanged": 0, "skipped": 0, "errors": 0}
     now = time.time()
     for a in assessments or []:
@@ -66,15 +84,23 @@ def persist(org_id: str, assessments: List[Dict], ids_by_fingerprint: Dict[str, 
         doc = a["assessment"]
         prev = _latest_row(org_id, fid)
         if prev and prev["inputs_hash"] == doc["inputs_hash"]:
+            pdoc = _doc(prev)
+            pr = _apply_priority(org_id, fid, pdoc)
+            if pr != pdoc.get("priority"):
+                pdoc["priority"] = pr
+                store.x("UPDATE finding_assessments SET doc=?, priority_score=?, tier=? WHERE id=?",
+                        (json.dumps(pdoc), pr["score"], pr["tier"], prev["id"]))
             out["unchanged"] += 1
             continue
         version = (prev["version"] + 1) if prev else 1
         doc = {**doc, "finding_id": fid, "version": version, "computed_at": now}
+        doc["priority"] = _apply_priority(org_id, fid, doc)
         try:
             store.x("""INSERT INTO finding_assessments (id, org_id, finding_id, version, model_version, inputs_hash, doc, exploitability,
                        reachability, priority_score, tier, origin, computed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (store.new_id("asm"), org_id, fid, version, doc["model_version"], doc["inputs_hash"], json.dumps(doc),
-                     doc["exploitability"]["verdict"], doc["reachability"]["verdict"], None, None, origin[:60] or None, now))
+                     doc["exploitability"]["verdict"], doc["reachability"]["verdict"], doc["priority"]["score"],
+                     doc["priority"]["tier"], origin[:60] or None, now))
         except Exception:      # a concurrent analysis stored this version first; its result is as good as ours
             out["unchanged"] += 1
             continue
@@ -84,7 +110,6 @@ def persist(org_id: str, assessments: List[Dict], ids_by_fingerprint: Dict[str, 
                        ON CONFLICT (org_id, finding_id, id) DO NOTHING""",
                     (org_id, fid, e["id"], e["kind"], e["claim"], json.dumps(e["locator"]), e.get("excerpt"), e["produced_by"],
                      e.get("engine"), e.get("engine_version"), json.dumps(e.get("derived_from") or []), int(bool(e.get("verified"))), now))
-        store.x("UPDATE findings SET exploitability=? WHERE id=? AND org_id=?", (doc["exploitability"]["verdict"], fid, org_id))
         out["stored"] += 1
     return out
 

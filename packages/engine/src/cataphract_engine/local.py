@@ -3,11 +3,12 @@
   rules    security-integration rules for every language sast.py knows
   secrets  credentials in the files (git history is server-side only)
   iac      Terraform, CloudFormation, Kubernetes, Dockerfile and docker-compose checks
+  taint    the Python taint tracer, on the files that were selected (SI-S4)
+  assess   reachability, exploitability and confidence for every finding (SI-S4)
 
-Not here: the Python taint tracer and Semgrep (they need the whole tree and the server's index), git-history secrets,
-and dependency advisories. A finding these engines report has the same fingerprint locally and on the server
-(tests/test_parity.py); when the server's taint tracer also reports the same line, the server keeps the taint
-finding's identity, so that one issue is listed under a different ID locally.
+Not here: Semgrep, git-history secrets and dependency advisories. A finding these engines report has the same
+fingerprint locally and on the server (tests/test_parity.py). A changed-files scan sees only part of the repository,
+so its taint traces can stop at a file that was not selected, and reachability never concludes `unreachable` there.
 
 Nothing is executed and nothing leaves the machine.
 """
@@ -20,9 +21,12 @@ from typing import Dict, List, Optional
 from . import code_findings, files, iac, sast, secrets_scan
 
 
-def scan(root: Path, custom_rules: Optional[List[Dict]] = None, only: Optional[List[str]] = None) -> Dict:
+def scan(root: Path, custom_rules: Optional[List[Dict]] = None, only: Optional[List[str]] = None,
+         assess: bool = True, complete: bool = True) -> Dict:
     """Scan the files under `root`. `only`: repository paths to report on (the rest is still read, so cross-file
-    context such as IaC references is the same as a full scan)."""
+    context such as IaC references is the same as a full scan). `assess` (SI-S4): run the Python taint tracer and
+    assess every finding (reachability, exploitability, confidence) as the server does; `complete`: the tree is the
+    whole repository, which is what lets reachability prove that nothing calls a function."""
     t0 = time.time()
     root = Path(root)
     rules, errors = code_findings._custom(custom_rules)
@@ -32,11 +36,30 @@ def scan(root: Path, custom_rules: Optional[List[Dict]] = None, only: Optional[L
     except Exception as e:  # IaC parsing never breaks the scan (same rule as the server)
         iac_result = {"findings": [], "error": type(e).__name__}
         errors.append(f"iac: {type(e).__name__}")
-    findings = code_findings.merge([sast.scan(texts, rules), secrets_scan.scan_tree(root), code_findings.from_iac(iac_result)])
+    index, taint = None, []
+    if assess:
+        try:
+            from .pyindex import PyIndex
+            index = PyIndex(texts)
+            taint = code_findings.from_taint(index.trace_all())
+        except Exception as e:  # the tracer never breaks the scan
+            errors.append(f"taint: {type(e).__name__}")
+            index = None
+    findings = code_findings.merge([taint, sast.scan(texts, rules), secrets_scan.scan_tree(root), code_findings.from_iac(iac_result)])
     if only is not None:
         wanted = set(only)
         findings = [f for f in findings if f.get("file") in wanted]
+    if assess and findings:
+        try:
+            from .assessment import assess_findings, summary
+            docs = {a["fingerprint"]: a for a in assess_findings(findings, texts, index, complete=complete)}
+            for f in findings:
+                a = docs.get(f.get("fingerprint"))
+                if a and "assessment" in a:
+                    f["assessment"] = summary(a["assessment"])
+        except Exception as e:  # assessment never breaks the scan
+            errors.append(f"assessment: {type(e).__name__}")
     return {"findings": findings, "summary": code_findings.summarize(findings),
-            "engines": {"rules": len(sast.RULES) + len(rules), "secrets": True, "iac": True, "taint": False, "semgrep": False,
-                        "secrets_history": False},
+            "engines": {"rules": len(sast.RULES) + len(rules), "secrets": True, "iac": True, "taint": bool(index), "semgrep": False,
+                        "secrets_history": False, "assessment": bool(assess)},
             "errors": errors, "duration_s": round(time.time() - t0, 2)}

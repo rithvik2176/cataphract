@@ -384,6 +384,15 @@
   "labs/vuln_lab.py:68:cors"
  ],
  "model_version": "si-0.1",
+ "ranking": {
+  "findings": 43,
+  "ndcg_v1": 0.9652,
+  "ndcg_v2": 0.9926,
+  "per_tree_v1": 0.9904,
+  "per_tree_v2": 0.9904,
+  "trees": 1,
+  "uplift": 0.0274
+ },
  "reach": {
   "access_accuracy": 1.0,
   "agreement": 1.0,

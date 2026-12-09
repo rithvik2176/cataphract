@@ -11,6 +11,17 @@ score (0-100) =
 
 Tiers: P1 (fix now) >= 70 or any KEV match on a real finding, P2 >= 55, P3 >= 30, P4 otherwise.
 Every point added is explained in `reasons`, so the order is auditable rather than a black box.
+
+v2 (SI-S4, design section 3.2 C9): when a finding has an assessment, the evidence weight above is replaced by what
+the assessment established:
+    base impact (as above, max 60)
+    x  exploitability (proven 1.0, likely 0.9, possible 0.65, unknown 0.65, theoretical 0.25)
+    x  exposure (public 1.0, authenticated 0.8, internal 0.55, unknown 0.85, test_only 0.1, unreachable 0.1)
+    x  detection confidence / 100 (floor 0.5)
+  + the threat and CWE terms above, unchanged
+  + an attack-path term (path_term(), used by validation.chain_priority)
+Guardrails: a KEV match is P1; runtime proof is never below P2; `unknown` never scores below `possible` (its weight is
+raised from the design's 0.6 to 0.65 for exactly that reason). Without an assessment, scoring is exactly v1.
 """
 from __future__ import annotations
 
@@ -45,7 +56,40 @@ def tier_of(score: float, kev: bool, actionable: bool) -> Optional[str]:
     return "P4"
 
 
-def prioritize(f: Dict, kev: Dict[str, Dict], epss: Dict[str, Dict], reachable: Optional[bool] = None) -> Dict:
+EXPLOIT_W = {"proven": 1.0, "likely": 0.9, "possible": 0.65, "unknown": 0.65, "theoretical": 0.25}
+EXPOSURE_W = {"reachable_public": 1.0, "reachable_authenticated": 0.8, "reachable_internal": 0.55, "unknown": 0.85,
+              "test_only": 0.1, "unreachable": 0.1}
+P2_FLOOR = 55.0
+PATH_RANK = {"critical": 12, "high": 8, "medium": 4, "low": 1}
+
+
+def _assessed_weight(a: Dict, reasons: List[str]) -> float:
+    ex = (a.get("exploitability") or {}).get("verdict") or "unknown"
+    reach = (a.get("reachability") or {}).get("verdict") or "unknown"
+    det = (a.get("confidence") or {}).get("detection")
+    ew, xw = EXPLOIT_W.get(ex, 0.65), EXPOSURE_W.get(reach, 0.85)
+    dw = max(0.5, (det if isinstance(det, (int, float)) else 50) / 100)
+    rule = (a.get("exploitability") or {}).get("rule")
+    reasons.append(f"Exploitability {ex} ×{ew:g}" + (f" ({rule})" if rule else ""))
+    reasons.append(f"Exposure {reach.replace('_', ' ')} ×{xw:g}")
+    reasons.append(f"Detection confidence {det if det is not None else 'n/a'} ×{dw:.2f}")
+    return ew * xw * dw
+
+
+def runtime_proven(a: Optional[Dict]) -> bool:
+    if not a:
+        return False
+    ex = a.get("exploitability") or {}
+    return ex.get("verdict") == "proven" or (ex.get("factors") or {}).get("runtime_proof") == "proven"
+
+
+def path_term(severity: str, status: str) -> float:
+    """Points for being a link in an attack path or chain: proven 1.0, hypothesis 0.5, times the path's severity rank."""
+    return PATH_RANK.get(severity, 0) * (1.0 if status in ("confirmed", "proven") else 0.5)
+
+
+def prioritize(f: Dict, kev: Dict[str, Dict], epss: Dict[str, Dict], reachable: Optional[bool] = None,
+               assessment: Optional[Dict] = None) -> Dict:
     status = f.get("status", "potential")
     actionable = status in ("confirmed", "potential")
     cves = finding_cves(f)
@@ -55,10 +99,13 @@ def prioritize(f: Dict, kev: Dict[str, Dict], epss: Dict[str, Dict], reachable: 
     reasons: List[str] = []
     score = float(base) * 6.0
     reasons.append(f"Base severity {f.get('severity', 'info')} (CVSS {base:g}) → {score:.0f}")
-    w = STATUS_W.get(status, 0.5) * CONF_W.get(f.get("confidence", "firm"), 0.9)
-    if w < 1:
-        score *= w
-        reasons.append(f"Evidence weight ×{w:.2f} ({status}, {f.get('confidence', 'firm')} confidence)")
+    if assessment:
+        score *= _assessed_weight(assessment, reasons)
+    else:
+        w = STATUS_W.get(status, 0.5) * CONF_W.get(f.get("confidence", "firm"), 0.9)
+        if w < 1:
+            score *= w
+            reasons.append(f"Evidence weight ×{w:.2f} ({status}, {f.get('confidence', 'firm')} confidence)")
 
     kev_hits = [kev[c] for c in cves if c in kev]
     if kev_hits and actionable:
@@ -86,6 +133,9 @@ def prioritize(f: Dict, kev: Dict[str, Dict], epss: Dict[str, Dict], reachable: 
         reasons.append("×0.75 no import of this package was found in the code (heuristic, verify before deprioritizing)")
     elif reachable is True:
         reasons.append("Package is imported by the code")
+    if actionable and runtime_proven(assessment) and score < P2_FLOOR:
+        score = P2_FLOOR
+        reasons.append(f"Raised to {P2_FLOOR:g}: a runtime test proved it, so it is never below P2")
 
     score = round(max(0.0, min(100.0, score)), 1) if actionable else 0.0
     out = {"score": score, "tier": tier_of(score, bool(kev_hits), actionable), "reasons": reasons, "cves": cves,
@@ -93,6 +143,8 @@ def prioritize(f: Dict, kev: Dict[str, Dict], epss: Dict[str, Dict], reachable: 
            "epss": ({"cve": ep["cve"], "epss": ep["epss"], "percentile": ep["percentile"], "day": ep.get("day")} if ep else None)}
     if reachable is not None:
         out["reachable"] = reachable
+    if assessment:
+        out["model"] = "priority-v2"
     return out
 
 

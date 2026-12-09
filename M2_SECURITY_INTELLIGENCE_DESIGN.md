@@ -825,3 +825,43 @@ drop by more than 1 pp, determinism). The full corpus runs nightly on `main`, an
     ordering, determinism and inputs-hash sensitivity;
   - 9 backend tests (`test_assessments.py`);
   - a CLI end-to-end test (`test_cli_scan_e2e.py`).
+
+### SI-S4: prioritizer v2 and local parity (done)
+
+- **Prioritizer v2** (`backend/app/intel/priority.py`): when a finding has an assessment, the v1 evidence weight is
+  replaced by exploitability × exposure × detection confidence. The threat terms (KEV, EPSS, ransomware) and the CWE
+  term are unchanged. `path_term()` holds the attack-chain term, and `validation.chain_priority` now calls it.
+  Without an assessment the score is exactly v1 (tested).
+- **Guardrails, tested over the full factor grid** (4 severities × 5 verdicts × 6 exposures × 5 confidences × KEV ×
+  proof):
+  - KEV is P1;
+  - runtime proof is ≥ P2;
+  - `unknown` never scores below `possible`;
+  - the score is monotonic in exploitability and in exposure;
+  - every factor is in `reasons`.
+- **Tiers for every source:** the finding index writes `tier`, `tier_reasons` and `priority_score` on ingest.
+  - Web and dependency findings use the scan's own `intel`; any other finding is scored by v1 without feeds.
+  - An assessment then replaces a code finding's score with the v2 score, using the cached feeds.
+  - The score is recomputed on every analysis even when the assessment is unchanged, because feeds move independently.
+- **API and CLI:**
+  - `GET /api/v1/findings?sort=priority` returns findings by score, then severity;
+  - list items carry `priority_score`;
+  - the CLI adds `findings --sort priority`, and the list shows `[P2, possible]`;
+  - the `finding` Assessment block shows the tier.
+- **SARIF:** results carry `exploitability`, `reachability`, `priorityScore` and `tier`, and absent values are left
+  out. This applies to the server report and to the local scan.
+- **Local parity:** `scan --local` (engine `local.scan`) now runs the Python taint tracer and assesses every finding.
+  - Partial trees never conclude `unreachable`: the CLI's changed-files and staged modes, and server snapshots with
+    scope ≠ full. On such a tree the verdict is `unknown`, with the reason.
+  - The inputs hash now includes the file set and completeness, not just the commit.
+- **Acceptance:**
+  - Ranking: NDCG against the corpus labels' expected exploitability, with the 43 counted findings as one backlog, is
+    0.993 with v2 against 0.965 with v1. It is gated: v2 must not rank worse than v1 and may not drop more than 0.01.
+  - The guardrail tests above.
+  - Backend integration tests: v2 priority stored, sort order, the 400 on an unknown sort, SARIF properties, and the
+    partial-upload demotion.
+- **Deviations:**
+  - The ranking acceptance in §7 asks for agreement with expert ranks, which do not exist. The corpus labels stand in.
+  - The `unknown` weight is 0.65 rather than the 0.6 in §3.2. With 0.6 the "unknown ≥ possible" guardrail fails by
+    construction.
+  - Local scans carry no tier, because tiers need the threat feeds, which live on the server.

@@ -120,7 +120,7 @@ def test_findings_carry_assessments_in_the_cli(env, repo):
     likely = json.loads(run("--json", "findings", "--exploitability", "likely").output)["findings"]
     taint = [f for f in likely if f["check_id"] == "SAST-TAINT-SQLI"]
     assert taint and all(f["exploitability"] == "likely" for f in likely)
-    assert "[likely]" in run("findings").output
+    assert "likely]" in run("findings").output
     fid = taint[0]["id"]
     r = run("finding", fid)
     assert r.exit_code == 0, r.output

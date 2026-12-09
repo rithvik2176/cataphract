@@ -194,7 +194,7 @@ def analyze_tree(root: Path, options: Optional[Dict] = None, commit: Optional[st
         # SI-S3: assessments need the tree, which exists only now. The caller pops them out before storing the analysis.
         try:
             from cataphract_engine.assessment import assess_findings
-            cf["assessments"] = assess_findings(cf["findings"], ci.texts, ci.py, commit)
+            cf["assessments"] = assess_findings(cf["findings"], ci.texts, ci.py, commit, complete=options.get("tree_complete", True))
         except Exception as e:  # assessment never breaks the analysis
             cf["assessments"] = []
             cf.setdefault("errors", []).append(f"assessment: {type(e).__name__}: {e}"[:200])

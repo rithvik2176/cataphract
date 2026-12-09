@@ -13,7 +13,7 @@ Engine 0.1.1, model si-0.1, Semgrep off. Corpus: 51 source trees (25 twin cases 
 | False-positive traps triggered | 1 of 4 |
 | Demotion error | 0 |
 | Deterministic over 2 runs | yes |
-| Time (last run) | 0.38 s, 0.26 s per kLOC |
+| Time (last run) | 0.36 s, 0.25 s per kLOC |
 
 ## By weakness class
 
@@ -75,7 +75,7 @@ Exploitability is scored at every labelled weakness some finding covers (the bes
 | Assessments with verified evidence | 100.0% of 46 | 100% |
 | Detection-confidence ECE | 0.0802 | |
 | Deciles within 10 points (of those with 5+ findings) | 3 of 3 | all |
-| Time | 0.16 s | |
+| Time | 0.15 s | |
 
 Verdicts: {'likely': 30, 'possible': 8, 'theoretical': 2}.
 
@@ -94,6 +94,10 @@ Mismatches:
 - `twins/llm_output_eval/vulnerable/app.py:15`: expected likely, got possible
 - `twins/sqli_method_view/vulnerable/app.py:14`: expected likely, got possible
 - `twins/yaml_load/vulnerable/app.py:11`: expected likely, got possible
+
+## Ranking (priority v2)
+
+NDCG against the labels' expected exploitability, all 43 counted findings as one backlog: **0.9926** with priority v2, 0.9652 with v1 (uplift +0.0274).
 
 ## Missed
 

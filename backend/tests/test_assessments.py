@@ -210,3 +210,36 @@ def test_real_dispatch_path_stores_assessments():
             return (await c.get(f"/api/v1/findings/{fid}/assessment")).json()
     doc = asyncio.run(go())
     assert doc["exploitability"]["verdict"] == "likely" and doc["evidence"]
+
+
+# ------------------------------------------------------------------------------------------------- SI-S4
+def test_assessed_findings_get_v2_priority_and_sort_by_it(monkeypatch):
+    org, console, h, proj, res = analysed(monkeypatch, {"app.py": GUARDED})
+    fid = taint_id(res)
+    a = console.get(f"/api/v1/findings/{fid}/assessment").json()
+    assert a["priority"]["tier"] and a["priority"]["model"] == "priority-v2"
+    assert any(r.startswith("Exploitability possible") for r in a["priority"]["reasons"])
+    listed = console.get("/api/v1/findings", params={"project": proj["id"], "sort": "priority"}).json()["findings"]
+    scores = [f["priority_score"] for f in listed]
+    assert all(s is not None for s in scores) and scores == sorted(scores, reverse=True)
+    assert all(f["tier"] for f in listed if f["status"] == "open")             # every open finding has a tier
+    by_id = {f["id"]: f for f in listed}
+    dead = [g["id"] for g in res["result"]["findings"] if g["rule"] == "taint-sqli" and g["id"] != fid]
+    assert all(by_id[d]["priority_score"] < by_id[fid]["priority_score"] for d in dead if d in by_id)  # theoretical sinks
+    assert console.get("/api/v1/findings", params={"sort": "nonsense"}).status_code == 400
+    sarif = json.loads(console.get(f"/api/v1/projects/{proj['id']}/report", params={"format": "sarif"}).text)
+    props = [r["properties"] for r in sarif["runs"][0]["results"] if r["properties"].get("exploitability")]
+    assert props and all({"exploitability", "reachability", "priorityScore", "tier"} <= set(p) for p in props)
+
+
+def test_a_partial_upload_never_concludes_unreachable(monkeypatch):
+    monkeypatch.setattr(analysis_service, "dispatch", lambda org, aid: None)
+    org, uid, console, h, proj = setup_project(consent="full")
+    snap = upload(console, h, proj["id"], tgz({"app.py": GUARDED}), scope="changed").json()
+    aid = console.post(f"/api/v1/projects/{proj['id']}/analyses", json={"snapshot_id": snap["id"]}).json()["id"]
+    run_analysis(org, aid)
+    res = console.get(f"/api/v1/analyses/{aid}").json()
+    assert res["status"] == "completed", res
+    verdicts = {console.get(f"/api/v1/findings/{g['id']}/assessment").json()["reachability"]["verdict"]
+                for g in res["result"]["findings"] if g.get("rule") == "taint-sqli"}
+    assert verdicts and "unreachable" not in verdicts

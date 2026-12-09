@@ -197,7 +197,8 @@ def _analyze(org_id: str, repo: Dict, row: Dict, snap: Optional[Dict]) -> Dict:
     shutil.rmtree(work, ignore_errors=True)
     try:
         files = snapshots.extract(snap, work)
-        intel = engine.analyze_tree(work, options_for(org_id, worktree=False), commit=snap["head_commit"], branch=snap["branch"])
+        opts = {**options_for(org_id, worktree=False), "tree_complete": snap["scope"] == "full"}   # partial uploads never prove absence
+        intel = engine.analyze_tree(work, opts, commit=snap["head_commit"], branch=snap["branch"])
     finally:
         shutil.rmtree(work, ignore_errors=True)
     cf = intel.get("code_findings") or {}

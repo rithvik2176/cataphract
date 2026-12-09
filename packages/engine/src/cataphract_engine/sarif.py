@@ -27,6 +27,13 @@ def code_sarif(findings, information_uri: str = "") -> str:
              "locations": [loc], "partialFingerprints": {"cataphract/v1": f.get("fingerprint", "")},
              "properties": {"engines": f.get("engines") or [f.get("engine")], "confidence": f.get("confidence"),
                             "baseline": f.get("baseline", "new")}}
+        a = f.get("assessment") or {}
+        if a:   # SI-S4: the assessment's verdicts, when the finding has one
+            pr = a.get("priority") or {}
+            r["properties"].update({"exploitability": (a.get("exploitability") or {}).get("verdict"),
+                                    "reachability": (a.get("reachability") or {}).get("verdict"),
+                                    "priorityScore": pr.get("score"), "tier": pr.get("tier")})
+            r["properties"] = {k: v for k, v in r["properties"].items() if v is not None}
         if f.get("trace"):
             r["codeFlows"] = [{"threadFlows": [{"locations": [
                 {"location": {"physicalLocation": {"artifactLocation": {"uri": s.get("file") or ""},

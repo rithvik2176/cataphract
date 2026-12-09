@@ -205,3 +205,35 @@ def test_non_python_findings_get_unknown_reachability():
                  "file": "main.tf", "line": 1, "code": "resource x {}"})
     assert a["assessment"]["reachability"]["verdict"] == "unknown"
     assert a["assessment"]["exploitability"]["verdict"] == "possible"
+
+
+# ------------------------------------------------------------------------------------------------- SI-S4
+def test_a_partial_tree_never_proves_unreachable():
+    texts = {"app.py": APP}
+    lines = APP.splitlines()
+    line = next(i for i, ln in enumerate(lines, 1) if "% term" in ln)
+    dead = rule_finding("sql-python-format", "sqli", code=lines[line - 1].strip(), line=line, fingerprint="dead")
+    full = assess_findings([dead], texts)[0]["assessment"]
+    part = assess_findings([dead], texts, complete=False)[0]["assessment"]
+    assert full["reachability"]["verdict"] == "unreachable"
+    assert part["reachability"]["verdict"] == "unknown" and "part of the repository" in part["reachability"]["reasons"][0]
+    assert part["exploitability"]["verdict"] != "theoretical"
+    assert full["inputs_hash"] != part["inputs_hash"]
+
+
+def test_local_scan_traces_and_assesses_and_sarif_carries_the_verdicts(tmp_path):
+    from cataphract_engine import local, sarif
+    (tmp_path / "app.py").write_text(APP, encoding="utf-8")
+    res = local.scan(tmp_path)
+    taint = [f for f in res["findings"] if "taint" in f["engines"]]
+    assert taint and res["engines"]["taint"] and res["engines"]["assessment"]
+    a = taint[0]["assessment"]
+    assert a["exploitability"]["verdict"] == "likely" and a["reachability"]["verdict"] == "reachable_public"
+    props = {r["partialFingerprints"]["cataphract/v1"]: r["properties"] for r in json.loads(sarif.code_sarif(res["findings"]))["runs"][0]["results"]}
+    p = props[taint[0]["fingerprint"]]
+    assert p["exploitability"] == "likely" and p["reachability"] == "reachable_public"
+    assert "tier" not in p                           # priority is the server's (threat feeds); absent rather than null
+    partial = local.scan(tmp_path, complete=False)
+    assert all((f.get("assessment") or {}).get("reachability", {}).get("verdict") != "unreachable" for f in partial["findings"])
+    off = local.scan(tmp_path, assess=False)
+    assert not off["engines"]["taint"] and all("assessment" not in f for f in off["findings"])

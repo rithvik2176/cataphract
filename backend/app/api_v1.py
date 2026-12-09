@@ -265,11 +265,11 @@ def get_analysis(analysis_id: str, request: Request):
 @router.get("/findings")
 def list_findings(request: Request, project: Optional[str] = None, status: str = "open", severity: Optional[str] = None,
                   source: Optional[str] = None, limit: int = 50, cursor: Optional[str] = None,
-                  exploitability: Optional[str] = None):
+                  exploitability: Optional[str] = None, sort: str = "severity"):
     p = scoped(request, "read")
     if project:
         projects.load(p.org_id, project)
-    return findings_service.list_findings(p.org_id, project, status, severity, source, limit, cursor, exploitability)
+    return findings_service.list_findings(p.org_id, project, status, severity, source, limit, cursor, exploitability, sort)
 
 
 @router.get("/findings/{finding_id}")
@@ -314,6 +314,9 @@ def project_report(project_id: str, request: Request, format: str = "json", anal
         findings = a["result"]["findings"]
     else:
         findings = findings_service.open_code_details(p.org_id, repo["id"])
+    if format == "sarif" and assessment_service.allowed(p.org_id):
+        # SI-S4: exploitability, reachability, priority score and tier as SARIF result properties
+        findings = [{**f, "assessment": assessment_service.summary_for(p.org_id, f["id"])} if f.get("id") else f for f in findings]
     if format == "sarif":
         from fastapi.responses import Response
         from .report import code_sarif

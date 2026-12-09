@@ -54,7 +54,7 @@ def test_local_scan_covers_rules_secrets_and_iac(tmp_path):
                      "main.tf": 'resource "aws_s3_bucket" "b" {\n  acl = "public-read"\n}\n'})
     res = local.scan(tmp_path)
     engines = {e for f in res["findings"] for e in f["engines"]}
-    assert engines == {"rules", "secrets", "iac"} and res["engines"]["taint"] is False
+    assert engines == {"rules", "secrets", "iac"} and res["engines"]["taint"] is True   # SI-S4: the tracer runs locally too
     assert all(f["fingerprint"] for f in res["findings"])
     doc = json.loads(sarif.code_sarif(res["findings"]))
     assert doc["version"] == "2.1.0" and len(doc["runs"][0]["results"]) == len(res["findings"])
