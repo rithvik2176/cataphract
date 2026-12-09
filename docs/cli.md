@@ -58,10 +58,24 @@ analysis, Semgrep rules, git-history secrets and dependency advisories.
 ```
 cataphract findings                      # this project's open findings, most severe first
 cataphract finding fnd_3f2a9c            # detail; a unique prefix is enough
+cataphract finding fnd_3f2a9c --evidence # plus the evidence its assessment rests on
+cataphract findings --exploitability likely,proven   # only findings judged this exploitable
 cataphract investigate fnd_3f2a9c        # root cause, data flow, entry point, related code, recommended fix
 cataphract fix fnd_3f2a9c                # a patch, written, tested and reviewed on the server
 cataphract verify fnd_3f2a9c             # exit 0 fixed, 1 still reproducible, 8 inconclusive
 ```
+
+Code findings are **assessed** when they are analysed (Essential plans and up). `cataphract finding` then shows an
+Assessment block:
+- **reachability:** whether a deployed entry point runs the code, publicly or behind a login, with the guards;
+- **exploitability:** `proven`, `likely`, `possible`, `theoretical` or `unknown`, naming the decision-table row that
+  produced it;
+- **confidence:** detection (is the weakness really there?) and assessment (how complete was the evidence?);
+- **why:** a short explanation that cites the evidence.
+
+With `--evidence` it also lists each piece of evidence (entry point, source, data-flow steps, sink) with its location,
+plus the assumptions made and the information that is missing. Assessments never hide or close a finding. `theoretical`
+needs positive evidence, such as a proof that nothing calls the code.
 
 Every fix gets a **risk tier**, decided by the server: the risk of applying it without a person, not the finding's
 severity.

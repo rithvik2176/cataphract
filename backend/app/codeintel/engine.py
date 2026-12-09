@@ -190,6 +190,14 @@ def analyze_tree(root: Path, options: Optional[Dict] = None, commit: Optional[st
     except Exception as e:  # the code scan never breaks code intelligence
         cf = {"findings": [], "summary": code_findings.summarize([]), "diff": {}, "errors": [f"{type(e).__name__}: {e}"[:200]]}
     cf["analyzed_at"], cf["commit"], cf["branch"] = s["analyzed_at"], commit, branch
+    if options.get("assess") and cf.get("findings"):
+        # SI-S3: assessments need the tree, which exists only now. The caller pops them out before storing the analysis.
+        try:
+            from cataphract_engine.assessment import assess_findings
+            cf["assessments"] = assess_findings(cf["findings"], ci.texts, ci.py, commit)
+        except Exception as e:  # assessment never breaks the analysis
+            cf["assessments"] = []
+            cf.setdefault("errors", []).append(f"assessment: {type(e).__name__}: {e}"[:200])
     s["code_findings"] = cf
     s["duration_s"] = round(time.time() - t0, 1)
     return s

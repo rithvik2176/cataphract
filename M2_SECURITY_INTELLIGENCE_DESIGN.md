@@ -743,3 +743,85 @@ drop by more than 1 pp, determinism). The full corpus runs nightly on `main`, an
   - Summaries cover parameters and return values, not writes to globals or to `self`.
   - The cache is in memory; persisting it is SI-S3's job (C11).
 - **Tests:** 18 engine tests (`test_flow.py`), and `test_framework_model.py` updated for the version-2 sinks.
+
+### SI-S3: Exploitability, confidence, persistence and read API (done 2026-12-10, branch `si-s3`)
+
+- **Exploitability** (`cataphract_engine/exploit/`, C5). Six factors read from what the other components established:
+  - attacker control, from the trace's source:
+    - request input is `direct`;
+    - model output is `indirect`;
+    - an access-control or configuration weakness is exercised by sending requests, so it is `direct`;
+    - a pattern match on a data-flow class is `unknown`, unless the matched line itself reads request input;
+  - reachability, the C3 verdict;
+  - authentication, from the guards: a guard named for admins, roles or permissions is `privileged`;
+  - mitigations: unproven checks on the path, with effectiveness `unknown`;
+  - prerequisites, per rule (for example, cookie flags need a second weakness, password hashes need the database) and
+    test code;
+  - runtime proof.
+
+  `exploit/table.json` is a versioned decision table (`exploit-table@v1`, 10 rows, first match wins). Each verdict
+  names its row. `theoretical` comes only from rows that need positive evidence: a demoting reachability verdict
+  (which needs a witness) or an effective mitigation. Each factor left `unknown` adds a Missing entry.
+- **Confidence** (`cataphract_engine/confidence/`, C6):
+  - Detection confidence starts from what found the weakness: taint 92, Semgrep or secrets 85, rules 82, IaC 80,
+    structural rules 72. It moves with engine agreement (+10), test code (−20), unresolved calls on the trace (−5
+    each) and unproven checks (−5 each). Runtime proof lifts it to at least 95.
+  - Assessment confidence is 100, minus 20 per unknown core factor, minus 5 per other missing item, minus 15 when no
+    evidence re-verifies.
+  - The legacy enum comes from detection, as designed.
+- **Assessments** (`cataphract_engine/assessment.py`). One per finding:
+  - its evidence bundle (C4) plus the reachability witness;
+  - the exploitability, confidence and missing information;
+  - a template explanation whose every sentence cites evidence IDs;
+  - an `inputs_hash`: the tree (commit, or a digest of the files), the finding, and the table, confidence, reach,
+    engine and model versions.
+
+  It is pure and deterministic. A finding that fails to assess is reported with its error, without stopping the
+  batch.
+- **Persistence and service** (`backend/app/services/assessment_service.py`, C11):
+  - Migration 11 adds the evidence table and migration 12 the `finding_assessments` table (with history), plus
+    `findings.exploitability` and `findings.priority_score`.
+  - Assessments are idempotent on `inputs_hash`: re-analysing an unchanged tree adds no version.
+  - `persist_safe` logs and swallows every error, so an assessment never fails an analysis.
+  - Evidence is deleted with its project's findings.
+- **API (additive):**
+  - `GET /api/v1/findings/{id}/assessment`, `…/assessment/history` (versions with verdict and confidence changes) and
+    `…/evidence` (items in chain order, assumptions, missing);
+  - `GET /findings/{id}` gains `exploitability` and an `assessment` summary;
+  - `GET /findings` gains `?exploitability=likely,proven` and a per-row `exploitability`;
+  - `/meta` advertises `assessments`.
+
+  New capability `intel.reachability` (Essential and up), gated on read. Without `web.sast_deep`, evidence omits the
+  data-flow steps and keeps the entry point, source and sink. Another org's IDs return 404.
+- **CLI:**
+  - `cataphract finding <id>` shows an Assessment block: verdicts with the table row, confidence, and the cited
+    explanation;
+  - `--evidence` lists the evidence, assumptions and missing information;
+  - `cataphract findings --exploitability LIST` filters, and the list shows each verdict.
+- **Acceptance:**
+  - Every assessment has at least one verified evidence item: 100 % of 46 on the corpus, and gated in the benchmark.
+  - Determinism: exploitability verdicts and confidence samples are in the benchmark's determinism hash, plus an
+    engine test.
+  - API contract tests: the existing finding fields are unchanged, and there are tenancy (404), plan (402),
+    idempotency and fault-injection tests, and one test on the real dispatch path.
+  - C5 (d) on the corpus: 90 % exact and 100 % within one level, on the 40 labels a finding covers (target 80 % / 95 %).
+  - C6 (a): every detection-confidence decile with at least 5 findings is within 10 points of its midpoint (3 of 3;
+    ECE 0.08).
+- **On this repository's backend:** the assessment of 7 findings adds 1.7 s to a 9.8 s analysis.
+- **Deviations:**
+  - Assessments are computed inside the code analysis on the worker, not in a separate `si_assessment` task. The
+    source tree exists only during the analysis (a snapshot is deleted when it ends), and reachability needs the tree.
+    There is therefore no on-demand `POST …/assessments` yet; re-analysing recomputes.
+  - The evidence key is (org, finding, evidence ID). Content-addressed IDs repeat across orgs analysing the same code.
+  - Priority stays empty (score 0, no tier) until SI-S4.
+- **Known limits:**
+  - Four corpus mismatches remain (`likely` expected, `possible` given): pickle and YAML deserialization, model output
+    passed to `eval`, and a Flask `MethodView` SQL injection. Only a regex rule fires on each, with no trace, so attacker
+    control is `unknown`. These are tracer gaps, and fixing them is dataflow work.
+  - Runtime proof is read only from a finding's own record, because the web-to-code correlation (C7) arrives in SI-S5.
+  - Dependency and web findings are not assessed yet: their evidence adapters exist, but nothing calls them on ingest.
+- **Tests:**
+  - 24 engine tests (`test_assessment.py`): every table row, the demotion traps, Missing entries, the confidence
+    ordering, determinism and inputs-hash sensitivity;
+  - 9 backend tests (`test_assessments.py`);
+  - a CLI end-to-end test (`test_cli_scan_e2e.py`).

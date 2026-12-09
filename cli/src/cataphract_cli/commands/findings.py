@@ -18,8 +18,10 @@ from .scan import finding_line
 @click.option("--severity", type=click.Choice(["critical", "high", "medium", "low", "info"]), help="At or above this severity.")
 @click.option("--source", type=click.Choice(["code", "dep", "web"]), help="Only findings from this source.")
 @click.option("--limit", default=50, show_default=True, type=click.IntRange(1, 1000))
+@click.option("--exploitability", metavar="LIST", help="Only these exploitability verdicts, comma-separated "
+              "(proven, likely, possible, theoretical, unknown).")
 @click.pass_obj
-def findings(c, project_flag, all_projects, status, severity, source, limit):
+def findings(c, project_flag, all_projects, status, severity, source, limit, exploitability):
     """List findings from the organization's finding index."""
     pid = None
     if not all_projects:
@@ -29,7 +31,8 @@ def findings(c, project_flag, all_projects, status, severity, source, limit):
     hidden = []
     while len(out) < limit:
         page = api.get("/api/v1/findings", params={"project": pid, "status": status, "severity": severity, "source": source,
-                                                   "limit": min(200, limit - len(out)), "cursor": cursor})
+                                                   "limit": min(200, limit - len(out)), "cursor": cursor,
+                                                   "exploitability": exploitability})
         out += page["findings"]
         hidden = page.get("hidden_by_plan") or []
         cursor = page.get("next_cursor")
@@ -38,7 +41,8 @@ def findings(c, project_flag, all_projects, status, severity, source, limit):
     lines = []
     for f in out:
         loc = f.get("location") or {}
-        lines.append(finding_line({**f, "file": loc.get("file"), "line": loc.get("line"), "location": loc}))
+        line = finding_line({**f, "file": loc.get("file"), "line": loc.get("line"), "location": loc})
+        lines.append(line + (f"  [{f['exploitability']}]" if f.get("exploitability") else ""))
     head = f"{len(out)} {status} finding(s)" + (f" in project {pid}" if pid else " in the organization")
     if cursor:
         head += " (more available: raise --limit)"
@@ -49,10 +53,15 @@ def findings(c, project_flag, all_projects, status, severity, source, limit):
 
 @click.command()
 @click.argument("finding_id")
+@click.option("--evidence", "with_evidence", is_flag=True, help="Also list the evidence the assessment rests on.")
 @click.pass_obj
-def finding(c, finding_id):
+def finding(c, finding_id, with_evidence):
     """Full detail of one finding (an ID or a unique prefix of at least 6 characters)."""
-    f = c.api().get(f"/api/v1/findings/{finding_id}")
+    api = c.api()
+    f = api.get(f"/api/v1/findings/{finding_id}")
+    ev = api.get(f"/api/v1/findings/{f['id']}/evidence") if with_evidence and f.get("assessment") else None
+    if ev is not None:
+        f["evidence"] = ev
     d = f.get("detail") or {}
     loc = f.get("location") or {}
     where = f"{loc.get('file')}:{loc.get('line')}" if loc.get("file") else loc.get("url") or loc.get("package") or ""
@@ -77,8 +86,41 @@ def finding(c, finding_id):
     for key, label in (("description", "description"), ("impact", "impact"), ("remediation", "fix")):
         if d.get(key):
             lines += ["", f"  {label}:", f"    {d[key]}"]
+    lines += assessment_lines(f.get("assessment"), ev, f["id"])
     lines += ["", f"  first seen {_ago(f['first_seen'])}, last seen {_ago(f['last_seen'])}"]
     c.out(f, "\n".join(lines))
+
+
+def assessment_lines(a, ev, fid: str):
+    """The Assessment block (SI-S3): verdicts, confidence, the cited explanation and, with --evidence, the evidence."""
+    if not a:
+        return []
+    ex, reach, conf = a.get("exploitability") or {}, a.get("reachability") or {}, a.get("confidence") or {}
+    out = ["", f"  assessment (version {a.get('version')}, {_ago(a.get('computed_at'))}):",
+           f"    exploitability: {ex.get('verdict')} ({ex.get('rule')})" + (f": {ex['why']}" if ex.get("why") else ""),
+           f"    reachability:   {reach.get('verdict')}"
+           + (" behind " + ", ".join(g.get("name") or g.get("kind") or "" for g in reach["guards"]) if reach.get("guards") else ""),
+           f"    confidence:     detection {conf.get('detection')} ({conf.get('detection_band')}), "
+           f"assessment {conf.get('assessment')} ({conf.get('assessment_band')})"]
+    text = (a.get("explanation") or {}).get("text")
+    if text:
+        out.append(f"    why:            {text}")
+    if ev is None:
+        n = a.get("missing") or 0
+        out.append(f"    evidence:       cataphract finding {fid} --evidence" + (f" ({n} missing item(s))" if n else ""))
+        return out
+    out.append("    evidence:")
+    for i, e in enumerate(ev.get("items") or [], 1):
+        loc = e.get("locator") or {}
+        where = f"{loc.get('file')}:{loc.get('start')}" if loc.get("file") else loc.get("url") or loc.get("ref") or ""
+        out.append(f"      {i}. [{e['kind']}] {where}  {e['claim']}" + ("" if e.get("verified") else "  (not re-verified)"))
+    if ev.get("steps_hidden_by_plan"):
+        out.append(f"      ({ev['steps_hidden_by_plan']} data-flow steps are not included in your plan)")
+    for m in ev.get("assumptions") or []:
+        out.append(f"    assumption:     {m['statement']}")
+    for m in ev.get("missing") or []:
+        out.append(f"    missing:        {m['what']}: {m['why_it_matters']}")
+    return out
 
 
 def _ago(ts) -> str:

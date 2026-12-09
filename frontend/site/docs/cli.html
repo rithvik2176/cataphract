@@ -100,10 +100,22 @@ analysis, Semgrep rules, git-history secrets and dependency advisories.</p>
 <h2 id="findings-investigation-fixes-and-verification">Findings, investigation, fixes and verification</h2>
 <pre><code>cataphract findings                      # this project's open findings, most severe first
 cataphract finding fnd_3f2a9c            # detail; a unique prefix is enough
+cataphract finding fnd_3f2a9c --evidence # plus the evidence its assessment rests on
+cataphract findings --exploitability likely,proven   # only findings judged this exploitable
 cataphract investigate fnd_3f2a9c        # root cause, data flow, entry point, related code, recommended fix
 cataphract fix fnd_3f2a9c                # a patch, written, tested and reviewed on the server
 cataphract verify fnd_3f2a9c             # exit 0 fixed, 1 still reproducible, 8 inconclusive
 </code></pre>
+<p>Code findings are <strong>assessed</strong> when they are analysed (Essential plans and up). <code>cataphract finding</code> then shows an
+Assessment block:
+- <strong>reachability:</strong> whether a deployed entry point runs the code, publicly or behind a login, with the guards;
+- <strong>exploitability:</strong> <code>proven</code>, <code>likely</code>, <code>possible</code>, <code>theoretical</code> or <code>unknown</code>, naming the decision-table row that
+  produced it;
+- <strong>confidence:</strong> detection (is the weakness really there?) and assessment (how complete was the evidence?);
+- <strong>why:</strong> a short explanation that cites the evidence.</p>
+<p>With <code>--evidence</code> it also lists each piece of evidence (entry point, source, data-flow steps, sink) with its location,
+plus the assumptions made and the information that is missing. Assessments never hide or close a finding. <code>theoretical</code>
+needs positive evidence, such as a proof that nothing calls the code.</p>
 <p>Every fix gets a <strong>risk tier</strong>, decided by the server: the risk of applying it without a person, not the finding's
 severity.</p>
 <table>

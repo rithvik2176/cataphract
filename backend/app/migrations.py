@@ -138,6 +138,20 @@ def _m10_code_verifications(d: db.Database):
     d.add_column("finding_verifications", "via TEXT")
 
 
+def _m11_evidence(d: db.Database):
+    # Security-intelligence evidence (SI-S3): what each assessment rests on, with checkable locators.
+    from .services import assessment_service
+    d.script(assessment_service.EVIDENCE_SCHEMA)
+
+
+def _m12_assessments(d: db.Database):
+    # Per-finding assessments with history; the latest verdict is mirrored into findings for sorting and filtering.
+    from .services import assessment_service
+    d.script(assessment_service.ASSESSMENT_SCHEMA)
+    d.add_column("findings", "exploitability TEXT")
+    d.add_column("findings", "priority_score {FLOAT}")
+
+
 # (version, name, function). Append only; never renumber or edit a released entry.
 MIGRATIONS: List[Tuple[int, str, Callable[[db.Database], None]]] = [
     (2, "email verification", _m2_email_verification),
@@ -149,6 +163,8 @@ MIGRATIONS: List[Tuple[int, str, Callable[[db.Database], None]]] = [
     (8, "scrub unmasked AWS key remnants", _m8_scrub_aws_key_remnants),
     (9, "remediation approvals and apply grants", _m9_remediation_decisions),
     (10, "code verifications", _m10_code_verifications),
+    (11, "security-intelligence evidence", _m11_evidence),
+    (12, "finding assessments", _m12_assessments),
 ]
 HEAD = max([BASELINE] + [v for v, _, _ in MIGRATIONS])
 

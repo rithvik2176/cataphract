@@ -19,8 +19,8 @@ The gate also runs as `backend/tests/test_si_foundations.py` and as a CI step.
   number. Each label is `expect: true` (a real weakness), `ambiguous` (not counted) or `absent` (a known
   false-positive trap). Behaviour the labs only simulate (there is no real sink in the code) is not labelled.
 
-Every label also records the expected reachability and exploitability verdicts. Reachability (SI-S1) is scored against
-them; exploitability arrives in SI-S3.
+Every label also records the expected reachability and exploitability verdicts. Reachability (SI-S1) and
+exploitability (SI-S3) are scored against them.
 
 ## Metrics
 
@@ -34,6 +34,9 @@ them; exploitability arrives in SI-S3.
 | Time per kLOC | Analysis time |
 | Demotion error | True weaknesses a component wrongly labels unreachable or test-only. Hard gate of 0 |
 | Reachability | At every expected-weakness label, whether or not a finding fired there: reachable labels judged reachable, the access level (public / authenticated / internal), agreement with the label, witness coverage, and the program model's call-resolution rate |
+| Exploitability | At every labelled weakness some finding covers: the verdict of the best covering finding against the label's `exploit`, exact and within one level (theoretical < possible < likely < proven) |
+| Confidence calibration | For every counted finding: the observed true-positive rate in each detection-confidence decile against the decile's midpoint, and the expected calibration error (ECE) |
+| Evidence coverage | Assessments that carry at least one evidence item re-verified against the tree. Must be 100 % |
 
 ## The gate
 
@@ -42,6 +45,7 @@ The gate is a golden file:
 - A lost hit, a new false positive, a non-deterministic run, or a changed corpus fails.
 - A reachability verdict that changes away from its label, any demotion of a true weakness, a verdict without a
   witness, or a call-resolution drop of more than half a point fails.
+- An exploitability verdict that changes away from its label, or an assessment without verified evidence, fails.
 - An improvement also fails until the baseline is rewritten.
 
 This way `baseline.json` always describes the engines in the tree, and every change in results is visible in review.

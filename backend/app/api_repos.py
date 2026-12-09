@@ -306,6 +306,8 @@ def _delete_repo(org_id: str, repo_id: str):
         snapshots.delete(s, "project deleted")
     store.x("DELETE FROM snapshots WHERE org_id=? AND repo_id=?", (org_id, repo_id))
     store.x("DELETE FROM code_analyses WHERE org_id=? AND repo_id=?", (org_id, repo_id))
+    from .services import assessment_service
+    assessment_service.delete_for_repo(org_id, repo_id)       # evidence and assessments follow their findings
     store.x("DELETE FROM findings WHERE org_id=? AND repo_id=?", (org_id, repo_id))
 
 

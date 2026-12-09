@@ -54,6 +54,11 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
     "web.sast_deep": {"division": "web", "label": "Deep code analysis",
                       "detail": "Step-by-step inter-procedural source-to-sink traces, secrets that survive in git history, and "
                                 "organization-defined custom rules.", "implemented": True},
+    "intel.reachability": {"division": "web", "label": "Reachability and exploitability assessment",
+                           "detail": "For every code finding: whether a deployed entry point reaches it (public or behind "
+                                     "authentication, with the call path as evidence), how exploitable it is (a deterministic "
+                                     "decision table that names the row it used), detection and assessment confidence, and what "
+                                     "information is missing.", "implemented": True},
     "web.authenticated_scan": {"division": "web", "label": "Authenticated testing",
                                "detail": "Crawl and test behind login with a customer-supplied test session (cookie or bearer token).",
                                "implemented": True},
@@ -220,7 +225,7 @@ def _tier(price, caps, **limits):
 _WEB_FREE = ["web.passive_scan", "web.remediation_suggest", "web.active_scan", "web.dependency_scan", "web.license_risk",
              "web.iac_scan", "web.container_scan", "web.scheduled_scans", "web.sast", "web.control_validation", "web.attack_chains",
              "web.attack_surface_map"]
-_WEB_ESS = _WEB_FREE + ["web.api_basic", "web.asm_discovery", "web.nuclei"]
+_WEB_ESS = _WEB_FREE + ["web.api_basic", "web.asm_discovery", "web.nuclei", "intel.reachability"]
 _WEB_PRO = _WEB_ESS + ["web.authenticated_scan", "web.api_advanced", "web.autonomous_pentest", "web.attack_simulation", "web.continuous_monitoring",
                        "web.browser_testing",
                        "web.source_correlation", "web.remediation_assisted", "web.remediation_ai", "web.sast_deep"]

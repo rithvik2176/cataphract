@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import cli_auth, projects, security, snapshots, store
-from .services import analysis_service, findings_service
+from .services import analysis_service, assessment_service, findings_service
 
 API_VERSION = 1
 MIN_CLI_VERSION = "0.1.0"
@@ -59,7 +59,7 @@ def meta():
             "auth": {"device_flow": True, "scopes": list(cli_auth.SCOPES)},
             # What this server implements of the CLI API, so an older server can tell a newer CLI what it lacks.
             "features": {"projects": True, "scanning": True, "findings": True, "remediation": True, "verification": True,
-                         "local_engine": True,
+                         "local_engine": True, "assessments": True,
                          # Without an isolated test sandbox no fix can be low risk, so every fix needs an approval.
                          "sandbox": _sandbox()},
             # The engine this server analyses with. A CLI whose local engine differs may report different findings.
@@ -264,17 +264,38 @@ def get_analysis(analysis_id: str, request: Request):
 # ------------------------------------------------------------------ findings and reports
 @router.get("/findings")
 def list_findings(request: Request, project: Optional[str] = None, status: str = "open", severity: Optional[str] = None,
-                  source: Optional[str] = None, limit: int = 50, cursor: Optional[str] = None):
+                  source: Optional[str] = None, limit: int = 50, cursor: Optional[str] = None,
+                  exploitability: Optional[str] = None):
     p = scoped(request, "read")
     if project:
         projects.load(p.org_id, project)
-    return findings_service.list_findings(p.org_id, project, status, severity, source, limit, cursor)
+    return findings_service.list_findings(p.org_id, project, status, severity, source, limit, cursor, exploitability)
 
 
 @router.get("/findings/{finding_id}")
 def get_finding(finding_id: str, request: Request):
     p = scoped(request, "read")
     return findings_service.get(p.org_id, finding_id)
+
+
+@router.get("/findings/{finding_id}/assessment")
+def get_assessment(finding_id: str, request: Request):
+    """The latest assessment: reachability with its witness, exploitability with the decision-table row, confidence,
+    assumptions, missing information and a cited explanation."""
+    p = scoped(request, "read")
+    return assessment_service.latest(p.org_id, finding_id)
+
+
+@router.get("/findings/{finding_id}/assessment/history")
+def get_assessment_history(finding_id: str, request: Request):
+    p = scoped(request, "read")
+    return {"versions": assessment_service.history(p.org_id, finding_id)}
+
+
+@router.get("/findings/{finding_id}/evidence")
+def get_evidence(finding_id: str, request: Request):
+    p = scoped(request, "read")
+    return assessment_service.evidence(p.org_id, finding_id)
 
 
 @router.get("/projects/{project_id}/report")

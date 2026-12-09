@@ -113,6 +113,26 @@ def test_init_scan_findings_finding_report(env, repo):
     assert r.exit_code == 0 and "Consent:   changed" in r.output
 
 
+def test_findings_carry_assessments_in_the_cli(env, repo):
+    """SI-S3: the exploitability filter and the Assessment block, over the real CLI and server."""
+    assert run("project", "init", "--yes").exit_code == 0
+    assert run("scan", "--fail-on", "none").exit_code == 0
+    likely = json.loads(run("--json", "findings", "--exploitability", "likely").output)["findings"]
+    taint = [f for f in likely if f["check_id"] == "SAST-TAINT-SQLI"]
+    assert taint and all(f["exploitability"] == "likely" for f in likely)
+    assert "[likely]" in run("findings").output
+    fid = taint[0]["id"]
+    r = run("finding", fid)
+    assert r.exit_code == 0, r.output
+    assert "assessment (version 1" in r.output and "exploitability: likely (exploit-table@v1#" in r.output
+    assert "reachability:   reachable_public" in r.output and f"cataphract finding {fid} --evidence" in r.output
+    r = run("finding", fid, "--evidence")
+    assert r.exit_code == 0 and "[entrypoint]" in r.output and "[sink]" in r.output, r.output
+    doc = json.loads(run("--json", "finding", fid, "--evidence").output)
+    assert doc["assessment"]["exploitability"]["verdict"] == "likely" and doc["evidence"]["items"]
+    assert run("findings", "--exploitability", "nonsense").exit_code == 2
+
+
 def test_staged_scans_exactly_the_index(env, repo):
     assert run("project", "init", "--yes").exit_code == 0
     (repo / "lib.py").write_text(VULN.replace("/user", "/lib"))

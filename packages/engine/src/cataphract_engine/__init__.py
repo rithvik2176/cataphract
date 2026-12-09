@@ -12,6 +12,9 @@
   ir            program model: functions, call sites, entry points and their guards (Python)
   reach         reachability verdicts with witness evidence
   flow          dataflow v2: per-function CFGs, guard dominance, cached function summaries (pyindex.trace_all)
+  exploit       exploitability: factors and a versioned decision table (exploit/table.json)
+  confidence    detection and assessment confidence, with reasons
+  assessment    one assessment per finding: evidence, reachability, exploitability, confidence, explanation
   models/       framework models as data (sources, sanitizers, sinks)
   files         which files are read and how
   local         the scan that runs on a developer's machine
