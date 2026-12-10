@@ -8,6 +8,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import entitlements, migrations, store  # noqa: E402
@@ -55,8 +57,22 @@ def hostile(evidence_ids):
     return run_agent
 
 
+@pytest.fixture(autouse=True)
+def model_configured(monkeypatch):
+    """A model "is configured" unless a test says otherwise; run_agent itself is always a stand-in."""
+    monkeypatch.setattr(llm, "credentials_present", lambda: True)
+
+
 def run_now(monkeypatch):
-    monkeypatch.setattr(reasoning_service, "dispatch", lambda org, rid: asyncio.run(reasoning_service.run(org, rid)))
+    """Run the reasoning to completion before the request returns (the route dispatches from the event loop, so the run
+    gets a thread and a loop of its own)."""
+    import threading
+
+    def dispatch(org, rid):
+        t = threading.Thread(target=lambda: asyncio.run(reasoning_service.run(org, rid)))
+        t.start()
+        t.join()
+    monkeypatch.setattr(reasoning_service, "dispatch", dispatch)
 
 
 def test_migration_14():
@@ -129,3 +145,98 @@ def test_model_unavailable_or_failing_is_recorded_not_raised(monkeypatch):
     run = console.get(f"/api/v1/findings/{fid}/reasoning").json()["runs"][0]
     assert run["status"] == "failed" and "no key" in run["error"] and run["tokens"] == 0
     assert state(org, fid) == before
+    # With no key at all the model is never called: the run is skipped with a plain reason.
+    monkeypatch.setattr(llm, "credentials_present", lambda: False)
+    assert console.post(f"/api/v1/findings/{fid}/reasoning", json={}).status_code == 202
+    run = console.get(f"/api/v1/findings/{fid}/reasoning").json()["runs"][0]
+    assert run["status"] == "skipped" and "No AI model is configured" in run["error"] and run["tokens"] == 0
+    assert state(org, fid) == before
+
+
+def test_single_process_dispatch_runs_reasoning_on_the_event_loop(monkeypatch):
+    """No stand-in dispatch: the route records the run in a thread and starts it on the server's own event loop
+    (CATAPHRACT_ROLE=all). Regression: the synchronous route called background.spawn with no running loop (500)."""
+    import httpx
+    from app import security
+    from app.main import app
+    org, console, h, proj, res = analysed(monkeypatch, {"app.py": INJECTED})
+    fid = taint_id(res)
+    ids = [e["id"] for e in console.get(f"/api/v1/findings/{fid}/evidence").json()["items"] if e["verified"]]
+    monkeypatch.setattr(llm, "run_agent", hostile(ids))
+
+    async def go():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test", headers={**h, security.CSRF_HEADER: "1"}) as c:
+            r = await c.post(f"/api/v1/findings/{fid}/reasoning", json={"tasks": ["explain"]})
+            assert r.status_code == 202, r.text
+            for _ in range(300):
+                run = (await c.get(f"/api/v1/findings/{fid}/reasoning")).json()["runs"][0]
+                if run["status"] not in ("queued", "running"):
+                    return run
+                await asyncio.sleep(0.05)
+            raise AssertionError("reasoning never finished")
+    run = asyncio.run(go())
+    assert run["status"] == "completed" and run["explanation"], run
+
+
+CLEANED = b'''from flask import Flask, request
+import sqlite3
+from helpers import clean_input
+
+app = Flask(__name__)
+
+
+@app.route("/user")
+def user():
+    name = clean_input(request.args.get("name"))
+    db = sqlite3.connect("app.db")
+    return str(db.execute(f"SELECT * FROM users WHERE name = '{name}'").fetchall())
+'''
+
+
+def test_accepting_a_sanitizer_takes_effect_at_the_next_analysis_and_can_be_revoked(monkeypatch):
+    """An admin accepts a proposal the run actually made; nothing changes until the next analysis, which no longer
+    reports the flow; revoking brings it back. Every step is audited."""
+    from tests.test_cli_auth import member as member_of
+    from tests.test_cli_projects import run_analysis, tgz, upload
+    org, console, h, proj, res = analysed(monkeypatch, {"app.py": CLEANED})
+    fid = taint_id(res)
+    ids = [e["id"] for e in console.get(f"/api/v1/findings/{fid}/evidence").json()["items"] if e["verified"]]
+
+    def judge(**kw):
+        return {"adjudications": [{"function": "clean_input", "sanitizes": True, "reason": "escapes quotes", "cites": ids[:1]},
+                                  {"function": "str", "sanitizes": False, "reason": "no escaping", "cites": ids[:1]}]}
+    monkeypatch.setattr(llm, "run_agent", judge)
+    run_now(monkeypatch)
+    rid = console.post(f"/api/v1/findings/{fid}/reasoning", json={"tasks": ["adjudicate"]}).json()["reasoning_id"]
+    before = state(org, fid)
+
+    url = f"/api/v1/findings/{fid}/reasoning/{rid}/accept"
+    _, viewer = member_of(org, "member")
+    assert viewer.post(url, json={"function": "clean_input"}).status_code == 403            # admins only
+    assert console.post(url, json={"function": "escape_everything"}).status_code == 404     # not proposed
+    assert console.post(url, json={"function": "str"}).status_code == 409                   # proposed as not a sanitizer
+    _, stranger = member_of(make_org("Other"), "owner")
+    assert stranger.post(url, json={"function": "clean_input"}).status_code == 404
+    ok = console.post(url, json={"function": "clean_input"})
+    assert ok.status_code == 200 and ok.json()["language"] == "python" and ok.json()["class"] == "sqli", ok.text
+    assert console.post(url, json={"function": "clean_input"}).json()["existing"] is True
+    assert state(org, fid) == before                                     # nothing changes until the next analysis
+    items = console.get("/api/v1/model/sanitizers").json()["items"]
+    assert [(i["language"], i["vclass"], i["function"]) for i in items] == [("python", "sqli", "clean_input")]
+
+    def reanalyse():
+        snap = upload(console, h, proj["id"], tgz({"app.py": CLEANED}), scope="full").json()
+        aid = console.post(f"/api/v1/projects/{proj['id']}/analyses", json={"snapshot_id": snap["id"]}).json()["id"]
+        run_analysis(org, aid)
+        return console.get(f"/api/v1/analyses/{aid}").json()
+    again = reanalyse()
+    assert again["status"] == "completed"
+    assert not [f for f in again["result"]["findings"] if f.get("rule") == "taint-sqli"]
+
+    assert console.delete(f"/api/v1/model/sanitizers/{items[0]['id']}").status_code == 200
+    assert console.get("/api/v1/model/sanitizers").json()["items"] == []
+    back = reanalyse()
+    assert [f for f in back["result"]["findings"] if f.get("rule") == "taint-sqli"]
+    actions = [r["action"] for r in store.q("SELECT action FROM audit WHERE org_id=? ORDER BY ts", (org,))]
+    assert "model.sanitizer_accepted" in actions and "model.sanitizer_revoked" in actions
