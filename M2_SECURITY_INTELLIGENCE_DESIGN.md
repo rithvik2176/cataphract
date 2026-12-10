@@ -976,8 +976,7 @@ drop by more than 1 pp, determinism). The full corpus runs nightly on `main`, an
   - The JS corpus is our own twins. NodeGoat and Juice Shop belong in the nightly external-corpora job, which does not
     gate.
 - **Known limits:**
-  - There is no cross-file JS data flow: routers mounted from another module are seen, but a helper imported from
-    another file is not followed.
+  - There was no cross-file JS data flow here; done in the follow-ups below.
   - Validation guards (`if (!/^\d+$/.test(id)) return`) are not modelled.
   - The xss sink assumes `res.send` of a string is HTML.
 
@@ -1047,4 +1046,14 @@ drop by more than 1 pp, determinism). The full corpus runs nightly on `main`, an
   This covers Semgrep where the operator installed it (the server runs it when present; the benchmark runs with
   Semgrep off, so its own contribution is not measured there) and rules + taint everywhere. The benchmark is
   unchanged apart from the engine version.
+- **Cross-file JS/TS data flow (engine 0.1.4):** `jsindex.Project` indexes the tree's JS/TS files on first use and
+  resolves relative module links: `require('./m')` (whole module or destructured), ES default, named and namespace
+  imports, `module.exports = fn | {…}`, `exports.x =`, `export function/const`, `export default`, `export { a as b }`,
+  and `export … from` / `export * from` re-exports (three hops). TypeScript's `./x.js` specifier resolves to `x.ts`,
+  and a directory to its `index`. The tracer follows tainted arguments into the resolved function up to
+  `MAX_CALL_DEPTH` = 2 calls (handler → controller → service), never re-entering a function on the current path.
+  A route whose handler is imported (`router.get('/u', auth, users.show)`) is now a route, with the middleware of
+  the registering file, so its sinks get route reachability. Package imports are never read. Known limits: a
+  router mounted under a prefix in another file keeps its own path, and class instances and methods reached through
+  `this` are not followed. Benchmark twin `js_sqli_layered`; JS subset recall and precision stay 100 %.
 - **Still open:** a live model check and the adjudication-agreement measurement.

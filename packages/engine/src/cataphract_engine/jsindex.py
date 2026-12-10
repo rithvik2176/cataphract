@@ -9,7 +9,11 @@ engine still runs):
   taint      inside each handler, in source order: request properties (`req.query.x`, `const {id} = req.body`,
              `ctx.request.body`) flow through declarations, assignments, template strings, concatenation, string methods
              and calls; a sanitizer for every class (`parseInt`, `Number`) cleans it, a class sanitizer (`escapeHtml`)
-             cleans it for that class. One level into functions of the same file that receive tainted arguments.
+             cleans it for that class. Up to two calls deep into functions that receive tainted arguments, in the same
+             file or in another file of the tree reached through a relative `require`/`import` (CommonJS
+             `module.exports`/`exports.x` and ES `export`, including `export ... from` re-exports).
+  modules    a route handler named through an import (`router.get('/u', users.show)`) is resolved to the exporting
+             file. Package imports (`require('pg')`) are never followed; a cycle is never re-entered.
   sinks      by class from models/javascript.json; for every class only the first argument is the dangerous one, so a
              parameterised `db.query(sql, [id])` is not a finding.
 Hits are pyindex.SinkHit, so code_findings.from_taint, fingerprints, evidence and assessments are shared with Python.
@@ -20,6 +24,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+import posixpath
 from typing import Dict, List, Optional, Set, Tuple
 
 from .pyindex import SinkHit, route_regex
@@ -36,6 +41,7 @@ SAN = {c: set(v) for c, v in MODEL["sanitizers"].items()}
 SINKS = MODEL["sinks"]
 ASSIGN_SINKS = MODEL["assign_sinks"]
 CTOR_SINKS = MODEL["constructor_sinks"]
+MAX_CALL_DEPTH = 2                       # handler -> controller -> service: deep enough for layered apps, still bounded
 TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|spec)/|\.(test|spec)\.[jt]sx?$")
 _parsers: Dict[str, object] = {}
 
@@ -83,6 +89,15 @@ def _str(n, src: bytes) -> Optional[str]:
     return None
 
 
+def _code_at(src: bytes, line: int) -> str:
+    lines = src.decode("utf-8", "replace").splitlines()
+    return lines[line - 1].strip()[:200] if 0 < line <= len(lines) else ""
+
+
+def _js_file(file: str) -> bool:
+    return Path(file).suffix.lower() in JS_EXT and "node_modules/" not in file and not file.endswith(".min.js")
+
+
 def _sink_match(callee: str, names: List[str]) -> bool:
     for s in names:
         if s.startswith("."):
@@ -115,8 +130,14 @@ class FileIndex:
         self.root = p.parse(self.src).root_node if p else None
         self.functions: Dict[str, object] = {}
         self.handlers: List[Handler] = []
+        self.imports: Dict[str, Tuple[str, str]] = {}      # local name -> (relative specifier, export name | "*" | "default")
+        self.exports: Dict[str, object] = {}               # export name ("default" too) -> function node
+        self.reexports: Dict[str, Tuple[str, str]] = {}    # export name -> (specifier, name there)
+        self.star_reexports: List[str] = []                # `export * from '...'`
+        self.pending: List[Tuple[str, str, str, List[str], int]] = []   # handlers named through an import
         if self.root is not None:
             self._collect_functions(self.root)
+            self._collect_modules()
             self._collect_routes()
 
     # ------------------------------------------------------------------ declarations
@@ -131,6 +152,142 @@ class FileIndex:
                 if v is not None and nm is not None and nm.type == "identifier" and v.type in ("arrow_function", "function_expression", "function"):
                     self.functions.setdefault(_t(nm, self.src), v)
             stack.extend(reversed(x.named_children))
+
+    # ------------------------------------------------------------------ modules
+    def _fn_value(self, v):
+        """The function a value denotes in this file: inline, or a function declared here by name."""
+        if v is None:
+            return None
+        if v.type in ("arrow_function", "function_expression", "function", "function_declaration", "generator_function_declaration"):
+            return v
+        if v.type == "identifier":
+            return self.functions.get(_t(v, self.src))
+        return None
+
+    def _export_object(self, obj):
+        for p in obj.named_children:
+            if p.type == "shorthand_property_identifier":
+                fn = self.functions.get(_t(p, self.src))
+                if fn is not None:
+                    self.exports.setdefault(_t(p, self.src), fn)
+            elif p.type == "pair":
+                k, fn = p.child_by_field_name("key"), self._fn_value(p.child_by_field_name("value"))
+                if k is not None and fn is not None:
+                    self.exports.setdefault(_t(k, self.src).strip("'\""), fn)
+            elif p.type == "method_definition" and p.child_by_field_name("name") is not None:
+                self.exports.setdefault(_t(p.child_by_field_name("name"), self.src), p)
+
+    def _collect_modules(self):
+        """Relative imports and the functions this file exports (CommonJS and ES modules)."""
+        stack = [self.root]
+        while stack:
+            x = stack.pop()
+            stack.extend(reversed(x.named_children))
+            if x.type == "variable_declarator":                       # const x = require('./m'); const {a, b: c} = require('./m')
+                v, nm = x.child_by_field_name("value"), x.child_by_field_name("name")
+                if v is not None and v.type == "await_expression" and v.named_children:
+                    v = v.named_children[0]
+                spec = self._require_spec(v)
+                if spec is None or nm is None:
+                    continue
+                if nm.type == "identifier":
+                    self.imports[_t(nm, self.src)] = (spec, "*")
+                elif nm.type == "object_pattern":
+                    for p in nm.named_children:
+                        if p.type == "shorthand_property_identifier_pattern":
+                            self.imports[_t(p, self.src)] = (spec, _t(p, self.src))
+                        elif p.type == "pair_pattern":
+                            k, val = p.child_by_field_name("key"), p.child_by_field_name("value")
+                            if k is not None and val is not None and val.type == "identifier":
+                                self.imports[_t(val, self.src)] = (spec, _t(k, self.src))
+            elif x.type == "import_statement":
+                spec = _str(x.child_by_field_name("source"), self.src)
+                if not spec or not spec.startswith("."):
+                    continue
+                for c in x.named_children:
+                    if c.type != "import_clause":
+                        continue
+                    for part in c.named_children:
+                        if part.type == "identifier":
+                            self.imports[_t(part, self.src)] = (spec, "default")
+                        elif part.type == "namespace_import":
+                            ids = [i for i in part.named_children if i.type == "identifier"]
+                            if ids:
+                                self.imports[_t(ids[0], self.src)] = (spec, "*")
+                        elif part.type == "named_imports":
+                            for s in part.named_children:
+                                if s.type == "import_specifier" and s.child_by_field_name("name") is not None:
+                                    name = _t(s.child_by_field_name("name"), self.src)
+                                    alias = s.child_by_field_name("alias")
+                                    self.imports[_t(alias, self.src) if alias is not None else name] = (spec, name)
+            elif x.type == "export_statement":
+                self._collect_export(x)
+            elif x.type == "assignment_expression":                   # module.exports = ...; exports.a = ...
+                left, right = x.child_by_field_name("left"), x.child_by_field_name("right")
+                if left is None or right is None or left.type != "member_expression":
+                    continue
+                target = re.sub(r"\s+", "", _t(left, self.src))
+                if target == "module.exports":
+                    if right.type == "object":
+                        self._export_object(right)
+                    elif self._fn_value(right) is not None:
+                        self.exports.setdefault("default", self._fn_value(right))
+                else:
+                    m = re.fullmatch(r"(?:module\.)?exports\.(\w+)", target)
+                    if m and self._fn_value(right) is not None:
+                        self.exports.setdefault(m.group(1), self._fn_value(right))
+
+    def _require_spec(self, v) -> Optional[str]:
+        if v is None or v.type != "call_expression":
+            return None
+        fn, args = v.child_by_field_name("function"), v.child_by_field_name("arguments")
+        if fn is None or _t(fn, self.src) != "require" or args is None or len(args.named_children) != 1:
+            return None
+        spec = _str(args.named_children[0], self.src)
+        return spec if spec and spec.startswith(".") else None
+
+    def _collect_export(self, x):
+        src = _str(x.child_by_field_name("source"), self.src)
+        text = _t(x, self.src)
+        if src is not None:                                           # export { a as b } from './m'; export * from './m'
+            if not src.startswith("."):
+                return
+            clause = [c for c in x.named_children if c.type == "export_clause"]
+            if not clause:
+                self.star_reexports.append(src)
+            for s in (clause[0].named_children if clause else []):
+                name, alias = s.child_by_field_name("name"), s.child_by_field_name("alias")
+                if name is not None:
+                    self.reexports[_t(alias if alias is not None else name, self.src)] = (src, _t(name, self.src))
+            return
+        decl = x.child_by_field_name("declaration")
+        if text.startswith("export default"):
+            v = decl if decl is not None else x.child_by_field_name("value")
+            if v is None and x.named_children:
+                v = x.named_children[-1]
+            fn = self._fn_value(v)
+            if fn is not None:
+                self.exports.setdefault("default", fn)
+            elif v is not None and v.type == "object":
+                self._export_object(v)
+            return
+        if decl is not None:
+            if decl.type in ("function_declaration", "generator_function_declaration") and decl.child_by_field_name("name") is not None:
+                self.exports.setdefault(_t(decl.child_by_field_name("name"), self.src), decl)
+            elif decl.type in ("lexical_declaration", "variable_declaration"):
+                for d in decl.named_children:
+                    nm = d.child_by_field_name("name") if d.type == "variable_declarator" else None
+                    fn = self._fn_value(d.child_by_field_name("value")) if nm is not None else None
+                    if fn is not None and nm.type == "identifier":
+                        self.exports.setdefault(_t(nm, self.src), fn)
+            return
+        for c in x.named_children:                                    # export { a, b as c }
+            if c.type == "export_clause":
+                for s in c.named_children:
+                    name, alias = s.child_by_field_name("name"), s.child_by_field_name("alias")
+                    fn = self.functions.get(_t(name, self.src)) if name is not None else None
+                    if fn is not None:
+                        self.exports.setdefault(_t(alias if alias is not None else name, self.src), fn)
 
     def _fn_of(self, arg):
         if arg is None:
@@ -174,12 +331,15 @@ class FileIndex:
             if path is None or len(a) < 2:
                 continue
             handler, name = self._fn_of(a[-1])
-            if handler is None:
-                continue
             mws = [_t(m, self.src) for m in a[1:-1]]
             for r, prefix, names, ln in uses:
                 if r == recv and ln < _line(c) and (not prefix or path.startswith(prefix)):
                     mws = names + mws
+            if handler is None:
+                ref = re.sub(r"\s+", "", _t(a[-1], self.src)) if a[-1].type in ("identifier", "member_expression") else ""
+                if ref and ref.split(".")[0] in self.imports:      # resolved by Project, which sees the other file
+                    self.pending.append((ref, path, method, mws, _line(c)))
+                continue
             framework = "koa" if self._first_param(handler) == "ctx" else "express"
             self.handlers.append(Handler(handler, self.file, path, [method], mws, _line(c), name or f"{method.upper()} {path}", framework))
         if re.search(r"(^|/)pages/api/", self.file):              # Next.js API route: the default export
@@ -215,9 +375,14 @@ class Tracer:
     """Taint inside one function, in source order."""
 
     def __init__(self, fx: FileIndex, fn, handler: Handler, tainted: Optional[Dict[str, Taint]] = None, via: Optional[str] = None,
-                 depth: int = 0):
+                 depth: int = 0, project: Optional["Project"] = None, hsrc: Optional[bytes] = None,
+                 stack: Optional[frozenset] = None):
+        """fx: the file `fn` is in (for an imported handler, not the file that registers the route; hsrc is that one's
+        source). project resolves calls into other files; stack holds the functions already being traced."""
         self.fx, self.src, self.fn, self.h, self.via, self.depth = fx, fx.src, fn, handler, via, depth
-        ps = fx._params(handler.fn)
+        self.project, self.hsrc = project, hsrc if hsrc is not None else fx.src
+        self.stack = stack if stack is not None else frozenset({(fx.file, fn.start_byte)})
+        ps = fx._params(handler.fn) if depth == 0 else []
         self.req = ps[0] if ps else "req"
         self.res = ps[1] if len(ps) > 1 else "res"
         self.koa = handler.framework == "koa"
@@ -356,8 +521,7 @@ class Tracer:
         return uniq
 
     def _code(self, line: int) -> str:
-        lines = self.src.decode("utf-8", "replace").splitlines()
-        return lines[line - 1].strip()[:200] if 0 < line <= len(lines) else ""
+        return _code_at(self.src, line)
 
     def _norm(self, name: str) -> str:
         parts = name.split(".")
@@ -373,7 +537,7 @@ class Tracer:
         line = _line(node)
         steps = self._chain(arg) + [{"file": self.fx.file, "line": line, "code": self._code(line), "note": f"reaches {sink}()"}]
         if self.via:
-            steps.insert(0, {"file": self.fx.file, "line": self.h.reg_line, "code": self._code(self.h.reg_line),
+            steps.insert(0, {"file": self.h.file, "line": self.h.reg_line, "code": _code_at(self.hsrc, self.h.reg_line),
                              "note": f"passed to {self.via}()"})
         self.hits.append(SinkHit(cls, self.fx.file, line, sink, self._code(line), sorted(taint[0]), "request", self.h.name,
                                  self.h.route(), steps, (line, node.start_point[1], node.end_point[0] + 1, node.end_point[1]),
@@ -435,20 +599,105 @@ class Tracer:
                 if tr is not None:
                     self._hit(cls, x, first, name, tr)
                 return
-        if self.depth == 0 and callee.type == "identifier" and name in self.fx.functions:   # one level into same-file helpers
-            fn = self.fx.functions[name]
-            if fn is self.fn:
-                return
-            params = self.fx._params(fn)
-            seed = {p: self.taint(a) for p, a in zip(params, args.named_children) if p and self.taint(a) is not None}
-            if seed:
-                sub = Tracer(self.fx, fn, self.h, seed, via=name, depth=1)
-                sub.req, sub.res, sub.koa = self.req, self.res, self.koa
-                for p, a in zip(params, args.named_children):
-                    if p in seed:
-                        sub.steps[p] = self._chain(a) + [{"file": self.fx.file, "line": _line(a), "code": self._code(_line(a)),
-                                                          "note": f"passed to {name}({p})"}]
-                self.hits += sub.run()
+        if self.depth >= MAX_CALL_DEPTH or callee.type not in ("identifier", "member_expression"):
+            return
+        ref = re.sub(r"\s+", "", _t(callee, self.src))
+        if callee.type == "identifier" and ref in self.fx.functions:          # a helper in this file
+            target = (self.fx, self.fx.functions[ref])
+        elif self.project is not None:                                       # one exported by another file of the tree
+            target = self.project.lookup(self.fx, ref)
+        else:
+            target = None
+        if target is None:
+            return
+        fx2, fn = target
+        key = (fx2.file, fn.start_byte)
+        if fn is self.fn or key in self.stack:
+            return
+        params = fx2._params(fn)
+        seed = {p: self.taint(a) for p, a in zip(params, args.named_children) if p and self.taint(a) is not None}
+        if seed:
+            sub = Tracer(fx2, fn, self.h, seed, via=self.via or ref, depth=self.depth + 1, project=self.project,
+                         hsrc=self.hsrc, stack=self.stack | {key})
+            sub.req, sub.res, sub.koa = self.req, self.res, self.koa
+            for p, a in zip(params, args.named_children):
+                if p in seed:
+                    sub.steps[p] = self._chain(a) + [{"file": self.fx.file, "line": _line(a), "code": self._code(_line(a)),
+                                                      "note": f"passed to {ref}({p})"}]
+            self.hits += sub.run()
+
+
+class Project:
+    """The tree's JS/TS files, indexed on first use, and the relative module links between them."""
+    RESOLVE_EXT = (".js", ".ts", ".tsx", ".jsx", ".mjs", ".cjs")
+
+    def __init__(self, texts: Dict[str, str]):
+        self.texts = {f: t for f, t in texts.items() if _js_file(f)}
+        self._fx: Dict[str, Optional[FileIndex]] = {}
+
+    def index(self, file: Optional[str]) -> Optional[FileIndex]:
+        if file is None or file not in self.texts:
+            return None
+        if file not in self._fx:
+            try:
+                self._fx[file] = FileIndex(file, self.texts[file])
+            except Exception:      # a file the parser cannot handle never breaks the scan
+                self._fx[file] = None
+        return self._fx[file]
+
+    def resolve_file(self, importer: str, spec: str) -> Optional[str]:
+        base = posixpath.normpath(posixpath.join(posixpath.dirname(importer), spec))
+        if base.startswith(".."):
+            return None
+        stem = re.sub(r"\.(c|m)?js$", "", base)                         # TypeScript imports './x.js' for x.ts
+        for c in [base] + [stem + e for e in self.RESOLVE_EXT] + [base + "/index" + e for e in self.RESOLVE_EXT]:
+            if c in self.texts:
+                return c
+        return None
+
+    def export(self, fx: FileIndex, name: str, hops: int = 0):
+        """(file index, function) that `name` exported from fx denotes, following re-exports a few hops."""
+        if name in fx.exports:
+            return fx, fx.exports[name]
+        if hops >= 3:
+            return None
+        if name in fx.reexports:
+            spec, there = fx.reexports[name]
+            nxt = self.index(self.resolve_file(fx.file, spec))
+            return self.export(nxt, there, hops + 1) if nxt is not None else None
+        for spec in fx.star_reexports:
+            nxt = self.index(self.resolve_file(fx.file, spec))
+            found = self.export(nxt, name, hops + 1) if nxt is not None and name != "default" else None
+            if found:
+                return found
+        return None
+
+    def lookup(self, fx: FileIndex, ref: str):
+        """`f` or `mod.f` called in fx, when it names a function exported by another file of the tree."""
+        parts = ref.split(".")
+        if parts[0] not in fx.imports or len(parts) > 2:
+            return None
+        spec, name = fx.imports[parts[0]]
+        if len(parts) == 2:
+            if name not in ("*", "default"):
+                return None                       # a property of a named import: not a module member
+            name = parts[1]
+        elif name == "*":
+            name = "default"                      # const f = require('./f') with module.exports = function
+        target = self.index(self.resolve_file(fx.file, spec))
+        return self.export(target, name) if target is not None else None
+
+    def handlers(self, fx: FileIndex) -> List[Tuple[Handler, FileIndex]]:
+        """fx's route handlers, with the file each handler function is in (another one for an imported handler)."""
+        out = [(h, fx) for h in fx.handlers]
+        for ref, path, method, mws, line in fx.pending:
+            found = self.lookup(fx, ref)
+            if found is None:
+                continue
+            tfx, fn = found
+            framework = "koa" if tfx._first_param(fn) == "ctx" else "express"
+            out.append((Handler(fn, fx.file, path, [method], mws, line, ref, framework), tfx))
+        return out
 
 
 def trace_all(texts: Dict[str, str]) -> List[SinkHit]:
@@ -456,16 +705,14 @@ def trace_all(texts: Dict[str, str]) -> List[SinkHit]:
     if not available():
         return []
     out: List[SinkHit] = []
-    for file in sorted(texts):
-        if Path(file).suffix.lower() not in JS_EXT or "node_modules/" in file or file.endswith(".min.js"):
+    proj = Project(texts)
+    for file in sorted(proj.texts):
+        fx = proj.index(file)
+        if fx is None:
             continue
-        try:
-            fx = FileIndex(file, texts[file])
-        except Exception:      # a file the parser cannot handle never breaks the scan
-            continue
-        for h in fx.handlers:
+        for h, tfx in proj.handlers(fx):
             try:
-                out += Tracer(fx, h.fn, h).run()
+                out += Tracer(tfx, h.fn, h, project=proj, hsrc=fx.src).run()
             except Exception:
                 continue
     seen, uniq = set(), []
@@ -482,12 +729,11 @@ def routes(texts: Dict[str, str]) -> List[Dict]:
     if not available():
         return []
     out = []
-    for file in sorted(texts):
-        if Path(file).suffix.lower() in JS_EXT and "node_modules/" not in file:
-            try:
-                out += [h.route() for h in FileIndex(file, texts[file]).handlers]
-            except Exception:
-                continue
+    proj = Project(texts)
+    for file in sorted(proj.texts):
+        fx = proj.index(file)
+        if fx is not None:
+            out += [h.route() for h, _ in proj.handlers(fx)]
     return out
 
 

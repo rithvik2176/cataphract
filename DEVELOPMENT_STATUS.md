@@ -727,6 +727,8 @@ sections 6, 7 and 11. User documentation: `docs/security-intelligence.md`.
 
 - Engine agreement (Semgrep, rules, taint on the same weakness and line) is cited, verified `pattern_match` evidence
   (engine 0.1.3).
-- Not done: the ≥ 90 % adjudication agreement check (needs a real model and a labelled set), and cross-file
-  JavaScript data flow. `scan --local` applies accepted sanitizers only with
+- Cross-file JavaScript/TypeScript data flow (engine 0.1.4): relative `require`/`import`, CommonJS and ES exports,
+  re-exports, and route handlers imported from controller modules; up to two calls deep. Benchmark twin
+  `js_sqli_layered` (route → controller → service).
+- Not done: the ≥ 90 % adjudication agreement check (needs a real model and a labelled set). `scan --local` applies accepted sanitizers only with
   `--org-sanitizers` (opt-in, because it contacts the server for their names).
