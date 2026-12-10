@@ -29,7 +29,7 @@ each verdict names the rule that produced it.</p>
 <tbody>
 <tr>
 <td>Reachability</td>
-<td><code>reachable_public</code>, <code>reachable_authenticated</code>, <code>reachable_internal</code>, <code>test_only</code>, <code>unreachable</code> or <code>unknown</code>. A reachable verdict has a witness: the route that runs the code, with any login or role checks on the way. Python call graphs are followed across files. JavaScript and TypeScript findings are reachable through the Express, Koa or Next.js route whose handler contains them</td>
+<td><code>reachable_public</code>, <code>reachable_authenticated</code>, <code>reachable_internal</code>, <code>test_only</code>, <code>unreachable</code> or <code>unknown</code>. A reachable verdict has a witness: the route that runs the code, with any login or role checks on the way. Python call graphs are followed across files. JavaScript and TypeScript findings are reachable through the Express, Koa or Next.js route whose handler reaches them, including through controllers and services in other files (up to two calls deep)</td>
 </tr>
 <tr>
 <td>Exploitability</td>

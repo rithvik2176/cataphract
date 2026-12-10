@@ -24,24 +24,24 @@
    {
     "decile": "90-100",
     "gap": 0.05,
-    "n": 27,
+    "n": 28,
     "tp_rate": 1.0
    }
   ],
-  "ece": 0.075,
+  "ece": 0.0745,
   "evidence": {
-   "assessments": 55,
+   "assessments": 56,
    "coverage": 1.0,
    "errors": 0,
-   "with_verified_evidence": 55
+   "with_verified_evidence": 56
   },
   "exploit_counts": {
-   "likely": 38,
+   "likely": 39,
    "possible": 9,
    "theoretical": 2
   },
-  "exploit_exact": 0.9184,
-  "exploit_labelled": 49,
+  "exploit_exact": 0.92,
+  "exploit_labelled": 50,
   "exploit_mismatches": [
    {
     "expected": "likely",
@@ -91,6 +91,7 @@
    "twins/js_sqli_express/vulnerable/app.js:9": "likely",
    "twins/js_sqli_helper/vulnerable/app.js:8": "likely",
    "twins/js_sqli_koa_authenticated/vulnerable/app.js:12": "possible",
+   "twins/js_sqli_layered/vulnerable/services/orders.js:5": "likely",
    "twins/js_ssrf_axios/vulnerable/app.js:9": "likely",
    "twins/js_xss_express/vulnerable/app.js:8": "likely",
    "twins/jwt_no_verify/vulnerable/app.py:12": "likely",
@@ -129,7 +130,7 @@
   },
   "taint": {
    "precision": 1.0,
-   "tp": 29
+   "tp": 30
   }
  },
  "by_vclass": {
@@ -234,12 +235,12 @@
    "tp_findings": 2
   },
   "sqli": {
-   "expected": 15,
-   "found": 15,
+   "expected": 16,
+   "found": 16,
    "fp_findings": 1,
-   "precision": 0.9375,
+   "precision": 0.9412,
    "recall": 1.0,
-   "tp_findings": 15
+   "tp_findings": 16
   },
   "ssrf": {
    "expected": 2,
@@ -272,19 +273,19 @@
   "labels": {
    "absent": 4,
    "ambiguous": 3,
-   "true": 66
+   "true": 67
   },
   "python_loc": 1441,
-  "roots": 69,
-  "twin_cases": 34
+  "roots": 71,
+  "twin_cases": 35
  },
  "demotion_error": 0,
  "determinism": {
   "identical": true,
   "runs": 2,
-  "sha256": "b29de2d4eb27172ca2c1b5b2bcf2961a05c90cb8414f9d0083dcc15c6cc190ba"
+  "sha256": "e652b99020b4d21381870c19c6b8acdc4704f566862ee7d7cf25ce6556a8f4f8"
  },
- "engine_version": "0.1.3",
+ "engine_version": "0.1.4",
  "false_positives": [
   {
    "engines": [
@@ -313,8 +314,8 @@
  ],
  "fixed_twins": {
   "fp_findings": 1,
-  "rate": 0.0294,
-  "variants": 34,
+  "rate": 0.0286,
+  "variants": 35,
   "with_fp": 1
  },
  "hit_labels": [
@@ -344,6 +345,7 @@
   "twins/js_sqli_express/vulnerable/app.js:9",
   "twins/js_sqli_helper/vulnerable/app.js:8",
   "twins/js_sqli_koa_authenticated/vulnerable/app.js:12",
+  "twins/js_sqli_layered/vulnerable/services/orders.js:5",
   "twins/js_ssrf_axios/vulnerable/app.js:9",
   "twins/js_xss_express/vulnerable/app.js:8",
   "twins/jwt_no_verify/vulnerable/app.py:12",
@@ -369,20 +371,20 @@
   "twins/yaml_load/vulnerable/app.py:11"
  ],
  "javascript": {
-  "expected": 9,
+  "expected": 10,
   "f1": 1.0,
   "fp_findings": 0,
-  "hits": 9,
+  "hits": 10,
   "ignored_findings": 0,
   "misses": 0,
   "precision": 1.0,
   "recall": 1.0,
-  "roots": 18,
-  "tp_findings": 9
+  "roots": 20,
+  "tp_findings": 10
  },
  "label_verdicts": {
   "exploit": {
-   "likely": 57,
+   "likely": 58,
    "possible": 7,
    "theoretical": 2
   },
@@ -391,7 +393,7 @@
    "public": 45,
    "test_only": 1,
    "unknown": 2,
-   "unlabelled": 9,
+   "unlabelled": 10,
    "unreachable": 1
   }
  },
@@ -428,13 +430,13 @@
   "tp_findings": 41
  },
  "ranking": {
-  "findings": 52,
-  "ndcg_v1": 0.9697,
-  "ndcg_v2": 0.9944,
+  "findings": 53,
+  "ndcg_v1": 0.9699,
+  "ndcg_v2": 0.9947,
   "per_tree_v1": 0.9904,
   "per_tree_v2": 0.9904,
   "trees": 1,
-  "uplift": 0.0247
+  "uplift": 0.0248
  },
  "reach": {
   "access_accuracy": 1.0,
@@ -456,7 +458,7 @@
    "reachable_authenticated": 8,
    "reachable_public": 45,
    "test_only": 1,
-   "unknown": 11,
+   "unknown": 12,
    "unreachable": 1
   },
   "verdicts": {
@@ -503,6 +505,7 @@
    "twins/js_sqli_express/vulnerable/app.js:9": "unknown",
    "twins/js_sqli_helper/vulnerable/app.js:8": "unknown",
    "twins/js_sqli_koa_authenticated/vulnerable/app.js:12": "unknown",
+   "twins/js_sqli_layered/vulnerable/services/orders.js:5": "unknown",
    "twins/js_ssrf_axios/vulnerable/app.js:9": "unknown",
    "twins/js_xss_express/vulnerable/app.js:8": "unknown",
    "twins/jwt_no_verify/vulnerable/app.py:12": "reachable_public",
@@ -531,15 +534,15 @@
  },
  "semgrep": false,
  "totals": {
-  "expected": 66,
-  "f1": 0.8379,
+  "expected": 67,
+  "f1": 0.8406,
   "fp_findings": 2,
-  "hits": 49,
+  "hits": 50,
   "ignored_findings": 3,
   "misses": 17,
-  "precision": 0.9615,
-  "recall": 0.7424,
-  "tp_findings": 50
+  "precision": 0.9623,
+  "recall": 0.7463,
+  "tp_findings": 51
  },
  "traps": {
   "absent_labels": 4,
