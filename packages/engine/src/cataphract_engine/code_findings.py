@@ -111,6 +111,9 @@ def merge(groups: List[List[Dict]]) -> List[Dict]:
                 cur = by_key[key]
                 if f["engine"] not in cur["engines"]:
                     cur["engines"].append(f["engine"])
+                    # Which other engine agreed, with what rule and at which line: the assessment cites it as evidence.
+                    cur.setdefault("corroborated_by", []).append({"engine": f["engine"], "rule": f.get("rule"),
+                                                                 "line": f.get("line"), "code": (f.get("code") or "")[:300]})
                 if f.get("trace") and not cur.get("trace"):
                     cur["trace"] = f["trace"]
                 if SEV_RANK.get(f["severity"], 9) < SEV_RANK.get(cur["severity"], 9):

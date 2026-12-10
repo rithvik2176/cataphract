@@ -1,6 +1,6 @@
 # Security-intelligence benchmark baseline
 
-Engine 0.1.2, model si-0.1, Semgrep off. Corpus: 69 source trees (34 twin cases plus the testlab apps), 1441 lines of Python, labels {'true': 66, 'ambiguous': 3, 'absent': 4}.
+Engine 0.1.3, model si-0.1, Semgrep off. Corpus: 69 source trees (34 twin cases plus the testlab apps), 1441 lines of Python, labels {'true': 66, 'ambiguous': 3, 'absent': 4}.
 
 | Metric | Value |
 |---|---|
@@ -13,7 +13,7 @@ Engine 0.1.2, model si-0.1, Semgrep off. Corpus: 69 source trees (34 twin cases 
 | False-positive traps triggered | 1 of 4 |
 | Demotion error | 0 |
 | Deterministic over 2 runs | yes |
-| Time (last run) | 0.37 s, 0.26 s per kLOC |
+| Time (last run) | 0.4 s, 0.28 s per kLOC |
 
 ## By weakness class
 

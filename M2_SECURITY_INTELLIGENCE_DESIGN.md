@@ -972,8 +972,7 @@ drop by more than 1 pp, determinism). The full corpus runs nightly on `main`, an
   - Ranking NDCG with v2 is 0.994, against 0.970 with v1.
   - Determinism: the JS hits are in the benchmark hash, and there is an engine test.
 - **Deviations:**
-  - Semgrep findings are not yet turned into corroborating evidence. Semgrep is not available in CI or this
-    environment, so it could not be measured.
+  - Semgrep findings were not yet turned into corroborating evidence here; done in the follow-ups below.
   - The JS corpus is our own twins. NodeGoat and Juice Shop belong in the nightly external-corpora job, which does not
     gate.
 - **Known limits:**
@@ -1042,4 +1041,10 @@ drop by more than 1 pp, determinism). The full corpus runs nightly on `main`, an
 - **Local parity:** `cataphract scan --local --org-sanitizers` fetches the org's accepted sanitizer names (the only
   request it makes; no code is sent) and applies them with the same `model_ext`. Without the flag a local scan stays
   fully offline and uses the shipped model. Tested in the CLI suite and end to end against the server.
+- **Corroborating evidence (engine 0.1.3):** when the merge collapses several engines' reports of one weakness on
+  one line, it records each other engine's rule, line and code (`corroborated_by`), and the evidence builder turns
+  each into a cited `pattern_match` item, re-verified against the tree. Before, agreement was only an assumption.
+  This covers Semgrep where the operator installed it (the server runs it when present; the benchmark runs with
+  Semgrep off, so its own contribution is not measured there) and rules + taint everywhere. The benchmark is
+  unchanged apart from the engine version.
 - **Still open:** a live model check and the adjudication-agreement measurement.

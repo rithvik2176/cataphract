@@ -32,6 +32,7 @@ from .intel_schema import (MAX_EXCERPT_LINES, Assumption, Evidence, EvidenceBund
 
 # Structural rules report a synthesized description ("GET /orders/<id> -> get_order()"), not a source line, as `code`.
 STRUCTURAL_RULES = {"route-missing-auth", "object-without-ownership-check"}
+CORROBORATING = {"semgrep": "Semgrep", "rules": "Cataphract", "taint": "Taint analysis", "structural": "Structural", "iac": "IaC"}
 
 
 # ---------------------------------------------------------------------------------------------------------- helpers
@@ -196,6 +197,14 @@ def _code(f: Dict, texts, commit) -> EvidenceBundle:
             b.lack(Missing("A data flow from attacker-controlled input to this line",
                            "A pattern match shows the weakness exists, not that an attacker's data reaches it.",
                            "Python taint analysis covers request data; for other languages, runtime testing can prove it."))
+    for c in f.get("corroborated_by") or []:
+        # Another engine matched the same weakness on the same line: evidence, re-verified against the tree like the rest.
+        cline = int(c.get("line") or line or 1)
+        rule = c.get("rule") or c.get("engine")
+        code = "" if rule in STRUCTURAL_RULES else (c.get("code") or "")
+        loc, ex, ok = code_locator(file, max(cline, 1), cline, code, texts, commit)
+        b.add(_ev("pattern_match", f"{CORROBORATING.get(c.get('engine'), c.get('engine'))} rule {rule} independently matches "
+                                   f"{file}:{cline}.", loc, "deterministic", c.get("engine") or "code", ENGINE_VERSION, ref, ex, [], ok))
     if len(engines) > 1:
         b.assume(Assumption(f"Reported independently by {', '.join(engines)}.", "raises", "detection"))
     if f.get("status") != "confirmed":
