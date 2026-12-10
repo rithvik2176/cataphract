@@ -164,6 +164,12 @@ def _m14_reasoning(d: db.Database):
     d.script(reasoning_service.SCHEMA)
 
 
+def _m15_model_extensions(d: db.Database):
+    # Sanitizers an operator accepted from AI adjudications; applied by the next analysis, revocable, audited.
+    from .services import reasoning_service
+    d.script(reasoning_service.MODEL_SCHEMA)
+
+
 # (version, name, function). Append only; never renumber or edit a released entry.
 MIGRATIONS: List[Tuple[int, str, Callable[[db.Database], None]]] = [
     (2, "email verification", _m2_email_verification),
@@ -179,6 +185,7 @@ MIGRATIONS: List[Tuple[int, str, Callable[[db.Database], None]]] = [
     (12, "finding assessments", _m12_assessments),
     (13, "attack graphs and asset repositories", _m13_attack_graphs),
     (14, "assessment reasoning", _m14_reasoning),
+    (15, "accepted sanitizers", _m15_model_extensions),
 ]
 HEAD = max([BASELINE] + [v for v, _, _ in MIGRATIONS])
 

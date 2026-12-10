@@ -707,3 +707,24 @@ test that fails without the fix (`tests/test_stabilization.py`, `tests/test_simu
   `CLI_RELEASE_CHECKLIST.md`. Rehearsed locally (build, `twine check --strict`, install from the lock, smoke test, SBOM).
 - Not yet: the first release. That needs the PyPI trusted-publisher and GitHub environment setup, a decision on public
   versus private publishing, and staging validation with real GitHub and GitLab accounts (all in the checklist).
+
+## 30. M2 security intelligence (2026-12-08 to 2026-12-10)
+
+Design, acceptance numbers, deviations and known limits for every sprint: `M2_SECURITY_INTELLIGENCE_DESIGN.md`,
+sections 6, 7 and 11. User documentation: `docs/security-intelligence.md`.
+
+| Capability | Status | Where |
+|---|---|---|
+| Measurement corpus and benchmark gate | Implemented | `benchmarks/` (golden baseline in CI; external corpora nightly, not gating) |
+| Python program model, reachability, dataflow v2 | Implemented | `packages/engine` (`ir`, `flow/`, `pyindex`) |
+| Exploitability, confidence, per-finding assessments | Implemented | engine `exploit/`, `confidence/`, `assessment.py`; `services/assessment_service.py`; migrations 11–12 |
+| Prioritizer v2, tiers, priority sort, SARIF properties | Implemented | `intel/priority.py` |
+| Web-to-code correlation and attack graphs | Implemented | engine `graph_model/`; `services/graph_service.py`; migration 13 |
+| JavaScript/TypeScript taint (Express, Koa, Next.js) | Implemented | engine `jsindex.py`, `models/javascript.json` (needs tree-sitter) |
+| AI reasoning about assessments | Mocked | `services/reasoning_service.py`, migration 14. Tested only with a mocked model; never run against a real key |
+| Accepted sanitizers (operator acceptance of AI proposals) | Implemented | engine `model_ext.py`; migration 15; `POST /findings/{id}/reasoning/{run}/accept`, `GET|DELETE /model/sanitizers` |
+| Console views | Implemented | assessment, AI reasoning and acceptance in the repository's code-security card (`frontend/codescan.js`); code attack paths in the attack graph view |
+
+- Not done: the ≥ 90 % adjudication agreement check (needs a real model and a labelled set), Semgrep findings as
+  corroborating evidence, and cross-file JavaScript data flow. `scan --local` applies accepted sanitizers only with
+  `--org-sanitizers` (opt-in, because it contacts the server for their names).

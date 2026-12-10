@@ -177,9 +177,17 @@ def _server_git(args, cwd, timeout) -> str:
 def analyze_tree(root: Path, options: Optional[Dict] = None, commit: Optional[str] = None, branch: Optional[str] = None) -> Dict:
     """Summarise a source tree and run the code security scan (code_findings.py) on it. The tree is a server-side
     worktree or an extracted CLI snapshot; nothing in it is executed. options: history (git-history secrets; needs a
-    worktree), custom_rules, previous (last code findings for the baseline diff)."""
-    import time
+    worktree), custom_rules, previous (last code findings for the baseline diff), model_extensions (the org's
+    accepted sanitizers, applied for this analysis only)."""
     options = options or {}
+    from cataphract_engine import model_ext
+    with model_ext.use(options.get("model_extensions")):      # accepted sanitizers, for this analysis only
+        return _analyze_tree(root, options, commit, branch)
+
+
+def _analyze_tree(root: Path, options: Dict, commit: Optional[str], branch: Optional[str]) -> Dict:
+    import time
+    from cataphract_engine import model_ext
     t0 = time.time()
     ci = CodeIntel(root)
     s = ci.summary()
@@ -199,6 +207,7 @@ def analyze_tree(root: Path, options: Optional[Dict] = None, commit: Optional[st
         except Exception as e:  # assessment never breaks the analysis
             cf["assessments"] = []
             cf.setdefault("errors", []).append(f"assessment: {type(e).__name__}: {e}"[:200])
+    cf["model_extensions"] = model_ext.active()     # provenance: the accepted sanitizers this analysis applied
     s["code_findings"] = cf
     s["duration_s"] = round(time.time() - t0, 1)
     return s

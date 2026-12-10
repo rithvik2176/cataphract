@@ -28,6 +28,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, FrozenSet, List, Optional, Set, Tuple
 
+from .. import model_ext
 from .. import pyindex as P
 from ..ir import Function, Program, is_test_path
 from . import cfg as C
@@ -152,7 +153,7 @@ class Analysis:
             for c in callees:
                 self.summary(c)
             text = "\n".join(self.idx.texts.get(fn.file, "").splitlines()[fn.start - 1:fn.end_line])
-            parts = [FLOW_VERSION, fn.file, str(fn.start), text] + [f"{c}={self._keys.get(c, 'cycle')}" for c in callees]
+            parts = [FLOW_VERSION, fn.file, str(fn.start), text] + [f"{c}={self._keys.get(c, 'cycle')}" for c in callees]                 + [f"ext:{e['language']}/{e['class']}/{e['function']}" for e in model_ext.active()]   # accepted sanitizers
             ck = hashlib.sha256("\x00".join(parts).encode()).hexdigest()
             self._keys[key] = ck
             if ck in self.cache:
@@ -517,7 +518,7 @@ class FunctionRun:
             return Taint({"model_output": frozenset()}, (self.an.step(self.file, c.lineno, f"Model output from {name}() (attacker-influenced)"),))
         if short in P.SANITIZERS_ALL:
             return Taint({}, ())
-        for vcls, names in P.SANITIZERS.items():
+        for vcls, names in model_ext.sanitizer_items(P.SANITIZERS, "python"):
             if name in names or short in names:
                 tt = self._union(c.args, env)
                 return Taint({k: v | {vcls} for k, v in tt.labels.items()},

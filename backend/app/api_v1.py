@@ -303,11 +303,14 @@ class ReasoningRequest(BaseModel):
 
 
 @router.post("/findings/{finding_id}/reasoning", status_code=202)
-def post_reasoning(finding_id: str, body: ReasoningRequest, request: Request):
+async def post_reasoning(finding_id: str, body: ReasoningRequest, request: Request):
     """Opt-in AI reasoning about a finding's assessment (SI-S7). It never changes the assessment."""
+    import asyncio
     p = scoped(request, "scan")
     from .services import reasoning_service
-    return reasoning_service.request(p.org_id, p.user_id, finding_id, body.tasks[:4])
+    out = await asyncio.to_thread(reasoning_service.request, p.org_id, p.user_id, finding_id, body.tasks[:4])
+    reasoning_service.dispatch(p.org_id, out["reasoning_id"])  # on the event loop (single-process mode starts a task here)
+    return out
 
 
 @router.get("/findings/{finding_id}/reasoning")
@@ -315,6 +318,36 @@ def get_reasoning(finding_id: str, request: Request):
     p = scoped(request, "read")
     from .services import reasoning_service
     return reasoning_service.load(p.org_id, finding_id)
+
+
+class AcceptSanitizer(BaseModel):
+    function: str = Field(..., max_length=120)
+
+
+@router.post("/findings/{finding_id}/reasoning/{reasoning_id}/accept")
+def accept_sanitizer(finding_id: str, reasoning_id: str, body: AcceptSanitizer, request: Request):
+    """Owner/admin: accept one AI sanitizer proposal. It changes nothing until the next analysis re-runs the engine."""
+    p = session_only(request)
+    if not p.can("admin"):
+        raise HTTPException(403, "Requires admin role")
+    from .services import reasoning_service
+    return reasoning_service.accept(p.org_id, p.user_id, finding_id, reasoning_id, body.function)
+
+
+@router.get("/model/sanitizers")
+def list_sanitizers(request: Request, include_revoked: bool = False):
+    p = scoped(request, "read")
+    from .services import reasoning_service
+    return {"items": reasoning_service.extensions(p.org_id, include_revoked)}
+
+
+@router.delete("/model/sanitizers/{extension_id}")
+def revoke_sanitizer(extension_id: str, request: Request):
+    p = session_only(request)
+    if not p.can("admin"):
+        raise HTTPException(403, "Requires admin role")
+    from .services import reasoning_service
+    return reasoning_service.revoke(p.org_id, p.user_id, extension_id)
 
 
 # ------------------------------------------------------------------ attack graphs (SI-S5)

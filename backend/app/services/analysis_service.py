@@ -37,8 +37,9 @@ MAX_CHANGED = 20_000
 
 def options_for(org_id: str, previous: Optional[Dict] = None, worktree: bool = True) -> Dict:
     deep = entitlements.has(org_id, "web.sast_deep")
+    from . import reasoning_service
     return {"history": deep and worktree, "custom_rules": findings_service.code_rules(org_id) if deep else [], "previous": previous,
-            "assess": True}
+            "assess": True, "model_extensions": reasoning_service.model_for(org_id)}
 
 
 def _store_assessments(org_id: str, assessments, indexed: Dict, origin: str, repo_id: Optional[str] = None) -> None:

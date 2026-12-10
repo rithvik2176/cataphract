@@ -1018,3 +1018,28 @@ drop by more than 1 pp, determinism). The full corpus runs nightly on `main`, an
   - Accepting a proposed sanitizer into the model is a manual edit of `models/*.json`. There is no acceptance
     endpoint yet.
   - Console views for assessments, attack paths and reasoning are not built. The API and CLI cover them.
+
+### Follow-ups after SI-S7 (2026-12-10)
+
+- **Fix:** `POST /findings/{id}/reasoning` was a synchronous route that called `background.spawn`, so in
+  single-process mode it returned 500 and left the run queued; the tests had replaced `dispatch`. The route now
+  records the run in a thread and dispatches on the event loop, and a test exercises the real dispatch path. A run with
+  no model key configured is now `skipped` with a plain reason instead of `failed` with the SDK's error.
+- **Accepted sanitizers** (the acceptance path of C10 task 1):
+  - `POST /api/v1/findings/{id}/reasoning/{run}/accept {function}`: console session, owner or admin. Only a proposal
+    that run actually made, that said "sanitizes", for a Python or JavaScript/TypeScript finding of this org.
+    Audited (`model.sanitizer_accepted`).
+  - `GET /api/v1/model/sanitizers` lists them; `DELETE /api/v1/model/sanitizers/{id}` revokes (audited).
+  - Migration 15 (`model_extensions`). Analyses pass the org's accepted entries to the engine
+    (`analysis_service.options_for`), which applies them through `cataphract_engine.model_ext`: a context variable, so
+    concurrent analyses of different orgs never share entries; after the shipped model; part of the dataflow
+    summary-cache key. The result records which entries it applied (`code_findings.model_extensions`).
+  - Nothing changes until the next analysis. Tests: the flow disappears after acceptance and returns after
+    revocation; role, tenancy, not-proposed and proposed-as-not-a-sanitizer cases; thread isolation in the engine.
+- **Console:** the repository's code-security card shows each finding's tier and exploitability, and the expanded
+  finding shows its assessment (verdict and rule, reachability and guards, both confidences, explanation, what would
+  settle it), AI reasoning on request, and Accept as sanitizer. Checked in the browser against a local server.
+- **Local parity:** `cataphract scan --local --org-sanitizers` fetches the org's accepted sanitizer names (the only
+  request it makes; no code is sent) and applies them with the same `model_ext`. Without the flag a local scan stays
+  fully offline and uses the shipped model. Tested in the CLI suite and end to end against the server.
+- **Still open:** a live model check and the adjudication-agreement measurement.

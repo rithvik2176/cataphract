@@ -29,6 +29,8 @@ JS_EXT = {".js": "javascript", ".jsx": "javascript", ".mjs": "javascript", ".cjs
 METHODS = set(MODEL["route_methods"])
 AUTH = re.compile(MODEL["auth_middleware"])
 ADMIN = re.compile(MODEL["admin_middleware"])
+from . import model_ext  # noqa: E402  (accepted sanitizers, applied after the shipped model)
+
 SAN_ALL = set(MODEL["sanitizers_all"])
 SAN = {c: set(v) for c, v in MODEL["sanitizers"].items()}
 SINKS = MODEL["sinks"]
@@ -271,7 +273,7 @@ class Tracer:
                 return None          # what a query, a file read or a fetch returns is data, not the attacker's string
             if name in SAN_ALL or name.split(".")[-1] in SAN_ALL:
                 return None
-            for cls, names in SAN.items():
+            for cls, names in model_ext.sanitizer_items(SAN, "javascript"):
                 if name in names or name.split(".")[-1] in names:
                     return (inner[0], inner[1] | {cls})
             return inner

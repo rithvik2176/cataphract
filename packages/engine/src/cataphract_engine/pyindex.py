@@ -25,6 +25,8 @@ def load_model(language: str = "python") -> dict:
 MODEL = load_model()
 NON_SOURCE_ANN = re.compile(MODEL["non_source_annotations"])
 REQ_SOURCES = set(MODEL["request_sources"])
+from . import model_ext  # noqa: E402  (accepted sanitizers, applied after the shipped model)
+
 SANITIZERS_ALL = set(MODEL["sanitizers_all"])
 SANITIZERS = {cls: set(names) for cls, names in MODEL["sanitizers"].items()}     # order matters: first class wins
 # Validator functions used as guards:  x if is_safe_url(x) else "/"
@@ -378,7 +380,7 @@ class _Tracer:
                 return ({str(key): frozenset()}, [self.idx._step(self.path, c.lineno, f"Untrusted input {name}({key!r})")])
         if short in SANITIZERS_ALL:
             return {}, []
-        for vcls, names in SANITIZERS.items():
+        for vcls, names in model_ext.sanitizer_items(SANITIZERS, "python"):
             if name in names or short in names:
                 labels, steps = self._union(c.args)
                 return ({k: v | {vcls} for k, v in labels.items()},

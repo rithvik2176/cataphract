@@ -2169,6 +2169,30 @@
 </table>
 <h3 id="get-apiv1findingsfinding_idreasoning"><code>GET /api/v1/findings/{finding_id}/reasoning</code></h3>
 <p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope</p>
+<h3 id="post-apiv1findingsfinding_idreasoningreasoning_idaccept"><code>POST /api/v1/findings/{finding_id}/reasoning/{reasoning_id}/accept</code></h3>
+<p>Owner/admin: accept one AI sanitizer proposal. It changes nothing until the next analysis re-runs the engine.</p>
+<p>Access: signed-in console session (<code>admin</code> or above)</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>function</code></td>
+<td><code>str</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apiv1modelsanitizers"><code>GET /api/v1/model/sanitizers</code></h3>
+<p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope</p>
+<p>Query parameters: <code>include_revoked</code> (default <code>False</code>)</p>
+<h3 id="delete-apiv1modelsanitizersextension_id"><code>DELETE /api/v1/model/sanitizers/{extension_id}</code></h3>
+<p>Access: signed-in console session (<code>admin</code> or above)</p>
 <h3 id="get-apiv1projectsproject_idattack-graph"><code>GET /api/v1/projects/{project_id}/attack-graph</code></h3>
 <p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope</p>
 <h3 id="get-apiv1attack-pathspath_id"><code>GET /api/v1/attack-paths/{path_id}</code></h3>

@@ -95,7 +95,13 @@ GET  /api/v1/findings/{id}/reasoning
 - <em>proposed</em> sanitizer adjudications ("is <code>clean_input()</code> a sanitizer for SQL injection?");
 - questions that would settle missing information;
 - attack-path hypotheses between known capabilities.</p>
-<p>The reasoning never changes a status, verdict, confidence or priority, and an adjudication stays a proposal. Repository
+<p>The reasoning never changes a status, verdict, confidence or priority, and an adjudication stays a proposal until an
+owner or admin accepts it: <strong>Accept as sanitizer</strong> in the console, or
+<code>POST /api/v1/findings/{id}/reasoning/{run}/accept {"function": "clean_input"}</code>. An accepted sanitizer applies from the
+next analysis of your code, for that language and class only. Every acceptance is audited, and you can list or revoke
+them with <code>GET</code> and <code>DELETE /api/v1/model/sanitizers</code>. Local scans (<code>cataphract scan --local</code>) stay offline and use the shipped model, unless you add <code>--org-sanitizers</code>:
+then the CLI fetches your organization's accepted sanitizer names (no code is sent) and applies them too.</p>
+<p>In the console, open a repository and expand a code finding to see its assessment and ask for AI reasoning. Repository
 text is passed to the model as untrusted data. Each organization has a monthly token budget. If no model is configured,
 the request is recorded as failed and nothing else changes.</p>
 <h2 id="quality">Quality</h2>

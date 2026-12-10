@@ -100,3 +100,40 @@ def test_hook_defers_to_a_hooks_manager(repo):
     git(repo, "config", "core.hooksPath", ".husky")
     r = run("hook", "install")
     assert r.exit_code == 2 and ".husky" in r.output and not (repo / ".git" / "hooks" / "pre-commit").exists()
+
+
+CLEANED = b'''from flask import Flask, request
+import sqlite3
+from helpers import clean_input
+
+app = Flask(__name__)
+
+
+@app.route("/user")
+def user():
+    name = clean_input(request.args.get("name"))
+    db = sqlite3.connect("app.db")
+    return str(db.execute(f"SELECT * FROM users WHERE name = '{name}'").fetchall())
+'''
+
+
+def test_org_sanitizers_are_opt_in_and_applied_like_the_server(repo, monkeypatch):
+    """Without the flag nothing is fetched and the flow is reported; with it, the org's accepted sanitizer names (the
+    only thing requested) clean the flow, and the result says which were applied."""
+    from cataphract_cli.commands import scan as scan_cmd
+    (repo / "app.py").write_bytes(CLEANED)
+    git(repo, "add", "app.py")
+    calls = []
+
+    def fake_model(c):
+        calls.append(1)
+        return {"python": {"sqli": ["clean_input"]}}
+    monkeypatch.setattr(scan_cmd, "org_model", fake_model)
+    taint = lambda data: [f for f in data["findings"] if f.get("rule") == "taint-sqli"]  # noqa: E731
+    plain = json.loads(run("scan", "--staged", "--local", "--fail-on", "none", "--format", "json").output)
+    assert taint(plain) and not calls and not plain.get("model_extensions")
+    applied = json.loads(run("scan", "--staged", "--local", "--org-sanitizers", "--fail-on", "none", "--format", "json").output)
+    assert not taint(applied) and calls == [1]
+    assert applied["model_extensions"] == [{"language": "python", "class": "sqli", "function": "clean_input"}]
+    r = run("scan", "--staged", "--org-sanitizers")
+    assert r.exit_code == 2 and "--local" in r.output

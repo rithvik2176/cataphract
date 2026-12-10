@@ -404,7 +404,13 @@ def repo_code_findings(repo_id: str, request: Request):
     if not intel.get("code_findings"):
         return {"findings": [], "summary": {}, "analyzed": False}
     gate_code_findings(p.org_id, intel)  # re-applied on read: a downgrade hides what the plan no longer includes
-    return intel["code_findings"] | {"analyzed": True}
+    cf = intel["code_findings"]
+    # The indexed finding behind each row (its ID opens the assessment and reasoning; tier and verdict for the list)
+    idx = {r["fingerprint"].split("|", 1)[-1]: r for r in store.q(
+        "SELECT id, fingerprint, tier, exploitability FROM findings WHERE org_id=? AND repo_id=? AND source='code'", (p.org_id, repo_id))}
+    rows = [f | {"finding_id": i["id"], "tier": i["tier"], "exploitability": i["exploitability"]}
+            if (i := idx.get(f.get("fingerprint") or "")) else f for f in cf.get("findings") or []]
+    return cf | {"findings": rows, "analyzed": True}
 
 
 @router.get("/repos/{repo_id}/code-findings.sarif")
