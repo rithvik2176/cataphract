@@ -1169,6 +1169,26 @@ Access: `member` or above; CLI devices need the `scan` scope · Success: 202
 
 Access: `viewer` or above; CLI devices need the `read` scope
 
+### `POST /api/v1/findings/{finding_id}/reasoning/{reasoning_id}/accept`
+
+Owner/admin: accept one AI sanitizer proposal. It changes nothing until the next analysis re-runs the engine.
+
+Access: signed-in console session (`admin` or above)
+
+| Body field | Type | Default |
+|---|---|---|
+| `function` | `str` | **required** |
+
+### `GET /api/v1/model/sanitizers`
+
+Access: `viewer` or above; CLI devices need the `read` scope
+
+Query parameters: `include_revoked` (default `False`)
+
+### `DELETE /api/v1/model/sanitizers/{extension_id}`
+
+Access: signed-in console session (`admin` or above)
+
 ### `GET /api/v1/projects/{project_id}/attack-graph`
 
 Access: `viewer` or above; CLI devices need the `read` scope

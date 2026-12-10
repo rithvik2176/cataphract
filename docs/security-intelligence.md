@@ -88,7 +88,13 @@ It produces:
 - questions that would settle missing information;
 - attack-path hypotheses between known capabilities.
 
-The reasoning never changes a status, verdict, confidence or priority, and an adjudication stays a proposal. Repository
+The reasoning never changes a status, verdict, confidence or priority, and an adjudication stays a proposal until an
+owner or admin accepts it: **Accept as sanitizer** in the console, or
+`POST /api/v1/findings/{id}/reasoning/{run}/accept {"function": "clean_input"}`. An accepted sanitizer applies from the
+next analysis of your code, for that language and class only. Every acceptance is audited, and you can list or revoke
+them with `GET` and `DELETE /api/v1/model/sanitizers`. Local scans (`cataphract scan --local`) use the shipped model only.
+
+In the console, open a repository and expand a code finding to see its assessment and ask for AI reasoning. Repository
 text is passed to the model as untrusted data. Each organization has a monthly token budget. If no model is configured,
 the request is recorded as failed and nothing else changes.
 

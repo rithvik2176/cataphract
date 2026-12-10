@@ -353,7 +353,13 @@ def test_server_clone_analysis_updates_the_console_view_and_the_index(tmp_path, 
     assert res["status"] == "completed" and res["branch"] == "main" and res["result"]["findings"], res
     intel = console.get(f"/api/repos/{rid}/code-findings").json()
     assert intel["analyzed"] and {f["fingerprint"] for f in intel["findings"]} >= {f["fingerprint"] for f in res["result"]["findings"]}
-    assert console.get("/api/v1/findings", params={"project": rid}).json()["findings"]
+    indexed = console.get("/api/v1/findings", params={"project": rid}).json()["findings"]
+    assert indexed
+    # Each console row carries its indexed finding, so the console can open its assessment and AI reasoning.
+    linked = [f for f in intel["findings"] if f.get("finding_id")]
+    assert linked and {f["finding_id"] for f in linked} <= {f["id"] for f in indexed}
+    assert all(f["tier"] for f in linked) and any(f["exploitability"] for f in linked)
+    assert console.get(f"/api/v1/findings/{linked[0]['finding_id']}/assessment").status_code in (200, 404)
     # The console's own Analyze button indexes through the same service.
     store.x("DELETE FROM findings WHERE org_id=?", (org,))
     assert console.post(f"/api/repos/{rid}/analyze").status_code == 200
