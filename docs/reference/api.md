@@ -1135,11 +1135,61 @@ Access: `viewer` or above; CLI devices need the `read` scope · **API key** allo
 
 Access: `viewer` or above; CLI devices need the `read` scope · **API key** allowed
 
-Query parameters: `project` (default `None`), `status` (default `open`), `severity` (default `None`), `source` (default `None`), `limit` (default `50`), `cursor` (default `None`)
+Query parameters: `project` (default `None`), `status` (default `open`), `severity` (default `None`), `source` (default `None`), `limit` (default `50`), `cursor` (default `None`), `exploitability` (default `None`), `sort` (default `severity`)
 
 ### `GET /api/v1/findings/{finding_id}`
 
 Access: `viewer` or above; CLI devices need the `read` scope · **API key** allowed
+
+### `GET /api/v1/findings/{finding_id}/assessment`
+
+The latest assessment: reachability with its witness, exploitability with the decision-table row, confidence, assumptions, missing information and a cited explanation.
+
+Access: `viewer` or above; CLI devices need the `read` scope
+
+### `GET /api/v1/findings/{finding_id}/assessment/history`
+
+Access: `viewer` or above; CLI devices need the `read` scope
+
+### `GET /api/v1/findings/{finding_id}/evidence`
+
+Access: `viewer` or above; CLI devices need the `read` scope
+
+### `POST /api/v1/findings/{finding_id}/reasoning`
+
+Opt-in AI reasoning about a finding's assessment (SI-S7). It never changes the assessment.
+
+Access: `member` or above; CLI devices need the `scan` scope · Success: 202
+
+| Body field | Type | Default |
+|---|---|---|
+| `tasks` | `List[str]` | `['explain', 'missing']` |
+
+### `GET /api/v1/findings/{finding_id}/reasoning`
+
+Access: `viewer` or above; CLI devices need the `read` scope
+
+### `GET /api/v1/projects/{project_id}/attack-graph`
+
+Access: `viewer` or above; CLI devices need the `read` scope
+
+### `GET /api/v1/attack-paths/{path_id}`
+
+Access: `viewer` or above; CLI devices need the `read` scope
+
+### `GET /api/v1/assets/{asset_id}/repositories`
+
+Access: `viewer` or above; CLI devices need the `read` scope
+
+### `PUT /api/v1/assets/{asset_id}/repositories`
+
+Owner/admin: link a web asset to the repositories that serve it, so its runtime findings correlate with code.
+
+Access: signed-in console session (`admin` or above)
+
+| Body field | Type | Default |
+|---|---|---|
+| `repositories` | `List[str]` | **required** |
 
 ### `GET /api/v1/projects/{project_id}/report`
 

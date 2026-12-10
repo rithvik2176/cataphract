@@ -207,6 +207,13 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 <td>✓</td>
 </tr>
 <tr>
+<td><strong>Reachability and exploitability assessment</strong><br><code>intel.reachability</code>: For every code finding: whether a deployed entry point reaches it (public or behind authentication, with the call path as evidence), how exploitable it is (a deterministic decision table that names the row it used), detection and assessment confidence, and what information is missing.</td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
 <td><strong>Authenticated testing</strong><br><code>web.authenticated_scan</code>: Crawl and test behind login with a customer-supplied test session (cookie or bearer token).</td>
 <td></td>
 <td></td>
@@ -271,6 +278,20 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 </tr>
 <tr>
 <td><strong>Deep code analysis</strong><br><code>web.sast_deep</code>: Step-by-step inter-procedural source-to-sink traces, secrets that survive in git history, and organization-defined custom rules.</td>
+<td></td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>Code attack graphs</strong><br><code>intel.attack_graph</code>: How a project's weaknesses combine into paths from an entry point to a database, secret, admin function or host, with runtime findings of linked assets correlated to their code. Every step cites evidence or says it is inferred; a path is proven only when every step is.</td>
+<td></td>
+<td></td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td><strong>AI reasoning about assessments</strong><br><code>intel.ai_reasoning</code>: On request: an explanation in which every sentence cites verified evidence, proposed sanitizer adjudications, questions that would settle missing information, and attack-path hypotheses. Never changes a verdict; a monthly token budget per organization.</td>
 <td></td>
 <td></td>
 <td>✓</td>

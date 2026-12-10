@@ -2138,9 +2138,62 @@
 <p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope · <strong>API key</strong> allowed</p>
 <h3 id="get-apiv1findings"><code>GET /api/v1/findings</code></h3>
 <p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope · <strong>API key</strong> allowed</p>
-<p>Query parameters: <code>project</code> (default <code>None</code>), <code>status</code> (default <code>open</code>), <code>severity</code> (default <code>None</code>), <code>source</code> (default <code>None</code>), <code>limit</code> (default <code>50</code>), <code>cursor</code> (default <code>None</code>)</p>
+<p>Query parameters: <code>project</code> (default <code>None</code>), <code>status</code> (default <code>open</code>), <code>severity</code> (default <code>None</code>), <code>source</code> (default <code>None</code>), <code>limit</code> (default <code>50</code>), <code>cursor</code> (default <code>None</code>), <code>exploitability</code> (default <code>None</code>), <code>sort</code> (default <code>severity</code>)</p>
 <h3 id="get-apiv1findingsfinding_id"><code>GET /api/v1/findings/{finding_id}</code></h3>
 <p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope · <strong>API key</strong> allowed</p>
+<h3 id="get-apiv1findingsfinding_idassessment"><code>GET /api/v1/findings/{finding_id}/assessment</code></h3>
+<p>The latest assessment: reachability with its witness, exploitability with the decision-table row, confidence, assumptions, missing information and a cited explanation.</p>
+<p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope</p>
+<h3 id="get-apiv1findingsfinding_idassessmenthistory"><code>GET /api/v1/findings/{finding_id}/assessment/history</code></h3>
+<p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope</p>
+<h3 id="get-apiv1findingsfinding_idevidence"><code>GET /api/v1/findings/{finding_id}/evidence</code></h3>
+<p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope</p>
+<h3 id="post-apiv1findingsfinding_idreasoning"><code>POST /api/v1/findings/{finding_id}/reasoning</code></h3>
+<p>Opt-in AI reasoning about a finding's assessment (SI-S7). It never changes the assessment.</p>
+<p>Access: <code>member</code> or above; CLI devices need the <code>scan</code> scope · Success: 202</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tasks</code></td>
+<td><code>List[str]</code></td>
+<td><code>['explain', 'missing']</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="get-apiv1findingsfinding_idreasoning"><code>GET /api/v1/findings/{finding_id}/reasoning</code></h3>
+<p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope</p>
+<h3 id="get-apiv1projectsproject_idattack-graph"><code>GET /api/v1/projects/{project_id}/attack-graph</code></h3>
+<p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope</p>
+<h3 id="get-apiv1attack-pathspath_id"><code>GET /api/v1/attack-paths/{path_id}</code></h3>
+<p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope</p>
+<h3 id="get-apiv1assetsasset_idrepositories"><code>GET /api/v1/assets/{asset_id}/repositories</code></h3>
+<p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope</p>
+<h3 id="put-apiv1assetsasset_idrepositories"><code>PUT /api/v1/assets/{asset_id}/repositories</code></h3>
+<p>Owner/admin: link a web asset to the repositories that serve it, so its runtime findings correlate with code.</p>
+<p>Access: signed-in console session (<code>admin</code> or above)</p>
+<table>
+<thead>
+<tr>
+<th>Body field</th>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>repositories</code></td>
+<td><code>List[str]</code></td>
+<td><strong>required</strong></td>
+</tr>
+</tbody>
+</table>
 <h3 id="get-apiv1projectsproject_idreport"><code>GET /api/v1/projects/{project_id}/report</code></h3>
 <p>The findings of one analysis (default: the project's open code findings) as JSON or SARIF 2.1.0.</p>
 <p>Access: <code>viewer</code> or above; CLI devices need the <code>read</code> scope · <strong>API key</strong> allowed</p>
