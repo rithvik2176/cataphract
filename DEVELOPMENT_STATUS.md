@@ -725,6 +725,8 @@ sections 6, 7 and 11. User documentation: `docs/security-intelligence.md`.
 | Accepted sanitizers (operator acceptance of AI proposals) | Implemented | engine `model_ext.py`; migration 15; `POST /findings/{id}/reasoning/{run}/accept`, `GET|DELETE /model/sanitizers` |
 | Console views | Implemented | assessment, AI reasoning and acceptance in the repository's code-security card (`frontend/codescan.js`); code attack paths in the attack graph view |
 
-- Not done: the ≥ 90 % adjudication agreement check (needs a real model and a labelled set), Semgrep findings as
-  corroborating evidence, and cross-file JavaScript data flow. `scan --local` applies accepted sanitizers only with
+- Engine agreement (Semgrep, rules, taint on the same weakness and line) is cited, verified `pattern_match` evidence
+  (engine 0.1.3).
+- Not done: the ≥ 90 % adjudication agreement check (needs a real model and a labelled set), and cross-file
+  JavaScript data flow. `scan --local` applies accepted sanitizers only with
   `--org-sanitizers` (opt-in, because it contacts the server for their names).
