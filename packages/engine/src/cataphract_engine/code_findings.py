@@ -67,7 +67,9 @@ def from_taint(hits) -> List[Dict]:
                     "impact": title, "remediation": fix, "secure_example": "",
                     "trace": [{"file": s.get("file"), "line": s.get("line"), "code": (s.get("code") or "")[:200], "note": s.get("note", "")}
                               for s in (h.steps or [])][:25],
-                    "route": {"path": route.get("path"), "methods": route.get("methods"), "handler": route.get("handler")} if route else None,
+                    "route": ({"path": route.get("path"), "methods": route.get("methods"), "handler": route.get("handler")}
+                              | ({"entry": route["entry"]} if route.get("entry") else {})) if route else None,
+                    "params": sorted(set(h.labels or [])),
                     "references": [f"https://cwe.mitre.org/data/definitions/{cwe.split('-')[-1]}.html"], "ai_pattern": False, "test_code": False})
     return out
 

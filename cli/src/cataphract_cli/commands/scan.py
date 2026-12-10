@@ -19,6 +19,9 @@ RANK = {s: i for i, s in enumerate(SEVERITIES)}
 def finding_line(f: Dict) -> str:
     loc = f"{f.get('file')}:{f.get('line')}" if f.get("file") else (f.get("location") or {}).get("url") or ""
     tag = {"new": "  [new]", "reopened": "  [reopened]"}.get(f.get("baseline") or "", "")
+    ex = ((f.get("assessment") or {}).get("exploitability") or {}).get("verdict")    # local scans assess on this machine
+    if ex:
+        tag += f"  [{ex}]"
     fid = f"{(f.get('id') or '')[:14]:<14} " if f.get("id") else ""  # local findings have no server ID
     return f"  {f.get('severity', ''):<8} {fid}{loc}  {f.get('title', '')}{tag}"
 

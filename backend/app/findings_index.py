@@ -37,16 +37,29 @@ CREATE INDEX IF NOT EXISTS ix_findings_repo ON findings(org_id, repo_id, status,
 CREATE INDEX IF NOT EXISTS ix_findings_org ON findings(org_id, status, sev_rank, last_seen)
 """
 UPSERT = """INSERT INTO findings (id, org_id, repo_id, asset, source, fingerprint, check_id, engine, title, severity, sev_rank, confidence,
-            status, location, detail, first_seen, last_seen, last_ref, last_origin)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'open',?,?,?,?,?,?)
+            status, location, detail, first_seen, last_seen, last_ref, last_origin, tier, tier_reasons, priority_score)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'open',?,?,?,?,?,?,?,?,?)
             ON CONFLICT (org_id, source, fingerprint) DO UPDATE SET check_id=excluded.check_id, engine=excluded.engine,
             title=excluded.title, severity=excluded.severity, sev_rank=excluded.sev_rank, confidence=excluded.confidence,
+            tier=excluded.tier, tier_reasons=excluded.tier_reasons, priority_score=excluded.priority_score,
             status=CASE WHEN findings.status='fixed' THEN 'open' ELSE findings.status END, fixed_at=NULL, location=excluded.location, detail=excluded.detail, last_seen=excluded.last_seen,
             last_ref=excluded.last_ref, last_origin=excluded.last_origin"""
 
 
 def _rank(sev: str) -> int:
     return SEV_RANK.get(sev or "", 4)
+
+
+def _priority(f: Dict) -> tuple:
+    """(tier, tier_reasons JSON, score) for the index: the producer's own prioritization when it made one (web and
+    dependency scans attach `intel`), else the v1 scorer without threat feeds. A code finding's assessment replaces it
+    with the v2 score (services/assessment_service)."""
+    i = f.get("intel") or {}
+    if "score" in i:
+        return i.get("tier"), json.dumps(i.get("reasons") or []), i.get("score")
+    from .intel.priority import prioritize
+    p = prioritize(f, {}, {})
+    return p["tier"], json.dumps(p["reasons"]), p["score"]
 
 
 def _existing(org_id: str, source: str, keys: List[str]) -> Dict[str, Dict]:
@@ -72,7 +85,7 @@ def _upsert(org_id: str, source: str, rows: List[Dict], repo_id: Optional[str], 
         store.x(UPSERT, (store.new_id("fnd"), org_id, repo_id, asset, source, r["key"], (r.get("check_id") or "")[:120] or None,
                          r.get("engine"), (r.get("title") or "Finding")[:500], r.get("severity") or "info", _rank(r.get("severity")),
                          r.get("confidence"), json.dumps(r.get("location") or {}), json.dumps(r.get("detail") or {}, default=str),
-                         now, now, ref, origin))
+                         now, now, ref, origin, *_priority(r.get("detail") or {})))
         out[r["key"]] = {"baseline": "new" if not prev else "reopened" if prev["status"] == "fixed" else "existing"}
     ids = _existing(org_id, source, keys)
     for k, v in out.items():
@@ -146,12 +159,18 @@ def ingest_web_safe(org_id: Optional[str], doc: Dict) -> None:
     except Exception:
         import logging
         logging.getLogger("cataphract.findings").exception("indexing web scan %s failed", doc.get("id"))
+        return
+    from .services import graph_service
+    graph_service.refresh_for_web_scan(org_id, doc.get("target") or "")    # correlate with linked repositories (SI-S5)
 
 
 def backfill(d=None) -> Dict[str, int]:
     """Index what existed before the index: each repository's stored code analysis, each repository's latest
     completed dependency scan, and each target's latest completed web scan. Idempotent."""
     out = {"code": 0, "dep": 0, "web": 0}
+    # Migration 7 runs this with today's ingest code, which also writes the column migration 12 adds (idempotent).
+    from . import db as _db
+    (d or _db.database()).add_column("findings", "priority_score {FLOAT}")
     for r in store.q("SELECT id, org_id, intel, default_branch FROM repositories WHERE intel IS NOT NULL"):
         cf = (store.jload(r["intel"], {}) or {}).get("code_findings") or {}
         fs = cf.get("findings") or []

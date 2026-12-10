@@ -121,6 +121,9 @@ def reap() -> int:
             elif t["kind"] == "code_analysis":
                 from .services import analysis_service
                 analysis_service.mark_lost(t["ref_id"])
+            elif t["kind"] == "si_reasoning":
+                from .services import reasoning_service
+                reasoning_service.mark_lost(t["ref_id"])
             elif t["kind"] == "code_verification":
                 from .services import verification_service
                 verification_service.mark_lost(t["ref_id"])

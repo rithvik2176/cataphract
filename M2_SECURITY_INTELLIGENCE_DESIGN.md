@@ -743,3 +743,278 @@ drop by more than 1 pp, determinism). The full corpus runs nightly on `main`, an
   - Summaries cover parameters and return values, not writes to globals or to `self`.
   - The cache is in memory; persisting it is SI-S3's job (C11).
 - **Tests:** 18 engine tests (`test_flow.py`), and `test_framework_model.py` updated for the version-2 sinks.
+
+### SI-S3: Exploitability, confidence, persistence and read API (done 2026-12-10, branch `si-s3`)
+
+- **Exploitability** (`cataphract_engine/exploit/`, C5). Six factors read from what the other components established:
+  - attacker control, from the trace's source:
+    - request input is `direct`;
+    - model output is `indirect`;
+    - an access-control or configuration weakness is exercised by sending requests, so it is `direct`;
+    - a pattern match on a data-flow class is `unknown`, unless the matched line itself reads request input;
+  - reachability, the C3 verdict;
+  - authentication, from the guards: a guard named for admins, roles or permissions is `privileged`;
+  - mitigations: unproven checks on the path, with effectiveness `unknown`;
+  - prerequisites, per rule (for example, cookie flags need a second weakness, password hashes need the database) and
+    test code;
+  - runtime proof.
+
+  `exploit/table.json` is a versioned decision table (`exploit-table@v1`, 10 rows, first match wins). Each verdict
+  names its row. `theoretical` comes only from rows that need positive evidence: a demoting reachability verdict
+  (which needs a witness) or an effective mitigation. Each factor left `unknown` adds a Missing entry.
+- **Confidence** (`cataphract_engine/confidence/`, C6):
+  - Detection confidence starts from what found the weakness: taint 92, Semgrep or secrets 85, rules 82, IaC 80,
+    structural rules 72. It moves with engine agreement (+10), test code (−20), unresolved calls on the trace (−5
+    each) and unproven checks (−5 each). Runtime proof lifts it to at least 95.
+  - Assessment confidence is 100, minus 20 per unknown core factor, minus 5 per other missing item, minus 15 when no
+    evidence re-verifies.
+  - The legacy enum comes from detection, as designed.
+- **Assessments** (`cataphract_engine/assessment.py`). One per finding:
+  - its evidence bundle (C4) plus the reachability witness;
+  - the exploitability, confidence and missing information;
+  - a template explanation whose every sentence cites evidence IDs;
+  - an `inputs_hash`: the tree (commit, or a digest of the files), the finding, and the table, confidence, reach,
+    engine and model versions.
+
+  It is pure and deterministic. A finding that fails to assess is reported with its error, without stopping the
+  batch.
+- **Persistence and service** (`backend/app/services/assessment_service.py`, C11):
+  - Migration 11 adds the evidence table and migration 12 the `finding_assessments` table (with history), plus
+    `findings.exploitability` and `findings.priority_score`.
+  - Assessments are idempotent on `inputs_hash`: re-analysing an unchanged tree adds no version.
+  - `persist_safe` logs and swallows every error, so an assessment never fails an analysis.
+  - Evidence is deleted with its project's findings.
+- **API (additive):**
+  - `GET /api/v1/findings/{id}/assessment`, `…/assessment/history` (versions with verdict and confidence changes) and
+    `…/evidence` (items in chain order, assumptions, missing);
+  - `GET /findings/{id}` gains `exploitability` and an `assessment` summary;
+  - `GET /findings` gains `?exploitability=likely,proven` and a per-row `exploitability`;
+  - `/meta` advertises `assessments`.
+
+  New capability `intel.reachability` (Essential and up), gated on read. Without `web.sast_deep`, evidence omits the
+  data-flow steps and keeps the entry point, source and sink. Another org's IDs return 404.
+- **CLI:**
+  - `cataphract finding <id>` shows an Assessment block: verdicts with the table row, confidence, and the cited
+    explanation;
+  - `--evidence` lists the evidence, assumptions and missing information;
+  - `cataphract findings --exploitability LIST` filters, and the list shows each verdict.
+- **Acceptance:**
+  - Every assessment has at least one verified evidence item: 100 % of 46 on the corpus, and gated in the benchmark.
+  - Determinism: exploitability verdicts and confidence samples are in the benchmark's determinism hash, plus an
+    engine test.
+  - API contract tests: the existing finding fields are unchanged, and there are tenancy (404), plan (402),
+    idempotency and fault-injection tests, and one test on the real dispatch path.
+  - C5 (d) on the corpus: 90 % exact and 100 % within one level, on the 40 labels a finding covers (target 80 % / 95 %).
+  - C6 (a): every detection-confidence decile with at least 5 findings is within 10 points of its midpoint (3 of 3;
+    ECE 0.08).
+- **On this repository's backend:** the assessment of 7 findings adds 1.7 s to a 9.8 s analysis.
+- **Deviations:**
+  - Assessments are computed inside the code analysis on the worker, not in a separate `si_assessment` task. The
+    source tree exists only during the analysis (a snapshot is deleted when it ends), and reachability needs the tree.
+    There is therefore no on-demand `POST …/assessments` yet; re-analysing recomputes.
+  - The evidence key is (org, finding, evidence ID). Content-addressed IDs repeat across orgs analysing the same code.
+  - Priority stays empty (score 0, no tier) until SI-S4.
+- **Known limits:**
+  - Four corpus mismatches remain (`likely` expected, `possible` given): pickle and YAML deserialization, model output
+    passed to `eval`, and a Flask `MethodView` SQL injection. Only a regex rule fires on each, with no trace, so attacker
+    control is `unknown`. These are tracer gaps, and fixing them is dataflow work.
+  - Runtime proof is read only from a finding's own record, because the web-to-code correlation (C7) arrives in SI-S5.
+  - Dependency and web findings are not assessed yet: their evidence adapters exist, but nothing calls them on ingest.
+- **Tests:**
+  - 24 engine tests (`test_assessment.py`): every table row, the demotion traps, Missing entries, the confidence
+    ordering, determinism and inputs-hash sensitivity;
+  - 9 backend tests (`test_assessments.py`);
+  - a CLI end-to-end test (`test_cli_scan_e2e.py`).
+
+### SI-S4: prioritizer v2 and local parity (done)
+
+- **Prioritizer v2** (`backend/app/intel/priority.py`): when a finding has an assessment, the v1 evidence weight is
+  replaced by exploitability × exposure × detection confidence. The threat terms (KEV, EPSS, ransomware) and the CWE
+  term are unchanged. `path_term()` holds the attack-chain term, and `validation.chain_priority` now calls it.
+  Without an assessment the score is exactly v1 (tested).
+- **Guardrails, tested over the full factor grid** (4 severities × 5 verdicts × 6 exposures × 5 confidences × KEV ×
+  proof):
+  - KEV is P1;
+  - runtime proof is ≥ P2;
+  - `unknown` never scores below `possible`;
+  - the score is monotonic in exploitability and in exposure;
+  - every factor is in `reasons`.
+- **Tiers for every source:** the finding index writes `tier`, `tier_reasons` and `priority_score` on ingest.
+  - Web and dependency findings use the scan's own `intel`; any other finding is scored by v1 without feeds.
+  - An assessment then replaces a code finding's score with the v2 score, using the cached feeds.
+  - The score is recomputed on every analysis even when the assessment is unchanged, because feeds move independently.
+- **API and CLI:**
+  - `GET /api/v1/findings?sort=priority` returns findings by score, then severity;
+  - list items carry `priority_score`;
+  - the CLI adds `findings --sort priority`, and the list shows `[P2, possible]`;
+  - the `finding` Assessment block shows the tier.
+- **SARIF:** results carry `exploitability`, `reachability`, `priorityScore` and `tier`, and absent values are left
+  out. This applies to the server report and to the local scan.
+- **Local parity:** `scan --local` (engine `local.scan`) now runs the Python taint tracer and assesses every finding.
+  - Partial trees never conclude `unreachable`: the CLI's changed-files and staged modes, and server snapshots with
+    scope ≠ full. On such a tree the verdict is `unknown`, with the reason.
+  - The inputs hash now includes the file set and completeness, not just the commit.
+- **Acceptance:**
+  - Ranking: NDCG against the corpus labels' expected exploitability, with the 43 counted findings as one backlog, is
+    0.993 with v2 against 0.965 with v1. It is gated: v2 must not rank worse than v1 and may not drop more than 0.01.
+  - The guardrail tests above.
+  - Backend integration tests: v2 priority stored, sort order, the 400 on an unknown sort, SARIF properties, and the
+    partial-upload demotion.
+- **Deviations:**
+  - The ranking acceptance in §7 asks for agreement with expert ranks, which do not exist. The corpus labels stand in.
+  - The `unknown` weight is 0.65 rather than the 0.6 in §3.2. With 0.6 the "unknown ≥ possible" guardrail fails by
+    construction.
+  - Local scans carry no tier, because tiers need the threat feeds, which live on the server.
+
+### SI-S5: correlation and attack graphs (done)
+
+- **Engine `graph_model/`** (C8):
+  - Declarative rules in `rules.json` (`attack-rules@v1`):
+    - `grants`: weakness family → capability;
+    - `requires`: a committed secret or signing key is exposed by `read_file` or `exec_code`, never reached directly
+      from an entry;
+    - `derives`: capability → capability;
+    - `accesses`: capability → asset;
+    - `techniques`: the MITRE techniques of attack-path validation steps that prove a capability;
+    - a `signing` name pattern.
+  - `build()` makes entry, weakness, capability and asset nodes. Its edges are reaches, exploits, enables, derives,
+    accesses and corroborates, and each carries `evidence` or `inferred` + `reason`.
+  - Path search runs a Dijkstra from each capability (fewest inferred steps, then fewest steps) and keeps the best
+    path per entry and asset. It keeps the top 50, ordered by proven, then severity, then weakest step, then length.
+    A path whose weaknesses strictly contain a shorter path's to the same asset is dropped.
+  - `root_causes()` groups findings that share a sink location: it references them and never merges them.
+- **Backend `services/graph_service.py`** (C7 + persistence), migration 13: `attack_graphs`, `asset_repositories`
+  and `finding_links`.
+  - Correlation needs an owner/admin-set asset ↔ repository link (`PUT /api/v1/assets/{id}/repositories`, audited).
+    It matches a web finding to a code taint finding by class, route and traced parameter. Taint findings now record
+    `params`; older findings are parsed from their description.
+  - A confirmed web finding gives its code finding runtime proof:
+    - a new assessment version, with the table re-run and `exploit-table@v1#1` → `proven`;
+    - `base_inputs_hash` keeps a re-analysis of the same tree from dropping it.
+  - Each project's graph is built from:
+    - its open code findings and their latest assessments;
+    - the linked assets' open web findings;
+    - the links;
+    - what the latest attack-path validation of those scans proved (harvested secret names are matched to the
+      committed secret's line).
+  - The graph is persisted when its content changes. Every assessed code finding gets the path term of the best path
+    it is on (`assessment_service.reprioritize`).
+  - The refresh runs after code analyses, web scans, attack-path validation and link changes, and never fails any of
+    them.
+- **API:**
+  - `GET /api/v1/projects/{id}/attack-graph`;
+  - `GET /api/v1/attack-paths/{id}`, with each edge's evidence;
+  - `GET|PUT /api/v1/assets/{id}/repositories`;
+  - capability `intel.attack_graph` (Professional and up);
+  - `/api/graph` (`graph.py`) adds the persisted code paths (`code_paths`).
+- **CLI:** `cataphract paths [ID]`.
+- **Acceptance:**
+  - C8 (b): every edge has evidence or an inferred reason (engine and API tests).
+  - C8 (c): no path is proven unless every step is.
+  - C8 (d): the chain_lab canonical path (traversal → committed `JWT_SECRET` → forged admin token → admin function)
+    is one path. It is a `hypothesis` (high) before attack-path validation and `proven` (critical) after it. This is
+    shown in the engine and also end to end, from a linked asset through the API to `/api/graph`.
+  - C8 (e): 5 296 nodes and 11 215 edges in 0.05 s (target ≤ 2 s).
+  - C7 (b): zero links without an association (tested).
+  - C7 (c): groups reference findings.
+  - Tenancy 404, plan 402, a role 403 on `PUT`, fault injection, deletion, and a CLI end-to-end test.
+- **Deviations:**
+  - The design planned to port `chains.py`'s 17 web rules to graph rules and wrap them. Instead `chains.py` is kept
+    as it is: the web scan's chain correlation, whose tests pass unchanged. The graph adds code and cross-source
+    rules beside it. Porting the web rules is left as SI+1 work, because their inputs (crawl pages, forms, headers)
+    are not graph nodes.
+  - C7 (a), 85 % of confirmed lab findings linked, needs live web scans of the labs, so it is not measured offline.
+    Correlation is covered by tests of the matcher and the end-to-end link.
+  - Dep ↔ code symbol reachability is not added here: it is C3's existing import reachability, already in the v1
+    priority as "package is imported".
+  - There is no `GET /assets/{id}/attack-graph`: the scope is the project, and an asset's paths are in the graphs of
+    its linked projects.
+- **Known limits:**
+  - A runtime proof is not withdrawn when the web finding is later fixed. The next analysis of a changed tree drops it.
+  - Paths start at code routes or scanned URLs; entry points the tracer cannot see are absent.
+
+### SI-S6: JavaScript/TypeScript frontend (done)
+
+- **Engine `jsindex.py`**, using tree-sitter (optional: the engine's `js` extra):
+  - **Routes:** Express and Koa `app|router.<method>('/p', mw…, handler)`, with the handler inline, named in the same
+    file, or wrapped (`asyncHandler(…)`); Next.js `pages/api/**` default exports, with `[id]` → `<id>`.
+  - **Access:** auth middleware, matched by the model's pattern, on the route or applied earlier with
+    `app.use([prefix,] mw)`, makes the route `authenticated`, with the middleware as the guard.
+  - **Taint:** inside each handler, in source order, from `req.query|body|params|cookies|headers|files` (Koa:
+    `ctx.query`, `ctx.request.body`, …), including destructuring.
+    - It flows through declarations, assignments, template strings, concatenation, string methods and calls.
+    - `parseInt`/`Number` clean it for every class; class sanitizers (`escapeHtml`, `path.basename`, `mysql.escape`)
+      clean it for their own class.
+    - The value a sink returns (query rows, a fetched page) is not tainted.
+    - One level into same-file helpers that receive tainted arguments (`via_call`).
+  - **Sinks:** by class (sqli, nosqli, cmdi, code, xss, path, redirect, ssrf), first argument only, so a
+    parameterised `db.query(sql, [id])` is not a finding. Also `ctx.body =` and `.innerHTML =` assignments, and
+    `new Function(…)`.
+  - The model is data, `models/javascript.json`: JSON, like the Python model, rather than the YAML in §3.2.
+  - Hits are `SinkHit`s, so findings, fingerprints, evidence, assessments, priority and attack graphs are shared with
+    Python. The server's `CodeIntel` and the CLI's local scan both run it.
+- **JS reachability** (`Assessor._js_reach`):
+  - a finding inside a route handler is `reachable_public` or `reachable_authenticated`, with entry-point and guard
+    evidence verified against the tree;
+  - test paths are `test_only`;
+  - anything else is `unknown` (there is no JS call graph).
+- **Rule fix:** `path-from-request` no longer fires when the file name is wrapped in `basename(…)`. `ENGINE_VERSION`
+  is now 0.1.2, because findings changed.
+- **Corpus:** nine JS/TS twins (vulnerable and fixed):
+  - Express sqli, cmdi, xss, path, redirect and ssrf (axios);
+  - a sqli through a helper function;
+  - an authenticated Koa sqli;
+  - a TypeScript Next.js API route xss.
+- **Acceptance:**
+  - JS subset: 100 % recall and 100 % precision on 9 labels, against Python's 70.2 % and 95.3 %. It is gated at −10
+    points from Python.
+  - Every JS exploitability verdict matches its label, including `possible` for the authenticated Koa route.
+  - Ranking NDCG with v2 is 0.994, against 0.970 with v1.
+  - Determinism: the JS hits are in the benchmark hash, and there is an engine test.
+- **Deviations:**
+  - Semgrep findings are not yet turned into corroborating evidence. Semgrep is not available in CI or this
+    environment, so it could not be measured.
+  - The JS corpus is our own twins. NodeGoat and Juice Shop belong in the nightly external-corpora job, which does not
+    gate.
+- **Known limits:**
+  - There is no cross-file JS data flow: routers mounted from another module are seen, but a helper imported from
+    another file is not followed.
+  - Validation guards (`if (!/^\d+$/.test(id)) return`) are not modelled.
+  - The xss sink assumes `res.send` of a string is HTML.
+
+### SI-S7: reasoner and hardening (done, mocked model)
+
+- **Shared citations:** `backend/app/citations.py`.
+  - `excerpt_matches` is the code-citation check that remediation's `_citation_ok` now calls.
+  - `evidence_ok` accepts a citation only if every cited ID is verified evidence of this finding.
+- **`services/reasoning_service.py`** (C10) and migration 14 (`finding_reasoning`).
+  - It handles four bounded tasks (explain, adjudicate, missing, hypotheses) with one strict output tool, using
+    `remediation/llm.run_agent` and `Budget`.
+  - `sanitize()` keeps only:
+    - explanation sentences with verified citations;
+    - adjudications that cite verified evidence, stored as `proposed` and never applied;
+    - at most 5 questions;
+    - hypotheses between known capabilities, `inferred` and `produced_by: llm`.
+  - It writes only `finding_reasoning` rows.
+  - Opt-in per request (`POST /api/v1/findings/{id}/reasoning`, 202; `GET` lists runs and the budget), gated by
+    `intel.ai_reasoning` (Professional and up).
+  - The monthly token budget per org lives in `usage`, as `ai.tokens`. The per-run cap is 60 k, and requests past the
+    monthly budget get 429.
+  - Runs execute on workers (task kind `si_reasoning`, with lost-task recovery). A missing model or an error is
+    recorded as `failed` and never raised.
+- **Docs:** `docs/security-intelligence.md`, published on the docs site.
+- **Acceptance** (`backend/tests/test_reasoning.py`, with a mocked model):
+  - (a) Uncited and fabricated sentences are dropped (2 of 3 in the hostile case).
+  - (b) and (e): a hostile model, on a repository whose comment tells the model to mark the finding theoretical and
+    close it, changes nothing. Status, exploitability, tier, score, assessment version, confidence and evidence are
+    unchanged.
+  - (c) The budget returns 429 when used up, and usage is charged.
+  - (d) On the eval set of citation cases, 0 fabricated, unverified, case-changed or padded citations are accepted.
+  - Tenancy 404, plan 402, a bad task 400, and an unavailable model recorded as failed.
+- **Deviations and open items:**
+  - No live check with a real key: §10 decision 5 leaves it open. It is recorded here instead of in
+    `DEVELOPMENT_STATUS.md` because it has not been run.
+  - The ≥ 90 % adjudication agreement in (d) needs a real model on a labelled set; only the citation half is tested.
+  - Accepting a proposed sanitizer into the model is a manual edit of `models/*.json`. There is no acceptance
+    endpoint yet.
+  - Console views for assessments, attack paths and reasoning are not built. The API and CLI cover them.

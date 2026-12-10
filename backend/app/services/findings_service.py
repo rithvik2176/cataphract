@@ -88,11 +88,20 @@ def _offset(cursor: Optional[str]) -> int:
         raise HTTPException(400, "Invalid cursor")
 
 
-def public(row: Dict, full: bool = False, strip_trace: bool = False) -> Dict:
+EXPLOITABILITY = ("proven", "likely", "possible", "theoretical", "unknown")
+# priority: the v2 score (SI-S4) where a finding has one; unscored findings follow, most severe first.
+SORTS = {"severity": "sev_rank, last_seen DESC, id",
+         "priority": "COALESCE(priority_score, -1) DESC, sev_rank, last_seen DESC, id"}
+
+
+def public(row: Dict, full: bool = False, strip_trace: bool = False, assessed: bool = False) -> Dict:
     out = {"id": row["id"], "source": row["source"], "project": row["repo_id"], "asset": row["asset"], "check_id": row["check_id"],
            "engine": row["engine"], "title": row["title"], "severity": row["severity"], "confidence": row["confidence"],
            "status": row["status"], "tier": row["tier"], "location": store.jload(row["location"], {}),
            "first_seen": row["first_seen"], "last_seen": row["last_seen"], "fixed_at": row["fixed_at"]}
+    if assessed:
+        out["exploitability"] = row.get("exploitability")
+    out["priority_score"] = row.get("priority_score")
     if full:
         d = store.jload(row["detail"], {}) or {}
         if strip_trace:
@@ -104,9 +113,20 @@ def public(row: Dict, full: bool = False, strip_trace: bool = False) -> Dict:
 
 
 def list_findings(org_id: str, project: Optional[str] = None, status: str = "open", min_severity: Optional[str] = None,
-                  source: Optional[str] = None, limit: int = 50, cursor: Optional[str] = None) -> Dict:
+                  source: Optional[str] = None, limit: int = 50, cursor: Optional[str] = None,
+                  exploitability: Optional[str] = None, sort: str = "severity") -> Dict:
     hidden, no_iac, _ = _hidden(org_id)
+    assessed = entitlements.has(org_id, "intel.reachability")
     where, args = ["org_id=?"], [org_id]
+    if exploitability:
+        wanted = [v.strip() for v in exploitability.split(",") if v.strip()]
+        if not wanted or any(v not in EXPLOITABILITY for v in wanted):
+            raise HTTPException(400, "exploitability must be a comma-separated list of " + ", ".join(EXPLOITABILITY))
+        if not assessed:
+            raise HTTPException(402, "Filtering by exploitability needs assessments, which are not included in your plan. "
+                                     "See Settings → Plan & usage.")
+        where.append(f"exploitability IN ({','.join('?' * len(wanted))})")
+        args += wanted
     if project:
         where.append("repo_id=?")
         args.append(project[:40])
@@ -132,10 +152,12 @@ def list_findings(org_id: str, project: Optional[str] = None, status: str = "ope
         where.append("NOT (source='code' AND COALESCE(engine,'')='iac')")
     limit = max(1, min(int(limit), 200))
     off = _offset(cursor)
-    rows = store.q(f"SELECT * FROM findings WHERE {' AND '.join(where)} ORDER BY sev_rank, last_seen DESC, id LIMIT ? OFFSET ?",
+    if sort not in SORTS:
+        raise HTTPException(400, "sort must be " + " or ".join(SORTS))
+    rows = store.q(f"SELECT * FROM findings WHERE {' AND '.join(where)} ORDER BY {SORTS[sort]} LIMIT ? OFFSET ?",
                    (*args, limit + 1, off))
     more = len(rows) > limit
-    return {"findings": [public(r) for r in rows[:limit]], "next_cursor": _cursor(off + limit) if more else None,
+    return {"findings": [public(r, assessed=assessed) for r in rows[:limit]], "next_cursor": _cursor(off + limit) if more else None,
             "hidden_by_plan": hidden + (["iac"] if no_iac else [])}
 
 
@@ -174,7 +196,10 @@ def get(org_id: str, ident: str) -> Dict:
     hidden, no_iac, no_trace = _hidden(org_id)
     if row["source"] in hidden or (no_iac and row["source"] == "code" and row["engine"] == "iac"):
         raise HTTPException(402, "This finding's source is not included in your plan. See Settings → Plan & usage.")
-    out = public(row, full=True, strip_trace=no_trace and row["source"] == "code")
+    out = public(row, full=True, strip_trace=no_trace and row["source"] == "code", assessed=entitlements.has(org_id, "intel.reachability"))
+    if "exploitability" in out:
+        from . import assessment_service
+        out["assessment"] = assessment_service.summary_for(org_id, row["id"])
     if row["repo_id"]:
         r = store.q("SELECT full_name FROM repositories WHERE id=? AND org_id=?", (row["repo_id"], org_id), one=True)
         out["project_name"] = r["full_name"] if r else None

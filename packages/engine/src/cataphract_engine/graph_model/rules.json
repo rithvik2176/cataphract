@@ -1,0 +1,152 @@
+{
+  "version": "attack-rules@v1",
+  "about": "Declarative attack-graph rules (design section 3.2 C8). grants: what exploiting a weakness of a family gives an attacker. requires: the capabilities that put a weakness that no entry reaches within an attacker's grasp (a committed secret is read through a file read or code execution). derives: what one capability gives with no further weakness. accesses: the sensitive assets a capability reaches. techniques: the MITRE ATT&CK techniques of attack-path validation (pentest) steps that prove a capability.",
+  "grants": {
+    "sqli": [
+      "sql_read"
+    ],
+    "nosqli": [
+      "sql_read"
+    ],
+    "ldap": [
+      "sql_read"
+    ],
+    "cmdi": [
+      "exec_code"
+    ],
+    "code": [
+      "exec_code"
+    ],
+    "ssti": [
+      "exec_code"
+    ],
+    "deser": [
+      "exec_code"
+    ],
+    "deserialization": [
+      "exec_code"
+    ],
+    "llm": [
+      "exec_code"
+    ],
+    "path": [
+      "read_file"
+    ],
+    "xxe": [
+      "read_file"
+    ],
+    "ssrf": [
+      "ssrf"
+    ],
+    "secrets": [
+      "read_secret"
+    ],
+    "session": [
+      "forge_session"
+    ],
+    "jwt": [
+      "forge_session"
+    ],
+    "authz": [
+      "act_as_user"
+    ],
+    "bola": [
+      "act_as_user"
+    ],
+    "idor": [
+      "act_as_user"
+    ],
+    "auth": [
+      "act_as_user"
+    ],
+    "mass_assignment": [
+      "act_as_admin"
+    ],
+    "xss": [
+      "act_as_user"
+    ],
+    "debug": [
+      "exec_code"
+    ]
+  },
+  "requires": {
+    "secrets": [
+      "read_file",
+      "exec_code"
+    ],
+    "session": [
+      "read_file",
+      "exec_code"
+    ]
+  },
+  "derives": [
+    {
+      "from": "exec_code",
+      "to": "read_file",
+      "reason": "code execution reads any file the process can read"
+    },
+    {
+      "from": "exec_code",
+      "to": "read_secret",
+      "reason": "code execution reads the process environment and configuration"
+    },
+    {
+      "from": "forge_session",
+      "to": "act_as_admin",
+      "reason": "a forged token can claim any role the application trusts"
+    },
+    {
+      "from": "ssrf",
+      "to": "cloud_credentials",
+      "reason": "an SSRF that reaches the instance metadata service returns the role's credentials"
+    }
+  ],
+  "accesses": {
+    "sql_read": [
+      "database"
+    ],
+    "read_secret": [
+      "secret_store"
+    ],
+    "read_file": [
+      "filesystem"
+    ],
+    "exec_code": [
+      "host"
+    ],
+    "act_as_admin": [
+      "admin_function"
+    ],
+    "act_as_user": [
+      "user_data"
+    ],
+    "cloud_credentials": [
+      "cloud_account"
+    ]
+  },
+  "asset_severity": {
+    "host": "critical",
+    "admin_function": "critical",
+    "cloud_account": "critical",
+    "database": "high",
+    "secret_store": "high",
+    "user_data": "high",
+    "filesystem": "medium"
+  },
+  "techniques": {
+    "T1083": "read_file",
+    "T1552.001": "read_secret",
+    "T1606.001": "forge_session",
+    "T1078": "act_as_admin",
+    "T1213": "sql_read",
+    "T1059.004": "exec_code",
+    "T1552.005": "cloud_credentials"
+  },
+  "signing": {
+    "pattern": "jwt|sign|secret_key|session_secret|token_secret",
+    "grants": [
+      "forge_session"
+    ],
+    "about": "a secret whose name says it signs tokens also grants forge_session"
+  }
+}

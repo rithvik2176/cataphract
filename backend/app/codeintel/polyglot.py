@@ -26,13 +26,9 @@ _parsers: Dict[str, object] = {}
 
 
 def _parser(lang: str):
-    if lang in _parsers:
-        return _parsers[lang]
-    try:
-        from tree_sitter_language_pack import get_parser
-        _parsers[lang] = get_parser(lang)
-    except Exception:
-        _parsers[lang] = None
+    if lang not in _parsers:
+        from cataphract_engine.jsindex import load_parser      # handles tree-sitter-language-pack 1.x and 2.x
+        _parsers[lang] = load_parser(lang)
     return _parsers[lang]
 
 

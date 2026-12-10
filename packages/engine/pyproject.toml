@@ -15,6 +15,7 @@ dependencies = []
 
 [project.optional-dependencies]
 yaml = ["PyYAML>=6"]
+js = ["tree-sitter-language-pack>=0.6"]     # the JavaScript/TypeScript taint tracer (jsindex); optional
 test = ["pytest>=8"]
 
 [tool.setuptools.dynamic]
@@ -24,4 +25,4 @@ version = { attr = "cataphract_engine.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-cataphract_engine = ["models/*.json"]
+cataphract_engine = ["models/*.json", "exploit/*.json", "graph_model/*.json"]

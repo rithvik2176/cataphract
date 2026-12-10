@@ -1,0 +1,36 @@
+{
+  "language": "javascript",
+  "version": 1,
+  "about": "Framework model for the JavaScript/TypeScript taint tracer (jsindex, SI-S6): Express, Koa and Next.js API routes. Data, not code: route receivers, request sources, sanitizers, auth middleware and sinks by vulnerability class. Sink names are matched on the callee as written, with the handler's own request/response parameter names normalised to req/res; a name starting with '.' matches any receiver.",
+  "route_methods": ["get", "post", "put", "patch", "delete", "all", "use"],
+  "request_properties": ["query", "body", "params", "cookies", "headers", "files", "file"],
+  "koa_request_properties": ["query", "params", "headers", "cookies", "request.body", "request.query", "request.files"],
+  "auth_middleware": "(?i)auth|login|logged|session|passport\\.authenticate|jwt|verify(?:token|user)?|protect|requireUser|require(?:Admin|Role)|ensure|isAdmin|guard|permission",
+  "admin_middleware": "(?i)admin|role|permission|staff",
+  "sanitizers_all": ["parseInt", "parseFloat", "Number", "Boolean", "Math.floor", "Math.round", "uuid.validate", "validator.isInt", "validator.isUUID"],
+  "sanitizers": {
+    "xss": ["escape", "escapeHtml", "he.encode", "he.escape", "validator.escape", "encodeURIComponent", "DOMPurify.sanitize", "sanitizeHtml", "xss", "JSON.stringify"],
+    "path": ["path.basename", "basename", "sanitizeFilename", "sanitize"],
+    "cmdi": ["shellEscape", "shellescape", "quote"],
+    "redirect": ["isSafeUrl", "isRelativeUrl"],
+    "ssrf": ["isAllowedHost"],
+    "sqli": ["mysql.escape", "connection.escape", "pool.escape", "sqlstring.escape", "SqlString.escape", "pgFormat.literal"]
+  },
+  "sinks": {
+    "sqli": [".query", ".execute", ".raw", "sequelize.query", "knex.raw", ".$queryRawUnsafe", ".$executeRawUnsafe", ".unsafe"],
+    "nosqli": [".$where", ".mapReduce"],
+    "cmdi": ["exec", "execSync", "child_process.exec", "child_process.execSync", "cp.exec", "cp.execSync", "shelljs.exec", "shell.exec"],
+    "code": ["eval", "vm.runInNewContext", "vm.runInThisContext", "vm.runInContext"],
+    "xss": ["res.send", "res.write", "res.end"],
+    "path": ["fs.readFile", "fs.readFileSync", "fs.createReadStream", "fs.promises.readFile", "fsp.readFile", "res.sendFile", "res.download", "fs.writeFile", "fs.writeFileSync", "fs.unlink", "fs.unlinkSync"],
+    "redirect": ["res.redirect", "ctx.redirect"],
+    "ssrf": ["axios", "axios.get", "axios.post", "axios.request", "fetch", "got", "got.get", "request", "http.get", "https.get", "needle.get", "superagent.get"]
+  },
+  "assign_sinks": {
+    "xss": ["ctx.body", ".innerHTML", ".outerHTML"]
+  },
+  "constructor_sinks": {
+    "code": ["Function"]
+  },
+  "first_argument_only": ["sqli", "cmdi", "code", "xss", "path", "redirect", "ssrf"]
+}

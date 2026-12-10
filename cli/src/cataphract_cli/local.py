@@ -40,7 +40,7 @@ def run(root: Path, mode: str, base: Optional[str], exclude: Optional[List[str]]
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(data)
             written.append(path)
-        result = local.scan(tmp, only=sel.report if sel.report is not None else None)
+        result = local.scan(tmp, only=sel.report if sel.report is not None else None, complete=mode == "full")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     result.update({"scope": mode, "files_scanned": len(written), "engine_version": eng.ENGINE_VERSION, "local": True,
