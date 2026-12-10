@@ -9,7 +9,7 @@ python-multipart>=0.0.9
 anthropic>=2.0
 cryptography>=42
 pyjwt[crypto]>=2.8
-tree-sitter-language-pack>=0.7
+tree-sitter-language-pack>=0.7,<1.26  # 2.x dropped get_parser; CI matches the lock (1.25.2) so the SI benchmark sees the same grammars
 # Semgrep and Ruff are installed into a separate tools venv (.venv-tools) because
 # Semgrep pins OpenTelemetry versions that conflict with FastAPI. See run.ps1.
 dnspython>=2.6

@@ -1,5 +1,7 @@
 """JavaScript/TypeScript taint tracer (SI-S6): routes, middleware, sources, sanitizers, sinks, one level of helpers,
 Next.js API routes, and JS reachability in assessments."""
+import sys
+
 import pytest
 
 from cataphract_engine import jsindex
@@ -98,3 +100,21 @@ def test_deterministic_and_robust_to_bad_input():
     assert [h.to_dict() for h in jsindex.trace_all({"app.js": APP})] == [h.to_dict() for h in jsindex.trace_all({"app.js": APP})]
     assert jsindex.trace_all({"broken.js": "app.get('/x', (req, res) => { db.query(`${req.query.a}` "}) is not None
     assert jsindex.trace_all({"node_modules/x/index.js": APP}) == []
+
+
+def test_parser_loader_handles_language_pack_2(monkeypatch):
+    """tree-sitter-language-pack 2.x has no get_parser; the loader builds a Parser from get_language instead."""
+    import types
+    import tree_sitter
+    made = {}
+
+    class FakeParser:
+        def __init__(self, language):
+            made["language"] = language
+    fake = types.ModuleType("tree_sitter_language_pack")
+    fake.get_language = lambda name: f"lang:{name}"
+    monkeypatch.setitem(sys.modules, "tree_sitter_language_pack", fake)
+    monkeypatch.setattr(tree_sitter, "Parser", FakeParser)
+    assert isinstance(jsindex.load_parser("javascript"), FakeParser) and made["language"] == "lang:javascript"
+    fake.get_language = lambda name: (_ for _ in ()).throw(LookupError(name))
+    assert jsindex.load_parser("javascript") is None

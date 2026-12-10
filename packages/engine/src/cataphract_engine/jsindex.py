@@ -40,13 +40,22 @@ _parsers: Dict[str, object] = {}
 Taint = Tuple[frozenset, frozenset]      # (labels, classes it is sanitised for); None = clean
 
 
+def load_parser(lang: str):
+    """A tree-sitter parser from tree-sitter-language-pack: get_parser in 0.x/1.x; 2.x dropped it, so build one from
+    get_language there. None when the pack or the grammar is unavailable."""
+    try:
+        import tree_sitter_language_pack as tslp
+        if hasattr(tslp, "get_parser"):
+            return tslp.get_parser(lang)
+        from tree_sitter import Parser
+        return Parser(tslp.get_language(lang))
+    except Exception:
+        return None
+
+
 def _parser(lang: str):
     if lang not in _parsers:
-        try:
-            from tree_sitter_language_pack import get_parser
-            _parsers[lang] = get_parser(lang)
-        except Exception:
-            _parsers[lang] = None
+        _parsers[lang] = load_parser(lang)
     return _parsers[lang]
 
 
