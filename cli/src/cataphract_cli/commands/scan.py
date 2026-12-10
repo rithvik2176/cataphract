@@ -59,10 +59,12 @@ def gating(findings: List[Dict], scope: str) -> List[Dict]:
 @click.option("--wait-timeout", default=900, show_default=True, help="Seconds to wait before exiting with code 6.")
 @click.option("--format", "fmt", type=click.Choice(["table", "json", "sarif"]), default="table", show_default=True)
 @click.option("--output", type=click.Path(dir_okay=False, writable=True), help="Write the json or sarif result to this file.")
-@click.option("--local", is_flag=True, help="Scan on this machine only: no server, no sign-in, nothing uploaded (rules, secrets, IaC).")
+@click.option("--local", is_flag=True, help="Scan on this machine only: no server, no sign-in, nothing uploaded (rules, secrets, IaC, taint).")
+@click.option("--org-sanitizers", is_flag=True,
+              help="With --local: also apply the sanitizers your organization accepted (fetches their names; needs sign-in).")
 @click.option("--project", "project_flag", metavar="ID", help="Project ID (default: from the project file).")
 @click.pass_obj
-def scan(c, mode, base, fail_on, wait, wait_timeout, fmt, output, local, project_flag):
+def scan(c, mode, base, fail_on, wait, wait_timeout, fmt, output, local, org_sanitizers, project_flag):
     """Analyse the code in scope: on the server (uploading what the project's consent allows), or with --local on
     this machine only."""
     mode = mode or "changed"
@@ -70,8 +72,10 @@ def scan(c, mode, base, fail_on, wait, wait_timeout, fmt, output, local, project
         fmt = "json"
     if output and fmt == "table":
         raise CliError("--output needs --format json or sarif", USAGE)
+    if org_sanitizers and not local:
+        raise CliError("--org-sanitizers applies to --local scans (server scans always use them)", USAGE)
     if local:
-        return _local(c, mode, base, fail_on, fmt, output)
+        return _local(c, mode, base, fail_on, fmt, output, org_sanitizers)
     _, pdata, pid = current(c, project_flag=project_flag)
     root = safe_git.toplevel()
     api = c.api()
@@ -128,8 +132,17 @@ def scan(c, mode, base, fail_on, wait, wait_timeout, fmt, output, local, project
             raise SystemExit(FINDINGS)
 
 
-def _local(c, mode, base, fail_on, fmt, output):
-    """--local: the shared engine on this machine. Every finding counts for --fail-on (there is no server baseline)."""
+def org_model(c) -> dict:
+    """The organization's accepted sanitizers as engine model extensions: names only, read with the `read` scope."""
+    out: dict = {}
+    for i in c.api().get("/api/v1/model/sanitizers").get("items") or []:
+        out.setdefault(i["language"], {}).setdefault(i["vclass"], []).append(i["function"])
+    return out
+
+
+def _local(c, mode, base, fail_on, fmt, output, org_sanitizers=False):
+    """--local: the shared engine on this machine. Every finding counts for --fail-on (there is no server baseline).
+    With --org-sanitizers, the one request made is for the organization's accepted sanitizer names; no code is sent."""
     import json
 
     from .. import local as local_scan
@@ -138,7 +151,8 @@ def _local(c, mode, base, fail_on, fmt, output):
     root = safe_git.toplevel()
     pf = find_project_file()
     exclude = read_project(pf).get("exclude") if pf else None  # only narrows what is read; no server is contacted
-    res = local_scan.run(root, mode, base or detect(root)["default_branch"], exclude)
+    ext = org_model(c) if org_sanitizers else None
+    res = local_scan.run(root, mode, base or detect(root)["default_branch"], exclude, ext)
     sel = res.pop("_selection")
     findings = res["findings"]
     if fmt == "sarif":
@@ -150,7 +164,8 @@ def _local(c, mode, base, fail_on, fmt, output):
         for reason, paths in sorted(sel.skipped.items()):
             click.echo(f"  skipped {len(paths)} {reason}: {', '.join(paths[:3])}{' ...' if len(paths) > 3 else ''}", err=True)
         click.echo(f"Local scan ({mode}, engine {res['engine_version']}): {res['files_scanned']} file(s), "
-                   f"{len(findings)} finding(s). Rules, secrets and IaC only; `cataphract scan` adds taint analysis on the server.")
+                   f"{len(findings)} finding(s)."
+                   + (f" Applied {len(res['model_extensions'])} accepted sanitizer(s)." if res.get("model_extensions") else ""))
         for f in findings:
             click.echo(finding_line(f))
     if fail_on != "none":

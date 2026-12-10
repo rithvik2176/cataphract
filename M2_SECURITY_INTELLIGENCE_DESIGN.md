@@ -1039,5 +1039,7 @@ drop by more than 1 pp, determinism). The full corpus runs nightly on `main`, an
 - **Console:** the repository's code-security card shows each finding's tier and exploitability, and the expanded
   finding shows its assessment (verdict and rule, reachability and guards, both confidences, explanation, what would
   settle it), AI reasoning on request, and Accept as sanitizer. Checked in the browser against a local server.
-- **Still open:** a live model check and the adjudication-agreement measurement; accepted sanitizers are not applied
-  to `scan --local`.
+- **Local parity:** `cataphract scan --local --org-sanitizers` fetches the org's accepted sanitizer names (the only
+  request it makes; no code is sent) and applies them with the same `model_ext`. Without the flag a local scan stays
+  fully offline and uses the shipped model. Tested in the CLI suite and end to end against the server.
+- **Still open:** a live model check and the adjudication-agreement measurement.

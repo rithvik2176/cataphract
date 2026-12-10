@@ -86,7 +86,11 @@ shows exactly what will be uploaded and records your organization's consent on t
 </tr>
 <tr>
 <td><code>cataphract scan --staged --local</code></td>
-<td>On this machine only: rules, secrets, infrastructure checks, Python data flow and assessments; nothing uploaded, no sign-in</td>
+<td>On this machine only: rules, secrets, infrastructure checks, Python and JavaScript data flow and assessments; nothing uploaded, no sign-in</td>
+</tr>
+<tr>
+<td><code>cataphract scan --local --org-sanitizers</code></td>
+<td>The same, also applying the sanitizers your organization accepted (fetches their names; needs sign-in)</td>
 </tr>
 <tr>
 <td><code>cataphract hook install</code></td>

@@ -726,5 +726,5 @@ sections 6, 7 and 11. User documentation: `docs/security-intelligence.md`.
 | Console views | Implemented | assessment, AI reasoning and acceptance in the repository's code-security card (`frontend/codescan.js`); code attack paths in the attack graph view |
 
 - Not done: the ≥ 90 % adjudication agreement check (needs a real model and a labelled set), Semgrep findings as
-  corroborating evidence, cross-file JavaScript data flow, and applying accepted sanitizers to `scan --local` (the CLI
-  uses the shipped model only, so a local scan can still report a flow the server no longer does).
+  corroborating evidence, and cross-file JavaScript data flow. `scan --local` applies accepted sanitizers only with
+  `--org-sanitizers` (opt-in, because it contacts the server for their names).

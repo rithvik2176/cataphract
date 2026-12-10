@@ -212,3 +212,21 @@ def test_local_and_server_scans_report_the_same_fingerprints(env, repo):
     assert len(shared) >= 2 and shared <= {f["fingerprint"] for f in local}  # the secret and the JWT rule at least
     assert {f["fingerprint"] for f in local} - shared <= {f["fingerprint"] for f in local
                                                           if (f["file"], f["line"]) in {(s["file"], s["line"]) for s in server}}
+
+
+def test_local_scan_applies_the_orgs_accepted_sanitizers_on_request(env, repo):
+    """`scan --local --org-sanitizers` fetches the accepted sanitizer names from the real server and the local engine
+    applies them; without the flag nothing is fetched and the flow is reported."""
+    import time
+    assert run("project", "init", "--yes").exit_code == 0
+    store.x("""INSERT INTO model_extensions (id, org_id, language, vclass, function, status, accepted_by, created)
+               VALUES (?,?,?,?,?,?,?,?)""", ("mx_e2e", env["org"], "python", "sqli", "clean_input", "accepted", None, time.time()))
+    cleaned = VULN.replace('name = request.args.get("name")', 'name = clean_input(request.args.get("name"))')
+    assert cleaned != VULN
+    (repo / "cleaned.py").write_text(cleaned)
+    git(repo, "add", "cleaned.py")
+    taint = lambda r: [f for f in json.loads(r.output)["findings"] if f.get("rule") == "taint-sqli" and f["file"] == "cleaned.py"]  # noqa: E731
+    assert taint(run("scan", "--staged", "--local", "--fail-on", "none", "--format", "json"))
+    r = run("scan", "--staged", "--local", "--org-sanitizers", "--fail-on", "none", "--format", "json")
+    assert r.exit_code == 0, r.output
+    assert not taint(r) and json.loads(r.output)["model_extensions"][0]["function"] == "clean_input"

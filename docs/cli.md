@@ -46,7 +46,8 @@ A file in the repository can never grant or widen consent. Untracked files are n
 | `cataphract scan` | Files changed since the default branch; fails (exit 1) on new findings at or above `--fail-on` (default `high`) |
 | `cataphract scan --staged` | Exactly what `git commit` would record |
 | `cataphract scan --full` | Every tracked file (consent `full`) |
-| `cataphract scan --staged --local` | On this machine only: rules, secrets, infrastructure checks, Python data flow and assessments; nothing uploaded, no sign-in |
+| `cataphract scan --staged --local` | On this machine only: rules, secrets, infrastructure checks, Python and JavaScript data flow and assessments; nothing uploaded, no sign-in |
+| `cataphract scan --local --org-sanitizers` | The same, also applying the sanitizers your organization accepted (fetches their names; needs sign-in) |
 | `cataphract hook install` | A git pre-commit hook running the local scan |
 
 `--format sarif --output results.sarif` feeds code-scanning dashboards. The local scan uses the same engine as the
