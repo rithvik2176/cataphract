@@ -83,6 +83,12 @@ def test_an_internal_address_is_refused(monkeypatch):
         providers.gitlab_project(f"https://{HOST}", "a/b", "tok")
 
 
+@pytest.mark.parametrize("host", ["gitlab.customer.test.", "gitláb.test", "gitlab%2ecustomer.test", ""])
+def test_names_curl_would_rewrite_are_refused(host):
+    with pytest.raises(gitops.GitError):
+        gitops.pinned(host, 443, ["8.8.8.8"])
+
+
 def test_old_git_is_refused_rather_than_left_unpinned(monkeypatch):
     gitops._require_pinning.cache_clear()
     monkeypatch.setattr(gitops, "run", lambda *a, **k: type("R", (), {"stdout": "git version 2.30.2"}))

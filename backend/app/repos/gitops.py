@@ -69,6 +69,10 @@ def pinned(host: str, port: int, ips: List[str]) -> Dict[str, str]:
     """Config that makes git connect to these already checked addresses only, and follow no redirect: a customer-chosen
     server must not be able to point git (and the token it sends) at another host after the check."""
     _require_pinning()
+    # curl rewrites other spellings (trailing dot, non-ASCII, percent-encoding) before it looks for the pinned entry. It
+    # would not find it, and would quietly resolve the name again.
+    if not re.fullmatch(r"[a-z0-9_-]+(\.[a-z0-9_-]+)*|[0-9a-f:.]+:[0-9a-f:.]*", host):
+        raise GitError("Write the git server's host name in plain form, such as gitlab.example.com")
     addresses = ",".join(f"[{ip}]" if ":" in ip else ip for ip in ips)
     return {"http.curloptResolve": f"{host}:{port}:{addresses}", "http.followRedirects": "false"}
 
