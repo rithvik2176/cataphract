@@ -61,6 +61,12 @@ def web_node(monkeypatch):
     monkeypatch.setattr(config, "ROLE", "api")   # jobs are queued, never run: a sweep must not start real work
     store.init()
     taskqueue.init()
+    yield
+    # The suite shares one database: leave no queued work or due records behind for another test's scheduler to find.
+    marks = [f"{m} org" for m in (MARK, "ATTACKER", "CONTROL", "MAP")]
+    orgs = f"(SELECT id FROM orgs WHERE name IN ({','.join('?' * len(marks))}))"
+    for table in ("finding_tickets", "tasks", "monitors", "asm_domains", "agent_runs", "pentests", "sessions"):
+        store.x(f"DELETE FROM {table} WHERE org_id IN {orgs}", tuple(marks))
 
 
 # ------------------------------------------------------------------ two organizations with one of everything
