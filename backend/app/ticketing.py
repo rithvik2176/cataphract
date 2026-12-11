@@ -8,6 +8,7 @@ on the live target does that (verify.py), which the finding drawer offers.
 from __future__ import annotations
 
 import json
+import logging
 import time
 from typing import Dict, List, Optional
 from urllib.parse import urlsplit
@@ -16,6 +17,8 @@ import httpx
 from fastapi import HTTPException
 
 from . import config, security, store
+
+log = logging.getLogger("cataphract.ticketing")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS ticket_integrations (
@@ -195,13 +198,17 @@ async def sync_due(client: Optional[httpx.AsyncClient] = None, min_age_s: int = 
     client = client or _client()
     n = 0
     try:
-        for t in store.q("SELECT * FROM finding_tickets WHERE status<>'done' AND (synced IS NULL OR synced < ?) LIMIT 50",
+        for t in store.q("SELECT * FROM finding_tickets WHERE status<>'done' AND (synced IS NULL OR synced < ?) "
+                         "ORDER BY COALESCE(synced, 0), created LIMIT 50",
                          (time.time() - min_age_s,)):
+            # Marked as checked first, whatever happens next: a ticket that can never be read (deleted, access revoked)
+            # must go to the back of the queue, not hold a place in every batch.
+            store.x("UPDATE finding_tickets SET synced=? WHERE id=?", (time.time(), t["id"]))
             try:
                 if await sync_one(t, client):
                     n += 1
-            except (httpx.HTTPError, TicketError, HTTPException, ValueError, KeyError):
-                store.x("UPDATE finding_tickets SET synced=? WHERE id=?", (time.time(), t["id"]))
+            except (httpx.HTTPError, TicketError, HTTPException, ValueError, KeyError) as e:
+                log.info("ticket %s could not be checked: %s", t["id"], type(e).__name__)
     finally:
         if own:
             await client.aclose()

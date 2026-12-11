@@ -84,6 +84,23 @@ def test_create_and_sync_on_all_three(org):
     assert st == {"github": "done", "jira": "done", "linear": "in_progress"}
 
 
+def test_tickets_that_cannot_be_read_do_not_starve_the_others(org):
+    """More unreadable tickets than fit in one batch: the readable one still gets its turn in the next."""
+    def handler(req):
+        return httpx.Response(404 if "/gone/" in req.url.path else 200, json={"state": "closed"})
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    store.x("UPDATE finding_tickets SET synced=? WHERE org_id<>?", (time.time(), org))
+    gone = asyncio.run(ticketing.connect(org, "github", "gone", {"repo": "acme/gone"}, "t"))
+    good = asyncio.run(ticketing.connect(org, "github", "good", {"repo": "acme/shop"}, "t"))
+    for i in range(61):
+        store.x("INSERT INTO finding_tickets (id, org_id, integration_id, scan_id, finding_id, fingerprint, provider, external_id, url, status, created) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?)", (store.new_id("tkt"), org, (good if i == 60 else gone)["id"], "s", "f", f"fp{i}", "github", str(i), "u",
+                                                  "open", 1000.0 + i))
+    assert asyncio.run(ticketing.sync_due(client)) == 0
+    assert asyncio.run(ticketing.sync_due(client)) == 1
+    assert ticketing.for_finding(org, "fp60")[0]["status"] == "done"
+
+
 def test_status_normalization():
     assert ticketing.normalize("github", "closed") == "done" and ticketing.normalize("github", "open") == "open"
     assert ticketing.normalize("jira", "new") == "open" and ticketing.normalize("linear", "canceled") == "done"
