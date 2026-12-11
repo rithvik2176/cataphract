@@ -104,3 +104,98 @@ def test_cross_file_findings_assess_with_the_routes_access():
     reach = assess_findings(fs, TREE, None)[0]["assessment"]["reachability"]
     assert reach["verdict"] == "reachable_authenticated" and reach["function"] == "users.show"
     assert [g["name"] for g in reach["guards"]] == ["requireAuth"]
+
+
+def test_mounted_routers_get_the_mount_prefix_and_middleware():
+    tree = {
+        "server.js": '''const express = require("express");
+const api = require("./routes");
+const { requireAuth } = require("./auth");
+const app = express();
+const local = express.Router();
+local.get("/ping", (req, res) => res.send("ok"));
+app.use("/health", local);
+app.use("/public", require("./routes/public"));
+app.use(requireAuth);
+app.use("/api", api);
+''',
+        "routes/index.js": '''import { Router } from "express";
+import orders from "./orders";
+const router = Router();
+router.use("/orders", orders);
+export default router;
+''',
+        "routes/orders.js": '''const express = require("express");
+const router = express.Router();
+router.get("/:id", (req, res) => db.query("SELECT * FROM orders WHERE id = " + req.params.id));
+router.get("/", (req, res) => res.json([]));
+module.exports = router;
+''',
+        "routes/public.js": '''const router = require("express").Router();
+router.get("/search", (req, res) => res.send("<p>" + req.query.q + "</p>"));
+module.exports = router;
+''',
+        "auth.js": "exports.requireAuth = (req, res, next) => next();\n",
+    }
+    rs = {r["path"]: r["entry"]["access"] for r in jsindex.routes(tree)}
+    assert rs == {"/health/ping": "public", "/public/search": "public",
+                  "/api/orders/:id": "authenticated", "/api/orders": "authenticated"}
+    hs = {h.file: h for h in jsindex.trace_all(tree)}
+    assert hs["routes/orders.js"].route["path"] == "/api/orders/:id"
+    assert hs["routes/orders.js"].route["entry"]["access"] == "authenticated"
+    assert hs["routes/public.js"].route["entry"]["access"] == "public"
+
+
+def test_a_router_mounted_twice_is_two_routes_and_mount_cycles_end():
+    tree = {"app.js": '''const app = require("express")();
+const r = require("./r");
+const { requireAuth } = require("./auth");
+app.use("/v1", r);
+app.use("/v2", requireAuth, r);
+''',
+            "r.js": 'const r = require("express").Router();\nr.get("/x", (req, res) => res.send(1));\nr.use("/loop", r);\nmodule.exports = r;\n',
+            "auth.js": "exports.requireAuth = (req, res, next) => next();\n"}
+    rs = sorted((r["path"], r["entry"]["access"]) for r in jsindex.routes(tree))
+    assert rs == [("/v1/x", "public"), ("/v2/x", "authenticated")]
+
+
+def test_methods_of_exported_instances_objects_and_classes_are_followed():
+    tree = {
+        "app.js": '''const express = require("express");
+const controller = require("./controller");
+const app = express();
+app.get("/a", controller.show.bind(controller));
+app.get("/b", controller.list);
+''',
+        "controller.js": '''const users = require("./users");
+import { Audit } from "./audit";
+class UserController {
+  async show(req, res) { return this.lookup(req.params.id); }
+  lookup(id) { return users.find(id); }
+  list = async (req, res) => { Audit.record(req.query.who); };
+}
+module.exports = new UserController();
+''',
+        "users.js": '''const repo = { find(id) { return db.query("SELECT * FROM users WHERE id = " + id); } };
+module.exports = repo;
+''',
+        "audit.js": '''export class Audit {
+  static record(who) { db.query(`INSERT INTO audit VALUES ('${who}')`); }
+}
+''',
+    }
+    hs = sorted((h.file, h.route["path"]) for h in jsindex.trace_all(tree))
+    assert hs == [("audit.js", "/b"), ("users.js", "/a")]
+    rs = sorted(r["path"] for r in jsindex.routes(tree))
+    assert rs == ["/a", "/b"]
+
+
+def test_a_local_service_object_and_its_safe_twin():
+    vuln = '''const { exec, execFile } = require("child_process");
+const app = require("express")();
+const svc = { run(cmd) { exec("tar " + cmd); } };
+app.post("/x", (req, res) => svc.run(req.body.f));
+'''
+    assert [h.vclass for h in jsindex.trace_all({"a.js": vuln})] == ["cmdi"]
+    safe = vuln.replace('exec("tar " + cmd)', 'execFile("tar", [cmd])')
+    assert jsindex.trace_all({"a.js": safe}) == []

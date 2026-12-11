@@ -16,7 +16,7 @@ A code finding is assessed when its code is analysed: on the server, or on your 
 
 | Part | What it says |
 |---|---|
-| Reachability | `reachable_public`, `reachable_authenticated`, `reachable_internal`, `test_only`, `unreachable` or `unknown`. A reachable verdict has a witness: the route that runs the code, with any login or role checks on the way. Python call graphs are followed across files. JavaScript and TypeScript findings are reachable through the Express, Koa or Next.js route whose handler reaches them, including through controllers and services in other files (up to two calls deep) |
+| Reachability | `reachable_public`, `reachable_authenticated`, `reachable_internal`, `test_only`, `unreachable` or `unknown`. A reachable verdict has a witness: the route that runs the code, with any login or role checks on the way. Python call graphs are followed across files. JavaScript and TypeScript findings are reachable through the Express, Koa or Next.js route whose handler reaches them, including through controllers, classes and services in other files (up to two calls deep), with the path prefix and auth middleware of any `app.use` mount |
 | Exploitability | `proven`, `likely`, `possible`, `theoretical` or `unknown`, from a versioned decision table. `theoretical` needs positive evidence, for example a proof that nothing calls the code |
 | Confidence | Detection: is the weakness really there? Assessment: how complete was the evidence? |
 | Explanation | Template sentences, each citing evidence |

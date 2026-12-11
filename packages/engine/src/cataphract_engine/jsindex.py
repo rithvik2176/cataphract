@@ -13,7 +13,13 @@ engine still runs):
              file or in another file of the tree reached through a relative `require`/`import` (CommonJS
              `module.exports`/`exports.x` and ES `export`, including `export ... from` re-exports).
   modules    a route handler named through an import (`router.get('/u', users.show)`) is resolved to the exporting
-             file. Package imports (`require('pg')`) are never followed; a cycle is never re-entered.
+             file. A router mounted with `app.use('/api', requireAuth, router)`, in the same file or imported from
+             another, gives its routes the mount's path prefix and middleware (through nested mounts too), with any
+             middleware the parent applied earlier.
+  objects    methods of object literals, classes (static and instance alike) and `new Class()` instances: a call
+             `svc.find(x)` / `this.find(x)`, a handler `controller.show` or `controller.show.bind(controller)`, and
+             objects or instances exported by another file (`module.exports = new UserService()`). Values held in
+             fields (`this.repo.find`) are not followed. Package imports (`require('pg')`) are never followed; a cycle is never re-entered.
   sinks      by class from models/javascript.json; for every class only the first argument is the dangerous one, so a
              parameterised `db.query(sql, [id])` is not a finding.
 Hits are pyindex.SinkHit, so code_findings.from_taint, fingerprints, evidence and assessments are shared with Python.
@@ -94,6 +100,22 @@ def _code_at(src: bytes, line: int) -> str:
     return lines[line - 1].strip()[:200] if 0 < line <= len(lines) else ""
 
 
+def _bound(call):
+    """`f` of `f.bind(...)`, else None."""
+    fn = call.child_by_field_name("function")
+    if fn is not None and fn.type == "member_expression" and fn.child_by_field_name("property") is not None \
+            and fn.child_by_field_name("property").text == b"bind":
+        return fn.child_by_field_name("object")
+    return None
+
+
+def _join_path(prefix: str, path: str) -> str:
+    if not prefix:
+        return path
+    tail = "" if path in ("", "/") else "/" + path.lstrip("/")
+    return (prefix.rstrip("/") + tail) or "/"
+
+
 def _js_file(file: str) -> bool:
     return Path(file).suffix.lower() in JS_EXT and "node_modules/" not in file and not file.endswith(".min.js")
 
@@ -110,8 +132,9 @@ def _sink_match(callee: str, names: List[str]) -> bool:
 
 class Handler:
     def __init__(self, fn, file: str, path: str, methods: List[str], middleware: List[str], reg_line: int, name: str,
-                 framework: str):
+                 framework: str, recv: str = ""):
         self.fn, self.file, self.path, self.methods, self.reg_line, self.name = fn, file, path, methods, reg_line, name
+        self.recv = recv                       # the app or router the route is registered on
         self.middleware, self.framework = middleware, framework
         guards = [m for m in middleware if AUTH.search(m)]
         self.access = "authenticated" if guards else "public"
@@ -134,7 +157,14 @@ class FileIndex:
         self.exports: Dict[str, object] = {}               # export name ("default" too) -> function node
         self.reexports: Dict[str, Tuple[str, str]] = {}    # export name -> (specifier, name there)
         self.star_reexports: List[str] = []                # `export * from '...'`
-        self.pending: List[Tuple[str, str, str, List[str], int]] = []   # handlers named through an import
+        self.pending: List[Tuple[str, str, str, List[str], int, str]] = []   # handlers named through an import
+        self.export_vars: Dict[str, str] = {}             # export name -> local variable (a router, not a function)
+        self.classes: Dict[str, Dict[str, object]] = {}    # class name -> {method name: function node}
+        self.objects: Dict[str, Dict[str, object]] = {}    # variable bound to an object literal or an instance -> methods
+        self.member_exports: Dict[str, Dict[str, object]] = {}   # export name -> methods of the object or class it is
+        self._class_by_body: Dict[int, Dict[str, object]] = {}
+        self.uses: List[Tuple[str, str, List[str], int]] = []        # (receiver, prefix, middleware names, line)
+        self.mounts: List[Tuple[str, str, List[str], Tuple[str, str], int]] = []  # (receiver, prefix, middleware, target, line)
         if self.root is not None:
             self._collect_functions(self.root)
             self._collect_modules()
@@ -151,7 +181,79 @@ class FileIndex:
                 v, nm = x.child_by_field_name("value"), x.child_by_field_name("name")
                 if v is not None and nm is not None and nm.type == "identifier" and v.type in ("arrow_function", "function_expression", "function"):
                     self.functions.setdefault(_t(nm, self.src), v)
+                elif v is not None and nm is not None and nm.type == "identifier" and v.type in ("class", "class_expression"):
+                    self.classes.setdefault(_t(nm, self.src), self._class_methods(v))
+            elif x.type in ("class_declaration", "abstract_class_declaration") and x.child_by_field_name("name"):
+                self.classes.setdefault(_t(x.child_by_field_name("name"), self.src), self._class_methods(x))
             stack.extend(reversed(x.named_children))
+        stack = [n]                                              # objects need every class first (`new` may precede it)
+        while stack:
+            x = stack.pop()
+            if x.type == "variable_declarator":
+                v, nm = x.child_by_field_name("value"), x.child_by_field_name("name")
+                ms = self._members_of(v) if nm is not None and nm.type == "identifier" else None
+                if ms is not None and v.type not in ("class", "class_expression"):
+                    self.objects.setdefault(_t(nm, self.src), ms)
+            stack.extend(reversed(x.named_children))
+
+    def _class_methods(self, cls) -> Dict[str, object]:
+        body = cls.child_by_field_name("body")
+        out: Dict[str, object] = {}
+        for m in (body.named_children if body is not None else []):
+            name = m.child_by_field_name("name") or m.child_by_field_name("property")
+            if name is None:
+                continue
+            if m.type == "method_definition":
+                out.setdefault(_t(name, self.src), m)
+            elif m.type in ("public_field_definition", "field_definition"):      # show = async (req, res) => {...}
+                v = m.child_by_field_name("value")
+                if v is not None and v.type in ("arrow_function", "function_expression", "function"):
+                    out.setdefault(_t(name, self.src), v)
+        if body is not None:
+            self._class_by_body[body.start_byte] = out
+        return out
+
+    def _members_of(self, v) -> Optional[Dict[str, object]]:
+        """Methods of the object a value denotes: an object literal, a class, a local object or `new LocalClass()`."""
+        if v is None:
+            return None
+        if v.type == "object":
+            out: Dict[str, object] = {}
+            for p in v.named_children:
+                if p.type == "method_definition" and p.child_by_field_name("name") is not None:
+                    out.setdefault(_t(p.child_by_field_name("name"), self.src), p)
+                elif p.type == "pair":
+                    k, fn = p.child_by_field_name("key"), self._fn_value(p.child_by_field_name("value"))
+                    if k is not None and fn is not None:
+                        out.setdefault(_t(k, self.src).strip("'\""), fn)
+                elif p.type == "shorthand_property_identifier" and _t(p, self.src) in self.functions:
+                    out.setdefault(_t(p, self.src), self.functions[_t(p, self.src)])
+            return out or None
+        if v.type in ("class", "class_expression", "class_declaration", "abstract_class_declaration"):
+            return self._class_methods(v)
+        if v.type == "identifier":
+            name = _t(v, self.src)
+            return self.objects.get(name) or self.classes.get(name)
+        if v.type == "new_expression":
+            ctor = v.child_by_field_name("constructor")
+            return self.classes.get(_t(ctor, self.src)) if ctor is not None and ctor.type == "identifier" else None
+        return None
+
+    def methods_around(self, fn) -> Dict[str, object]:
+        """The methods of the class whose body contains fn (for `this.m(...)`), or {}."""
+        x = fn.parent
+        while x is not None:
+            if x.type == "class_body":
+                return self._class_by_body.get(x.start_byte, {})
+            x = x.parent
+        return {}
+
+    def member(self, ref: str):
+        """The method `obj.m` names, for a local object, instance or class of this file, or None."""
+        parts = ref.split(".")
+        if len(parts) != 2:
+            return None
+        return (self.objects.get(parts[0]) or self.classes.get(parts[0]) or {}).get(parts[1])
 
     # ------------------------------------------------------------------ modules
     def _fn_value(self, v):
@@ -170,6 +272,8 @@ class FileIndex:
                 fn = self.functions.get(_t(p, self.src))
                 if fn is not None:
                     self.exports.setdefault(_t(p, self.src), fn)
+                else:
+                    self.export_vars.setdefault(_t(p, self.src), _t(p, self.src))
             elif p.type == "pair":
                 k, fn = p.child_by_field_name("key"), self._fn_value(p.child_by_field_name("value"))
                 if k is not None and fn is not None:
@@ -232,10 +336,18 @@ class FileIndex:
                         self._export_object(right)
                     elif self._fn_value(right) is not None:
                         self.exports.setdefault("default", self._fn_value(right))
+                    elif right.type == "identifier":
+                        self.export_vars.setdefault("default", _t(right, self.src))
+                    if self._members_of(right):
+                        self.member_exports.setdefault("default", self._members_of(right))
                 else:
                     m = re.fullmatch(r"(?:module\.)?exports\.(\w+)", target)
                     if m and self._fn_value(right) is not None:
                         self.exports.setdefault(m.group(1), self._fn_value(right))
+                    elif m and right.type == "identifier":
+                        self.export_vars.setdefault(m.group(1), _t(right, self.src))
+                    if m and self._members_of(right):
+                        self.member_exports.setdefault(m.group(1), self._members_of(right))
 
     def _require_spec(self, v) -> Optional[str]:
         if v is None or v.type != "call_expression":
@@ -270,16 +382,26 @@ class FileIndex:
                 self.exports.setdefault("default", fn)
             elif v is not None and v.type == "object":
                 self._export_object(v)
+            elif v is not None and v.type == "identifier":
+                self.export_vars.setdefault("default", _t(v, self.src))
+            if self._members_of(v):
+                self.member_exports.setdefault("default", self._members_of(v))
             return
         if decl is not None:
             if decl.type in ("function_declaration", "generator_function_declaration") and decl.child_by_field_name("name") is not None:
                 self.exports.setdefault(_t(decl.child_by_field_name("name"), self.src), decl)
+            elif decl.type in ("class_declaration", "abstract_class_declaration") and decl.child_by_field_name("name") is not None:
+                self.member_exports.setdefault(_t(decl.child_by_field_name("name"), self.src), self._class_methods(decl))
             elif decl.type in ("lexical_declaration", "variable_declaration"):
                 for d in decl.named_children:
                     nm = d.child_by_field_name("name") if d.type == "variable_declarator" else None
                     fn = self._fn_value(d.child_by_field_name("value")) if nm is not None else None
                     if fn is not None and nm.type == "identifier":
                         self.exports.setdefault(_t(nm, self.src), fn)
+                    elif nm is not None and nm.type == "identifier":
+                        self.export_vars.setdefault(_t(nm, self.src), _t(nm, self.src))
+                        if self._members_of(d.child_by_field_name("value")):
+                            self.member_exports.setdefault(_t(nm, self.src), self._members_of(d.child_by_field_name("value")))
             return
         for c in x.named_children:                                    # export { a, b as c }
             if c.type == "export_clause":
@@ -288,6 +410,10 @@ class FileIndex:
                     fn = self.functions.get(_t(name, self.src)) if name is not None else None
                     if fn is not None:
                         self.exports.setdefault(_t(alias if alias is not None else name, self.src), fn)
+                    elif name is not None:
+                        self.export_vars.setdefault(_t(alias if alias is not None else name, self.src), _t(name, self.src))
+                        if self._members_of(name):
+                            self.member_exports.setdefault(_t(alias if alias is not None else name, self.src), self._members_of(name))
 
     def _fn_of(self, arg):
         if arg is None:
@@ -297,6 +423,11 @@ class FileIndex:
         if arg.type == "identifier":
             name = _t(arg, self.src)
             return self.functions.get(name), name
+        if arg.type == "member_expression":     # controller.show
+            ref = re.sub(r"\s+", "", _t(arg, self.src))
+            return self.member(ref), ref
+        if arg.type == "call_expression" and _bound(arg) is not None:      # controller.show.bind(controller)
+            return self._fn_of(_bound(arg))
         if arg.type == "call_expression":       # asyncHandler(async (req, res) => ...)
             args = arg.child_by_field_name("arguments")
             inner = args.named_children[-1] if args is not None and args.named_children else None
@@ -304,7 +435,7 @@ class FileIndex:
         return None, ""
 
     def _collect_routes(self):
-        uses: List[Tuple[str, str, List[str], int]] = []          # (receiver, prefix, middleware names, line)
+        uses = self.uses
         calls = []
         stack = [self.root]
         while stack:
@@ -325,8 +456,15 @@ class FileIndex:
             a = list(args.named_children)
             path = _str(a[0], self.src) if a else None
             if method == "use":
-                mws = [_t(m, self.src) for m in (a[1:] if path is not None else a) if m.type in ("identifier", "member_expression", "call_expression")]
+                rest = a[1:] if path is not None else a
+                mws = [_t(m, self.src) for m in rest if m.type in ("identifier", "member_expression", "call_expression")]
                 uses.append((recv, path or "", mws, _line(c)))
+                last = rest[-1] if rest else None                    # a router mounted here, resolved by Project
+                spec = self._require_spec(last)
+                if spec is not None:
+                    self.mounts.append((recv, path or "", mws[:-1], ("spec", spec), _line(c)))
+                elif last is not None and last.type == "identifier":
+                    self.mounts.append((recv, path or "", mws[:-1], ("ref", _t(last, self.src)), _line(c)))
                 continue
             if path is None or len(a) < 2:
                 continue
@@ -336,12 +474,14 @@ class FileIndex:
                 if r == recv and ln < _line(c) and (not prefix or path.startswith(prefix)):
                     mws = names + mws
             if handler is None:
-                ref = re.sub(r"\s+", "", _t(a[-1], self.src)) if a[-1].type in ("identifier", "member_expression") else ""
+                last = _bound(a[-1]) if a[-1].type == "call_expression" and _bound(a[-1]) is not None else a[-1]
+                ref = re.sub(r"\s+", "", _t(last, self.src)) if last.type in ("identifier", "member_expression") else ""
                 if ref and ref.split(".")[0] in self.imports:      # resolved by Project, which sees the other file
-                    self.pending.append((ref, path, method, mws, _line(c)))
+                    self.pending.append((ref, path, method, mws, _line(c), recv))
                 continue
             framework = "koa" if self._first_param(handler) == "ctx" else "express"
-            self.handlers.append(Handler(handler, self.file, path, [method], mws, _line(c), name or f"{method.upper()} {path}", framework))
+            self.handlers.append(Handler(handler, self.file, path, [method], mws, _line(c), name or f"{method.upper()} {path}",
+                                         framework, recv))
         if re.search(r"(^|/)pages/api/", self.file):              # Next.js API route: the default export
             for x in self.root.named_children:
                 if x.type == "export_statement" and _t(x, self.src).startswith("export default"):
@@ -602,8 +742,15 @@ class Tracer:
         if self.depth >= MAX_CALL_DEPTH or callee.type not in ("identifier", "member_expression"):
             return
         ref = re.sub(r"\s+", "", _t(callee, self.src))
-        if callee.type == "identifier" and ref in self.fx.functions:          # a helper in this file
-            target = (self.fx, self.fx.functions[ref])
+        local = None
+        if callee.type == "identifier":
+            local = self.fx.functions.get(ref)
+        elif ref.startswith("this.") and ref.count(".") == 1:             # a method of the enclosing class
+            local = self.fx.methods_around(self.fn).get(ref.split(".")[1])
+        else:
+            local = self.fx.member(ref)                                    # a method of a local object or class
+        if local is not None:
+            target = (self.fx, local)
         elif self.project is not None:                                       # one exported by another file of the tree
             target = self.project.lookup(self.fx, ref)
         else:
@@ -634,6 +781,7 @@ class Project:
     def __init__(self, texts: Dict[str, str]):
         self.texts = {f: t for f, t in texts.items() if _js_file(f)}
         self._fx: Dict[str, Optional[FileIndex]] = {}
+        self._mounts: Optional[Dict[Tuple[str, str], List]] = None
 
     def index(self, file: Optional[str]) -> Optional[FileIndex]:
         if file is None or file not in self.texts:
@@ -678,25 +826,82 @@ class Project:
         if parts[0] not in fx.imports or len(parts) > 2:
             return None
         spec, name = fx.imports[parts[0]]
-        if len(parts) == 2:
-            if name not in ("*", "default"):
-                return None                       # a property of a named import: not a module member
-            name = parts[1]
-        elif name == "*":
-            name = "default"                      # const f = require('./f') with module.exports = function
         target = self.index(self.resolve_file(fx.file, spec))
-        return self.export(target, name) if target is not None else None
+        if target is None:
+            return None
+        if len(parts) == 2:                       # mod.f: a module member, or a method of an exported object or class
+            if name in ("*", "default"):
+                return self.export(target, parts[1]) or self.member_export(target, "default", parts[1])
+            return self.member_export(target, name, parts[1])
+        return self.export(target, "default" if name == "*" else name)   # require('./f') with module.exports = function
+
+    def member_export(self, fx: FileIndex, name: str, member: str, hops: int = 0):
+        """(file index, method) for `member` of the object or class fx exports as `name`, following re-exports."""
+        ms = fx.member_exports.get(name)
+        if ms is not None:
+            return (fx, ms[member]) if member in ms else None
+        if hops < 3 and name in fx.reexports:
+            spec, there = fx.reexports[name]
+            nxt = self.index(self.resolve_file(fx.file, spec))
+            return self.member_export(nxt, there, member, hops + 1) if nxt is not None else None
+        return None
+
+    def _mount_target(self, fx: FileIndex, target: Tuple[str, str]) -> Optional[Tuple[str, str]]:
+        """(file, variable) of the router a `use` call mounts, or None."""
+        kind, val = target
+        if kind == "spec":
+            tfx, name = self.index(self.resolve_file(fx.file, val)), "default"
+        elif val in fx.imports:
+            spec, name = fx.imports[val]
+            tfx, name = self.index(self.resolve_file(fx.file, spec)), "default" if name == "*" else name
+        else:
+            return (fx.file, val)                                    # a router of the same file
+        var = tfx.export_vars.get(name) if tfx is not None else None
+        return (tfx.file, var) if var else None
+
+    def mounts(self) -> Dict[Tuple[str, str], List]:
+        """(file, router variable) -> the `use` calls that mount it: (parent index, parent receiver, prefix, middleware, line)."""
+        if self._mounts is None:
+            self._mounts = {}
+            for f in sorted(self.texts):
+                fx = self.index(f)
+                for recv, prefix, mws, target, line in (fx.mounts if fx is not None else []):
+                    dest = self._mount_target(fx, target)
+                    if dest is not None and dest != (fx.file, recv):
+                        self._mounts.setdefault(dest, []).append((fx, recv, prefix, mws, line))
+        return self._mounts
+
+    def contexts(self, file: str, recv: str, seen: frozenset = frozenset()) -> List[Tuple[str, List[str]]]:
+        """Every (path prefix, middleware) a router's routes run under, through nested mounts; [("", [])] when unmounted."""
+        ms = self.mounts().get((file, recv)) if recv else None
+        if not ms or (file, recv) in seen or len(seen) > 5:
+            return [("", [])]
+        out = []
+        for pfx, precv, prefix, mws, line in ms:
+            before = [n for r, p, names, ln in pfx.uses if r == precv and ln < line and (not p or prefix.startswith(p)) for n in names]
+            for cp, cm in self.contexts(pfx.file, precv, seen | {(file, recv)}):
+                out.append((_join_path(cp, prefix), cm + before + mws))
+        return out
 
     def handlers(self, fx: FileIndex) -> List[Tuple[Handler, FileIndex]]:
-        """fx's route handlers, with the file each handler function is in (another one for an imported handler)."""
-        out = [(h, fx) for h in fx.handlers]
-        for ref, path, method, mws, line in fx.pending:
+        """fx's route handlers, with the file each handler function is in (another one for an imported handler), each
+        under every path prefix and middleware its router is mounted with."""
+        base = [(h, fx) for h in fx.handlers]
+        for ref, path, method, mws, line, recv in fx.pending:
             found = self.lookup(fx, ref)
             if found is None:
                 continue
             tfx, fn = found
             framework = "koa" if tfx._first_param(fn) == "ctx" else "express"
-            out.append((Handler(fn, fx.file, path, [method], mws, line, ref, framework), tfx))
+            base.append((Handler(fn, fx.file, path, [method], mws, line, ref, framework, recv), tfx))
+        out = []
+        for h, tfx in base:
+            for prefix, mws in self.contexts(fx.file, h.recv):
+                if not prefix and not mws:
+                    out.append((h, tfx))
+                else:
+                    out.append((Handler(h.fn, h.file, _join_path(prefix, h.path), h.methods, mws + h.middleware, h.reg_line,
+                                        h.name, h.framework, h.recv), tfx))
         return out
 
 

@@ -730,5 +730,10 @@ sections 6, 7 and 11. User documentation: `docs/security-intelligence.md`.
 - Cross-file JavaScript/TypeScript data flow (engine 0.1.4): relative `require`/`import`, CommonJS and ES exports,
   re-exports, and route handlers imported from controller modules; up to two calls deep. Benchmark twin
   `js_sqli_layered` (route → controller → service).
+- Engine 0.1.5: routers mounted with `app.use(prefix, middleware…, router)` (same file, imported or inline
+  `require`, nested) give their routes the full path and the mount's and parent's middleware, so auth applied at
+  mount time makes them `reachable_authenticated`; calls through object literals, classes, `new` instances and
+  `this`, and handlers like `controller.show.bind(controller)`, are followed. Twin `js_sqli_class_mounted`.
+  `python -m app.checkconfig` reports AI as configured for any credential the AI code accepts (key, token or CLI profile).
 - Not done: the ≥ 90 % adjudication agreement check (needs a real model and a labelled set). `scan --local` applies accepted sanitizers only with
   `--org-sanitizers` (opt-in, because it contacts the server for their names).
