@@ -1,0 +1,10 @@
+# Everything the backend CI jobs install: the runtime and test dependencies, the CLI's (its end-to-end tests run there),
+# the linter and type checker the remediation tests call, and what builds the local packages. Locked in
+# requirements-ci.lock; versions follow requirements.lock, so CI tests what the image ships.
+-r requirements-dev.txt
+-r cli/requirements.in
+-c requirements.lock
+ruff
+mypy==1.13.0
+setuptools>=69
+wheel
