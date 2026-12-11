@@ -59,6 +59,9 @@ DB_POOL_SIZE = _int("CATAPHRACT_DB_POOL_SIZE", default="10")
 # all = single process (API + workers + scheduler); api = web node (enqueue only); worker = `python -m app.worker`
 ROLE = _env("CATAPHRACT_ROLE", default="all").lower()
 WORKER_CONCURRENCY = _int("CATAPHRACT_WORKER_CONCURRENCY", default="2")
+# How long a stopping worker lets its running tasks finish before it hands them back. The container's stop grace period
+# must be longer (docker-compose.yml: stop_grace_period).
+DRAIN_SECONDS = _int("CATAPHRACT_DRAIN_SECONDS", default="300")
 REPO_DIR = DATA_DIR / "repos"          # git clones (one per connected repository)
 WORK_DIR = DATA_DIR / "worktrees"      # isolated per-job worktrees
 

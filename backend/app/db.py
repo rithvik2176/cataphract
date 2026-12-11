@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+import time
 from typing import Any, Dict, List, Optional, Sequence
 
 from . import config
@@ -161,6 +162,18 @@ def list_scans(org_id: str, limit: int = 200) -> List[Dict]:
 
 def delete(scan_id: str, org_id: str) -> bool:
     return database().execute("DELETE FROM scans WHERE id=? AND org_id=?", (scan_id, org_id)) > 0
+
+
+def fail_scan(scan_id: str, error: str) -> Optional[Dict[str, Any]]:
+    """Close one scan whose worker is gone. Returns its document, or None when it had already ended."""
+    r = database().query("SELECT doc FROM scans WHERE id=? AND status IN ('queued','running')", (scan_id,))
+    if not r:
+        return None
+    d = json.loads(r[0]["doc"])
+    d.update(status="failed", phase="failed", error=error, finished=time.time())
+    n = database().execute("UPDATE scans SET status='failed', finished=?, doc=? WHERE id=? AND status IN ('queued','running')",
+                           (d["finished"], json.dumps(d), scan_id))
+    return d if n else None
 
 
 def mark_interrupted(only_ids: Optional[List[str]] = None):

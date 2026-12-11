@@ -126,15 +126,32 @@ async def watch(org_id: str, vid: str):
         if retest and retest.get("status") in ("completed", "failed", "cancelled"):
             break
         await asyncio.sleep(POLL_S)
-    original = _finding(db.get(v["scan_id"], org_id) or {}, v["finding_id"]) or {"fingerprint": v["fingerprint"]}
-    verdict = judge(original, retest or {"status": "timeout"})
-    finish(org_id, vid, verdict)
+    _settle(v, retest)
+
+
+def _settle(v: Dict, retest: Optional[Dict]):
+    original = _finding(db.get(v["scan_id"], v["org_id"]) or {}, v["finding_id"]) or {"fingerprint": v["fingerprint"]}
+    finish(v["org_id"], v["id"], judge(original, retest or {"status": "timeout"}))
+
+
+def settle_finished(now: Optional[float] = None) -> int:
+    """Record the verdict of retests nobody is watching any more. watch() runs on the web node that started the retest;
+    if that node restarted, the retest would stay "running" and block every later retest of the same finding."""
+    now, n = now or time.time(), 0
+    for v in store.q("SELECT * FROM finding_verifications WHERE status='running' AND retest_scan_id IS NOT NULL AND created < ?", (now - 60,)):
+        retest = db.get(v["retest_scan_id"], v["org_id"])
+        ended = retest and retest.get("status") in ("completed", "failed", "cancelled")
+        if ended or not retest or v["created"] < now - MAX_WAIT_S - 60:
+            _settle(v, retest if ended else None)
+            n += 1
+    return n
 
 
 def finish(org_id: str, vid: str, verdict: Dict):
     v = store.q("SELECT * FROM finding_verifications WHERE id=? AND org_id=?", (vid, org_id), one=True)
-    store.x("UPDATE finding_verifications SET status='completed', result=?, detail=?, finished=? WHERE id=?",
-            (verdict["result"], json.dumps(verdict, default=str)[:20000], time.time(), vid))
+    if not store.x("UPDATE finding_verifications SET status='completed', result=?, detail=?, finished=? WHERE id=? AND status='running'",
+                   (verdict["result"], json.dumps(verdict, default=str)[:20000], time.time(), vid)):
+        return  # already recorded
     if verdict["result"] == "fixed":   # close it in every monitor that tracks this finding
         store.x("UPDATE finding_state SET status='fixed', fixed_at=? WHERE org_id=? AND fingerprint=? AND status='open'",
                 (time.time(), org_id, v["fingerprint"]))
