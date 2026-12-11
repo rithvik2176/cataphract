@@ -9,6 +9,7 @@ Rows are always returned as plain dicts.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import sqlite3
 import threading
@@ -23,6 +24,7 @@ class Database:
         self.url = url
         self.dialect = "postgres" if url.startswith(("postgres://", "postgresql://")) else "sqlite"
         self._lock = threading.RLock()
+        self._tx = threading.local()   # .conn while this thread is inside transaction()
         if self.dialect == "postgres":
             from psycopg.rows import dict_row
             from psycopg_pool import ConnectionPool
@@ -47,9 +49,45 @@ class Database:
         return q.replace("{ID_PK}", "INTEGER PRIMARY KEY AUTOINCREMENT").replace("{BYTES}", "BLOB").replace("{FLOAT}", "REAL")
 
     # ------------------------------------------------------------ execution
+    @contextlib.contextmanager
+    def transaction(self):
+        """Everything this thread runs inside the block commits together, or not at all when it raises. Nested blocks
+        join the outer one. Never await inside: the transaction belongs to the thread, not to the task."""
+        if getattr(self._tx, "conn", None) is not None:
+            yield
+            return
+        if self.dialect == "postgres":
+            with self.pool.connection() as c, c.transaction():
+                self._tx.conn = c
+                try:
+                    yield
+                finally:
+                    self._tx.conn = None
+            return
+        with self._lock:
+            self.conn.execute("BEGIN IMMEDIATE")
+            self._tx.conn = self.conn
+            try:
+                yield
+                self.conn.commit()
+            except BaseException:
+                self.conn.rollback()
+                raise
+            finally:
+                self._tx.conn = None
+
+    def _pg(self):
+        """This thread's transaction, or a connection of its own for one statement."""
+        c = getattr(self._tx, "conn", None)
+        return contextlib.nullcontext(c) if c is not None else self.pool.connection()
+
+    def _commit(self):
+        if getattr(self._tx, "conn", None) is None:
+            self.conn.commit()
+
     def query(self, q: str, args: Sequence[Any] = ()) -> List[Dict]:
         if self.dialect == "postgres":
-            with self.pool.connection() as c:
+            with self._pg() as c:
                 cur = c.execute(self.sql(q), tuple(args))
                 rows = cur.fetchall() if cur.description else []
             return [dict(r) for r in rows]
@@ -59,11 +97,11 @@ class Database:
 
     def execute(self, q: str, args: Sequence[Any] = ()) -> int:
         if self.dialect == "postgres":
-            with self.pool.connection() as c:
+            with self._pg() as c:
                 return c.execute(self.sql(q), tuple(args)).rowcount
         with self._lock:
             cur = self.conn.execute(q, tuple(args))
-            self.conn.commit()
+            self._commit()
             return cur.rowcount
 
     def executemany(self, q: str, rows: Sequence[Sequence[Any]]) -> None:
@@ -72,7 +110,7 @@ class Database:
         if not rows:
             return
         if self.dialect == "postgres":
-            with self.pool.connection() as c:
+            with self._pg() as c:
                 with c.transaction():
                     with c.cursor() as cur:
                         cur.executemany(self.sql(q), rows)
@@ -80,9 +118,10 @@ class Database:
         with self._lock:
             try:
                 self.conn.executemany(q, rows)
-                self.conn.commit()
+                self._commit()
             except Exception:
-                self.conn.rollback()
+                if getattr(self._tx, "conn", None) is None:
+                    self.conn.rollback()
                 raise
 
     def script(self, ddl: str):

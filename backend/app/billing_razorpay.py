@@ -43,16 +43,7 @@ def _auth():
 
 
 async def _post(path: str, body: Dict, client: Optional[httpx.AsyncClient] = None) -> Dict:
-    own = client is None
-    client = client or httpx.AsyncClient(timeout=20)
-    try:
-        r = await client.post(f"{config.RAZORPAY_API}{path}", json=body, auth=_auth())
-    finally:
-        if own:
-            await client.aclose()
-    if r.status_code >= 400:
-        raise HTTPException(502, "Payment provider error")
-    return r.json()
+    return await billing.call_provider(f"{config.RAZORPAY_API}{path}", client=client, json=body, auth=_auth())
 
 
 def _hosted(url: str) -> str:
@@ -111,64 +102,62 @@ def _payment(org_id: str, pid: str, kind: str, amount: int, currency: str, statu
             (pid, org_id, "razorpay", kind, amount, currency, status, ref, invoice_url, description[:200], time.time()))
 
 
+_PAID = ("subscription.activated", "subscription.charged", "subscription.resumed")
+_ENDED = ("subscription.halted", "subscription.cancelled", "subscription.completed")
+
+
 def handle_event(event: Dict, event_id: str) -> str:
     """Apply a signature-verified Razorpay webhook exactly once."""
-    eid = f"rzp:{event_id or ''}"[:200]
     if not event_id:
         return "ignored"
-    if store.q("SELECT 1 AS x FROM billing_events WHERE id=?", (eid,), one=True):
-        return "duplicate"
+    eid = f"rzp:{event_id}"[:200]
     etype = event.get("event", "")
-    pl = event.get("payload") or {}
-    sub = (pl.get("subscription") or {}).get("entity") or {}
-    pay = (pl.get("payment") or {}).get("entity") or {}
-    link = (pl.get("payment_link") or {}).get("entity") or {}
-    refund = (pl.get("refund") or {}).get("entity") or {}
-    notes = sub.get("notes") or link.get("notes") or pay.get("notes") or refund.get("notes") or {}
-    org_id = notes.get("org_id") if isinstance(notes, dict) else None
-    created = event.get("created_at")
-    outcome = "ignored"
-    if org_id and store.q("SELECT 1 AS x FROM orgs WHERE id=?", (org_id,), one=True):
-        plan = notes.get("plan")
-        if etype in ("subscription.activated", "subscription.charged", "subscription.resumed") and billing.stale(org_id, created):
-            outcome = "stale"
-        elif etype in ("subscription.activated", "subscription.charged", "subscription.resumed"):
-            outcome = billing.apply_change(org_id, plan=plan, status="active", provider="razorpay", created=created,
-                                           period_end=sub.get("current_end"), provider_ref=sub.get("id"), customer_ref=sub.get("customer_id"))
-            if etype == "subscription.charged" and pay:
-                _payment(org_id, pay.get("id") or eid, "subscription", int(pay.get("amount") or 0), pay.get("currency") or "INR",
-                         "captured", sub.get("id", ""), description=f"{catalog.plan_name(plan or '')} subscription")
-        elif etype == "subscription.pending":
-            outcome = billing.apply_change(org_id, plan=plan, status="past_due", provider="razorpay", created=created,
-                                           period_end=sub.get("current_end") or time.time(), provider_ref=sub.get("id"))
-        elif etype in ("subscription.halted", "subscription.cancelled", "subscription.completed"):
-            outcome = "stale" if billing.stale(org_id, created) else billing.apply_change(org_id, plan=None, status="free",
-                                                                                           provider="razorpay", created=created)
-        elif etype == "payment.failed":
-            store.audit(org_id, None, "billing.payment_failed", pay.get("id", ""), {"provider": "razorpay", "reason": pay.get("error_reason")})
-            _payment(org_id, pay.get("id") or eid, "attempt", int(pay.get("amount") or 0), pay.get("currency") or "INR", "failed",
-                     description=str(pay.get("error_description") or "")[:200])
-            outcome = "payment_failed"
-        elif etype == "payment_link.paid":
-            addon = catalog.current()["addons"].get(notes.get("addon") or "")
-            amount = int(link.get("amount_paid") or link.get("amount") or 0)
-            if addon and amount >= int((addon.get("price_inr_min") or 0) * 100):
-                if addon.get("credits"):
-                    entitlements.grant(org_id, int(addon["credits"]), "credit_pack", None, link.get("id", ""))
-                _payment(org_id, pay.get("id") or link.get("id") or eid, "addon", amount, link.get("currency") or "INR", "captured",
-                         link.get("id", ""), description=addon["name"])
-                store.audit(org_id, None, "billing.addon_purchased", notes.get("addon"), {"provider": "razorpay", "link": link.get("id")})
-                outcome = f"addon={notes.get('addon')}"
-            else:
-                outcome = "addon_amount_mismatch"
-        elif etype == "refund.processed":
-            _payment(org_id, refund.get("id") or eid, "refund", -int(refund.get("amount") or 0), refund.get("currency") or "INR",
-                     "refunded", refund.get("payment_id", ""), description="Refund")
-            store.audit(org_id, None, "billing.refund", refund.get("id", ""), {"payment": refund.get("payment_id")})
-            outcome = "refund_recorded"
-    store.x("INSERT INTO billing_events (id, org_id, type, received, provider, outcome) VALUES (?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING",
-            (eid, org_id, etype, time.time(), "razorpay", outcome))
-    return outcome
+    parts = {k: (v or {}).get("entity") or {} for k, v in (event.get("payload") or {}).items()}
+    notes = next((parts[k]["notes"] for k in ("subscription", "payment_link", "payment", "refund") if parts.get(k, {}).get("notes")), {})
+    notes = notes if isinstance(notes, dict) else {}   # Razorpay sends [] for "no notes"
+    org_id = notes.get("org_id")
+    return billing.apply_once(eid, etype, "razorpay", org_id, lambda: _apply(eid, etype, parts, notes, org_id, event.get("created_at")))
+
+
+def _apply(eid: str, etype: str, parts: Dict[str, Dict], notes: Dict, org_id: str, created: Optional[float]) -> str:
+    sub, pay, link, refund = (parts.get(k) or {} for k in ("subscription", "payment", "payment_link", "refund"))
+    plan = notes.get("plan")
+    if etype == "subscription.charged" and pay:   # a payment belongs in the history even when its event arrives late
+        _payment(org_id, pay.get("id") or eid, "subscription", int(pay.get("amount") or 0), pay.get("currency") or "INR",
+                 "captured", sub.get("id", ""), description=f"{catalog.plan_name(plan or '')} subscription")
+    if etype in (*_PAID, *_ENDED, "subscription.pending") and billing.stale(org_id, created):
+        return "stale"
+    if etype in _PAID:
+        return billing.apply_change(org_id, plan=plan, status="active", provider="razorpay", created=created,
+                                    period_end=sub.get("current_end"), provider_ref=sub.get("id"), customer_ref=sub.get("customer_id"))
+    if etype == "subscription.pending":
+        return billing.apply_change(org_id, plan=plan, status="past_due", provider="razorpay", created=created,
+                                    period_end=sub.get("current_end") or time.time(), provider_ref=sub.get("id"))
+    if etype in _ENDED:
+        return billing.apply_change(org_id, plan=None, status="free", provider="razorpay", created=created)
+    if etype == "payment.failed":
+        store.audit(org_id, None, "billing.payment_failed", pay.get("id", ""), {"provider": "razorpay", "reason": pay.get("error_reason")})
+        _payment(org_id, pay.get("id") or eid, "attempt", int(pay.get("amount") or 0), pay.get("currency") or "INR", "failed",
+                 description=str(pay.get("error_description") or "")[:200])
+        return "payment_failed"
+    if etype == "payment_link.paid":
+        addon = catalog.current()["addons"].get(notes.get("addon") or "")
+        amount = int(link.get("amount_paid") or link.get("amount") or 0)
+        if not addon or amount < int((addon.get("price_inr_min") or 0) * 100):
+            return "addon_amount_mismatch"
+        # Also once per payment link: two different events about the same link are still one purchase.
+        if addon.get("credits") and not entitlements.grant(org_id, int(addon["credits"]), "credit_pack", None, link.get("id", "")):
+            return "already_granted"
+        _payment(org_id, pay.get("id") or link.get("id") or eid, "addon", amount, link.get("currency") or "INR", "captured",
+                 link.get("id", ""), description=addon["name"])
+        store.audit(org_id, None, "billing.addon_purchased", notes.get("addon"), {"provider": "razorpay", "link": link.get("id")})
+        return f"addon={notes.get('addon')}"
+    if etype == "refund.processed":
+        _payment(org_id, refund.get("id") or eid, "refund", -int(refund.get("amount") or 0), refund.get("currency") or "INR",
+                 "refunded", refund.get("payment_id", ""), description="Refund")
+        store.audit(org_id, None, "billing.refund", refund.get("id", ""), {"payment": refund.get("payment_id")})
+        return "refund_recorded"
+    return "ignored"
 
 
 def payments(org_id: str, limit: int = 100) -> List[Dict]:

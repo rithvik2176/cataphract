@@ -170,6 +170,14 @@ def _m15_model_extensions(d: db.Database):
     d.script(reasoning_service.MODEL_SCHEMA)
 
 
+def _m16_one_pack_per_payment(d: db.Database):
+    # A credit pack is granted once per payment reference. Repeats recorded before this keep their row (the ledger is
+    # history) under a distinct reference, so the index can be built.
+    d.execute("""UPDATE credit_ledger SET ref = ref || ' (repeat ' || id || ')' WHERE op='credit_pack' AND ref <> '' AND id NOT IN
+                 (SELECT MIN(id) FROM credit_ledger WHERE op='credit_pack' GROUP BY org_id, ref)""")
+    d.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_ledger_pack ON credit_ledger(org_id, ref) WHERE op='credit_pack' AND ref <> ''")
+
+
 # (version, name, function). Append only; never renumber or edit a released entry.
 MIGRATIONS: List[Tuple[int, str, Callable[[db.Database], None]]] = [
     (2, "email verification", _m2_email_verification),
@@ -186,6 +194,7 @@ MIGRATIONS: List[Tuple[int, str, Callable[[db.Database], None]]] = [
     (13, "attack graphs and asset repositories", _m13_attack_graphs),
     (14, "assessment reasoning", _m14_reasoning),
     (15, "accepted sanitizers", _m15_model_extensions),
+    (16, "one credit pack per payment", _m16_one_pack_per_payment),
 ]
 HEAD = max([BASELINE] + [v for v, _, _ in MIGRATIONS])
 
