@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-11: Limits on scans and containers
+
+### Added
+- A time limit for every scan, `CATAPHRACT_MAX_SCAN_MINUTES` (120). A scan over it ends as failed ("Timed out"), keeps what
+  it found and marks the checks that did not finish. Reports say when a scan is incomplete and why.
+- Memory, CPU and process limits for every service in `docker-compose.yml`, adjustable in `.env`.
+
+### Fixed
+- Stopping a scan while Nuclei runs now ends the Nuclei process.
+
 ## 2026-12-11: Recovering jobs when a worker is lost
 
 ### Fixed

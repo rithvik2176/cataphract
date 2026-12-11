@@ -113,6 +113,12 @@ applies any migrations newer than the backup). Do this monthly with a dump taken
     repeated: they fail with a message, and the user starts them again.
   - A job that is given up on is marked failed, its credits are returned, and a failed monitor run alerts its channels.
     The log says `recovered N task(s) from lost workers` and `closing <kind> <id>: active, but no worker has it`.
+- **Limits:**
+  - Every container has memory, CPU and process limits (`docker-compose.yml`). The defaults suit 2 CPUs and 8 GB; set
+    `WORKER_MEMORY`, `WORKER_CPUS`, `API_MEMORY`, `DB_MEMORY` and the others in `.env`. They apply per container, so adding
+    workers adds to the total. Docker refuses a CPU limit above the host's CPU count.
+  - A scan runs for at most `CATAPHRACT_MAX_SCAN_MINUTES` (default 120). Over that it ends as failed with "Timed out". What
+    it found is kept, and the checks that did not finish are marked, so nothing is reported as fixed or absent.
 - **Egress:** run workers on a network that only allows outbound internet. The SSRF guard blocks private and metadata ranges in code, but network policy is the second layer. Nuclei and Chromium make their own connections; Chromium is origin-pinned in code, Nuclei is not.
 - **Repository code sandbox:** customer repository tests and type checks run in Docker with `--network none`, so the
   code under test can neither reach internal services nor send data out. Dependencies are installed first in a

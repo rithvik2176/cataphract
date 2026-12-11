@@ -157,6 +157,7 @@ pre{{background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:8px;white-
 <h2>1. Executive summary</h2>
 <div class="cover"><div class="grade">{e(grade)}</div><div>
 <div><b>Overall risk score: {e(s.get('risk_score', 0))}/100</b> — status <b>{e(doc['status'])}</b></div>
+{f"<div><b>Incomplete:</b> {e(doc['error'])}</div>" if doc.get('error') else ''}
 <div class="small">{st.get('confirmed', 0)} confirmed · {st.get('potential', 0)} require manual verification · {st.get('not_assessable', 0)} not externally assessable · {st.get('informational', 0)} informational</div>
 <div style="margin-top:8px"><b>Top issues</b><ul style="margin:4px 0;padding-left:18px">{exec_lines}</ul></div></div></div>
 <div class="kpis">{''.join(f"<div class='kpi'><b style='color:{SEV_COLORS[k]}'>{sc.get(k, 0)}</b><span class='small'>{k.title()}</span></div>" for k in ('critical', 'high', 'medium', 'low', 'info'))}</div>

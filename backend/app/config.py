@@ -68,6 +68,8 @@ WORK_DIR = DATA_DIR / "worktrees"      # isolated per-job worktrees
 # --- Scanner -----------------------------------------------------------------
 # SSRF guard: private / loopback / link-local targets are refused unless enabled.
 ALLOW_PRIVATE = _flag("CATAPHRACT_ALLOW_PRIVATE", "OWASPSCAN_ALLOW_PRIVATE")
+# Longest a single scan may run, so a slow or hostile target cannot hold a worker slot for ever.
+MAX_SCAN_MINUTES = _int("CATAPHRACT_MAX_SCAN_MINUTES", default="120")
 MAX_CONCURRENT_SCANS = _int("CATAPHRACT_MAX_SCANS", "OWASPSCAN_MAX_SCANS", default="3")
 # Fair share: no organization holds more than this many scan slots (in-process) or running queue tasks (workers) at
 # once, so one tenant's batch cannot starve the others. Queued work beyond it waits for that organization's own slots.
