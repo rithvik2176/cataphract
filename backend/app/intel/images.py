@@ -31,7 +31,7 @@ from typing import Dict, List, Optional, Tuple
 
 import httpx
 
-from .. import config, store
+from .. import config, retry, store
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS image_scans (
@@ -107,13 +107,16 @@ class Registry:
             raise ImageError("The registry requires credentials; only public images are supported")
         await self._check(realm)
         params = {k: v for k, v in (("service", m.get("service")), ("scope", m.get("scope") or f"repository:{self.repo}:pull")) if v}
-        r = await self.client.get(realm, params=params)
+        r = await retry.send(lambda: self.client.get(realm, params=params))
         if r.status_code != 200:
             raise ImageError("The registry refused anonymous access; only public images are supported")
         body = r.json()
         self.token = body.get("token") or body.get("access_token")
         if not self.token:
             raise ImageError("The registry did not issue an access token")
+
+    async def _open(self, url: str, headers: Optional[Dict[str, str]] = None) -> httpx.Response:
+        return await retry.send(lambda: self.client.send(self.client.build_request("GET", url, headers=headers), stream=True))
 
     async def get(self, path: str, accept: str = ACCEPT, stream: bool = False):
         url = f"{self.base}/v2/{self.repo}/{path}"
@@ -122,8 +125,7 @@ class Registry:
             headers = {"Accept": accept}
             if self.token:
                 headers["Authorization"] = f"Bearer {self.token}"
-            req = self.client.build_request("GET", url, headers=headers)
-            r = await self.client.send(req, stream=True)
+            r = await self._open(url, headers)
             if r.status_code == 401 and attempt == 0:
                 hdr = r.headers.get("www-authenticate", "")
                 await r.aclose()
@@ -136,7 +138,7 @@ class Registry:
                 if not loc.startswith("https://"):
                     raise ImageError("The registry redirected to a non-HTTPS location")
                 await self._check(loc)
-                r = await self.client.send(self.client.build_request("GET", loc), stream=True)
+                r = await self._open(loc)
             if r.status_code == 404:
                 await r.aclose()
                 raise ImageError("Image not found (check the name and tag)")

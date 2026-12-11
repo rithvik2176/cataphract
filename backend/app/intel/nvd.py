@@ -17,7 +17,7 @@ from typing import Dict, List, Optional
 
 import httpx
 
-from .. import config, store
+from .. import config, retry, store
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS nvd_cache (cpe TEXT PRIMARY KEY, fetched {FLOAT} NOT NULL, doc TEXT NOT NULL)
@@ -89,7 +89,7 @@ async def lookup(cpe: str, client: Optional[httpx.AsyncClient] = None) -> List[D
     own = client is None
     client = client or httpx.AsyncClient(timeout=20)
     try:
-        resp = await client.get(f"{config.NVD_API}/cves/2.0", params={"virtualMatchString": cpe, "resultsPerPage": 200}, headers=headers)
+        resp = await retry.send(lambda: client.get(f"{config.NVD_API}/cves/2.0", params={"virtualMatchString": cpe, "resultsPerPage": 200}, headers=headers))
         resp.raise_for_status()
         items = parse(resp.json())
     finally:

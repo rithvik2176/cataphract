@@ -170,6 +170,10 @@ async def validate_url(url: str) -> Dict:
     return {"url": url, "host": host, "port": port, "scheme": parts.scheme, "ips": ips}
 
 
+class PolicyBlocked(httpx.ConnectError):
+    """The SSRF policy refused the address. Looks like any connection failure to callers, but trying again is pointless."""
+
+
 class PinnedTransport(httpx.AsyncHTTPTransport):
     """For integration clients (Jira, container registries): every request's host is resolved and checked against the
     SSRF policy, and the connection goes to the address that was checked, so DNS cannot be re-pointed at an internal
@@ -180,7 +184,7 @@ class PinnedTransport(httpx.AsyncHTTPTransport):
         try:
             info = await validate_url(str(url))
         except TargetError as e:  # surfaces like any connection failure, so callers' httpx error handling applies
-            raise httpx.ConnectError(f"Blocked by network policy: {e}", request=request) from e
+            raise PolicyBlocked(f"Blocked by network policy: {e}", request=request) from e
         if not _is_ip(url.host):
             request.url = url.copy_with(host=info["ips"][0])  # the Host header keeps the name
             if url.scheme == "https":

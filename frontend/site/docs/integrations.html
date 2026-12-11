@@ -82,6 +82,12 @@ integration marked <strong>not yet</strong> as beta: try it on a test account be
 </tr>
 </tbody>
 </table>
+<h2 id="when-a-service-is-down-or-busy">When a service is down or busy</h2>
+<p>Cataphract tries a read up to three times when the service doesn't answer, is busy (429) or has an internal error, and
+waits as long as the service asks, up to 20 seconds. Creating something (a ticket, a pull request, a payment) is sent
+once, because the service may have acted before the connection broke. If that fails, check there before trying again.</p>
+<p>When a vulnerability database can't be reached, the check that needed it is shown as not completed, and findings it
+reported earlier are not closed as fixed.</p>
 <h2 id="api-keys">API keys</h2>
 <p>Organization API keys let pipelines use Cataphract without a browser session. Creating them needs Enterprise
 (<code>platform.cicd</code>) and the <code>admin</code> role: <strong>Settings → API keys</strong>, or <code>POST /api/org/api-keys</code> with a <code>name</code>.</p>
@@ -265,7 +271,7 @@ check sign-in with a test user before you enforce it.</p>
   break-glass. A sign-in through one organization's IdP never grants access to another organization.</li>
 <li>The client secret is encrypted and never returned to the browser.</li>
 </ul>
-<p>Users start SSO from the sign-in page with their work e-mail (<code>POST /api/auth/sso/start</code>).</p></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#what-has-been-tested-against-the-real-service">What has been tested against the real service</a><a class="l2" href="#api-keys">API keys</a><a class="l2" href="#the-cicd-gate">The CI/CD gate</a><a class="l2" href="#pre-commit-hook-and-cli">Pre-commit hook and CLI</a><a class="l2" href="#ticketing">Ticketing</a><a class="l2" href="#alert-webhooks">Alert webhooks</a><a class="l2" href="#single-sign-on-oidc">Single sign-on (OIDC)</a></aside></div></main>
+<p>Users start SSO from the sign-in page with their work e-mail (<code>POST /api/auth/sso/start</code>).</p></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#what-has-been-tested-against-the-real-service">What has been tested against the real service</a><a class="l2" href="#when-a-service-is-down-or-busy">When a service is down or busy</a><a class="l2" href="#api-keys">API keys</a><a class="l2" href="#the-cicd-gate">The CI/CD gate</a><a class="l2" href="#pre-commit-hook-and-cli">Pre-commit hook and CLI</a><a class="l2" href="#ticketing">Ticketing</a><a class="l2" href="#alert-webhooks">Alert webhooks</a><a class="l2" href="#single-sign-on-oidc">Single sign-on (OIDC)</a></aside></div></main>
 <footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
 <p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
 <div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>
