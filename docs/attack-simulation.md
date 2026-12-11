@@ -86,8 +86,24 @@ real scanning primitives — none generate free text:
 - **API** — object-level authorization (IDOR) across identities on discovered object routes
   (spec-based API scans use the dedicated API engine's BOLA/BFLA instead).
 - **Code** — correlates repository analysis findings (missing authorization) to live routes to raise
-  their probe priority; it confirms nothing on its own. *Not yet connected:* web assets are not linked
-  to repositories, so web scans run without repository findings and this agent has no effect today.
+  their probe priority; it confirms nothing on its own. *Not yet connected:* you can link a web asset to its
+  repositories, and the [attack graph](security-intelligence.md) uses that link, but web scans don't pass the
+  repository's findings to this agent, so it has no effect today.
+
+## Coverage limits
+
+What a simulation doesn't test, so "nothing confirmed" isn't read as "nothing there":
+
+- **Discovery uses one session.** The scan crawls with the session you supply. The other identities only load up to
+  eight listing pages each, to learn which objects are theirs. A page that only another role can see is missed unless
+  the main session reaches it.
+- **Roles are "administrator" or "not".** There is no matrix of several roles, and escalation is tested only on routes
+  whose path looks administrative.
+- **One other user per owner.** Each object is tried as one identity that doesn't own it, not as every identity.
+- **Reads only.** Changing or deleting another user's data is not tested.
+- **Links only.** Objects known only from JavaScript or request bodies are not tested. API scans cover the operations
+  in an OpenAPI document instead.
+- **Sessions aren't renewed.** Logins aren't recorded, and a session that expires during the scan isn't detected.
 
 ## Attack paths and regression
 

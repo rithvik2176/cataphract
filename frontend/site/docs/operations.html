@@ -25,20 +25,22 @@ master key, database password and test-mode provider keys); never point staging 
    - <code>ANTHROPIC_API_KEY</code> for AI-assisted remediation;
    - <code>CATAPHRACT_NUCLEI_BIN</code>;
    - <code>CATAPHRACT_NVD=1</code>.</li>
-<li>Check the configuration before starting anything:
+</ol>
+<p>Most of these have <a href="/docs/integrations#what-has-been-tested-against-the-real-service">not been tried against the real service yet</a>.
+   Test each one on a test account before customers use it.
+3. Check the configuration before starting anything:
    <code>docker compose run --rm --no-deps cataphract python -m app.checkconfig</code>.
    It lists every problem that would stop the server (by variable name, never printing a secret), warnings, and which
    integrations are configured. Exit code 0 means the server would start. Run it for <code>worker</code> as well: each role gets
-   only the credentials it uses, so the two can differ.</li>
-<li><code>docker compose up -d --build</code>. Order: <code>db</code> → <code>migrate</code> (applies schema migrations, then exits) → <code>cataphract</code> and
+   only the credentials it uses, so the two can differ.
+4. <code>docker compose up -d --build</code>. Order: <code>db</code> → <code>migrate</code> (applies schema migrations, then exits) → <code>cataphract</code> and
    <code>worker</code>. The app refuses to start if the configuration is invalid (malformed numbers or flags, an invalid master
    key, an unknown role), and in production also if the master key or HTTPS public URL is missing, if lab-only flags
    such as <code>ALLOW_PRIVATE</code> are set, if an <code>api</code>/<code>worker</code> node has no PostgreSQL, if Stripe or Razorpay lack webhook
-   secrets, or if e-mail verification is on without SMTP (<code>deploy.enforce_production_safety</code>).</li>
-<li>Webhooks to register with providers:
+   secrets, or if e-mail verification is on without SMTP (<code>deploy.enforce_production_safety</code>).
+5. Webhooks to register with providers:
    - Stripe: <code>https://&lt;domain&gt;/api/billing/stripe/webhook</code>;
-   - Razorpay: <code>https://&lt;domain&gt;/api/billing/razorpay/webhook</code>.</li>
-</ol>
+   - Razorpay: <code>https://&lt;domain&gt;/api/billing/razorpay/webhook</code>.</p>
 <p>Events and plan IDs are listed in <code>PRODUCT_CATALOG.md</code> and <code>billing_razorpay.py</code>.</p>
 <h3 id="which-node-holds-which-credentials">Which node holds which credentials</h3>
 <p><code>.env</code> is read by every node, so <code>docker-compose.yml</code> blanks what a role never uses. A node started another way logs a
@@ -391,7 +393,9 @@ Backups keep removed data until they are pruned.</p>
 <ul>
 <li><strong>Suspected key exposure:</strong>
   1. rotate the provider keys, the webhook secrets and the API keys (revoke them under Settings → API keys);
-  2. rotating <code>CATAPHRACT_MASTER_KEY</code> requires re-entering every stored secret, so treat it as the last resort.</li>
+  2. if the master key may be exposed, <a href="#rotate-the-master-key">rotate it</a>. Stored secrets are re-encrypted, so nobody
+     has to enter them again. Rotation alone doesn't help if someone may also have the database or a backup: they can
+     read what was in it, so replace those secrets at their source too (repository tokens, alert URLs, MFA).</li>
 <li><strong>Abuse report against a target:</strong> look up <code>scan.start</code>, <code>agent.run_started</code> and <code>cloud.assessment_started</code> in the audit log. Each records the user, the attestation and the IP.</li>
 <li><strong>A customer can't sign in after SSO enforcement:</strong> owners keep password break-glass access by design.</li>
 </ul></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#deploy">Deploy</a><a class="l2" href="#schema-migrations">Schema migrations</a><a class="l2" href="#back-up">Back up</a><a class="l2" href="#restore">Restore</a><a class="l2" href="#scale">Scale</a><a class="l2" href="#load-test-baseline">Load-test baseline</a><a class="l2" href="#rotate-the-master-key">Rotate the master key</a><a class="l2" href="#data-retention">Data retention</a><a class="l2" href="#monitor">Monitor</a><a class="l2" href="#incidents">Incidents</a></aside></div></main>

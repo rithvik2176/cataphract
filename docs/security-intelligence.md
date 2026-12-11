@@ -109,4 +109,5 @@ The engine is measured on a labelled corpus on every change (`benchmarks/`):
 - evidence coverage;
 - ranking quality.
 
-A regression fails the build.
+A regression fails the build. The corpus is small and mostly written for this project, so it shows that a change made
+nothing worse, not how much of your code's risk is found.

@@ -1,5 +1,25 @@
 # Integrations
 
+## What has been tested against the real service
+
+Everything below is built and has automated tests, but most of it has only met simulated services so far. Treat an
+integration marked **not yet** as beta: try it on a test account before you depend on it.
+
+| Integration | Tested with | Real service |
+|---|---|---|
+| GitHub and GitLab repositories (clone, branches, pull requests) | Local git repositories and simulated APIs | Not yet |
+| GitHub Issues, Jira, Linear tickets | Simulated APIs | Not yet |
+| GitHub Action, GitLab CI template | The same HTTP calls, against a running server | Not yet in a real pipeline |
+| AWS accounts | A simulated AWS (moto) | Not yet |
+| Slack, Discord, Teams and signed webhooks | Message format and delivery tests | Not yet |
+| E-mail (SMTP) | A local test mail server | Not yet with an e-mail provider |
+| Single sign-on (OIDC) | Tokens signed by the tests | Not yet with an identity provider |
+| AI features (patch writing, reasoning) | A simulated model | Not yet |
+| Stripe, Razorpay | Signed test events and simulated APIs | Not yet |
+| Nuclei templates | A stand-in program | Not yet |
+| NVD version lookups | Recorded replies | Not yet |
+| Browser testing (Chromium) | Real Chromium against local applications | Yes |
+
 ## API keys
 
 Organization API keys let pipelines use Cataphract without a browser session. Creating them needs Enterprise
@@ -156,7 +176,9 @@ Signed webhooks, Slack, Discord, Teams and e-mail channels are covered in
 
 ## Single sign-on (OIDC)
 
-Enterprise (`platform.sso`). Works with Okta, Microsoft Entra ID, Google, Auth0, Keycloak and other OIDC providers.
+Enterprise (`platform.sso`). Built on standard OpenID Connect, so it is meant for Okta, Microsoft Entra ID, Google,
+Auth0, Keycloak and similar providers. It has [not yet been tried with a real one](#what-has-been-tested-against-the-real-service):
+check sign-in with a test user before you enforce it.
 
 1. Register Cataphract with your IdP as a confidential web client with redirect URI
    `https://<your Cataphract>/auth/sso/callback`.

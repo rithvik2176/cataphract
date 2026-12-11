@@ -98,8 +98,23 @@ real scanning primitives — none generate free text:</p>
 <li><strong>API</strong> — object-level authorization (IDOR) across identities on discovered object routes
   (spec-based API scans use the dedicated API engine's BOLA/BFLA instead).</li>
 <li><strong>Code</strong> — correlates repository analysis findings (missing authorization) to live routes to raise
-  their probe priority; it confirms nothing on its own. <em>Not yet connected:</em> web assets are not linked
-  to repositories, so web scans run without repository findings and this agent has no effect today.</li>
+  their probe priority; it confirms nothing on its own. <em>Not yet connected:</em> you can link a web asset to its
+  repositories, and the <a href="/docs/security-intelligence">attack graph</a> uses that link, but web scans don't pass the
+  repository's findings to this agent, so it has no effect today.</li>
+</ul>
+<h2 id="coverage-limits">Coverage limits</h2>
+<p>What a simulation doesn't test, so "nothing confirmed" isn't read as "nothing there":</p>
+<ul>
+<li><strong>Discovery uses one session.</strong> The scan crawls with the session you supply. The other identities only load up to
+  eight listing pages each, to learn which objects are theirs. A page that only another role can see is missed unless
+  the main session reaches it.</li>
+<li><strong>Roles are "administrator" or "not".</strong> There is no matrix of several roles, and escalation is tested only on routes
+  whose path looks administrative.</li>
+<li><strong>One other user per owner.</strong> Each object is tried as one identity that doesn't own it, not as every identity.</li>
+<li><strong>Reads only.</strong> Changing or deleting another user's data is not tested.</li>
+<li><strong>Links only.</strong> Objects known only from JavaScript or request bodies are not tested. API scans cover the operations
+  in an OpenAPI document instead.</li>
+<li><strong>Sessions aren't renewed.</strong> Logins aren't recorded, and a session that expires during the scan isn't detected.</li>
 </ul>
 <h2 id="attack-paths-and-regression">Attack paths and regression</h2>
 <p>Confirmed outcomes are ranked into <strong>attack paths</strong> (entry point → goal), scored by
@@ -122,7 +137,7 @@ check</strong> in the Attack simulation tab.</p>
 <li><strong>Audit</strong>: every probe is logged, and configuration (including identity headers) is redacted.</li>
 </ul>
 <p>See also <a href="/docs/autonomous-testing">Autonomous testing</a> for attack-path validation that re-exploits
-proven findings, and <a href="/docs/web-and-api-security">Web and API security</a> for the underlying checks.</p></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#what-it-confirms">What it confirms</a><a class="l2" href="#test-identities">Test identities</a><a class="l2" href="#agents">Agents</a><a class="l2" href="#attack-paths-and-regression">Attack paths and regression</a><a class="l2" href="#safety">Safety</a></aside></div></main>
+proven findings, and <a href="/docs/web-and-api-security">Web and API security</a> for the underlying checks.</p></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#what-it-confirms">What it confirms</a><a class="l2" href="#test-identities">Test identities</a><a class="l2" href="#agents">Agents</a><a class="l2" href="#coverage-limits">Coverage limits</a><a class="l2" href="#attack-paths-and-regression">Attack paths and regression</a><a class="l2" href="#safety">Safety</a></aside></div></main>
 <footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
 <p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
 <div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>

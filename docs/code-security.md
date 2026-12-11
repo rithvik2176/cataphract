@@ -81,7 +81,13 @@ house rules ("no `requests` call without a timeout", "never import the legacy au
 
 - The rules are pattern-based with file context. They don't build a call graph across files, so a check performed
   in another module can make a finding a false positive. That is why every code finding is potential.
-- Inter-procedural taint tracing is Python only. JavaScript/TypeScript taint needs Semgrep installed.
+- Data-flow (taint) tracing covers Python, and JavaScript/TypeScript route handlers for Express, Koa and Next.js, up to
+  two calls deep across files. JavaScript tracing needs `tree-sitter-language-pack` (part of the server image). Java,
+  Kotlin, Go, PHP, Ruby and C# get the rules only.
+- Missing-authorization rules compare routes in one file: they need other guarded routes there to notice the odd one
+  out. They miss, for example, an admin route that checks sign-in but not the role.
+- The labelled corpus behind the quality figures is small and mostly written for this project. It guards against
+  regressions; it isn't an estimate of how many flaws Cataphract finds in your code.
 - Route-structure rules understand Express-style routers and Flask/FastAPI decorators. Other frameworks get the
   pattern rules only.
 - Git-history scanning reads the latest 200 commits of the analysed branch (and at most 8 MB of diff).

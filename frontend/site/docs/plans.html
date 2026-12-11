@@ -200,7 +200,7 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 <td>✓</td>
 </tr>
 <tr>
-<td><strong>Known-exposure template checks (Nuclei)</strong> <em>(not yet available)</em><br><code>web.nuclei</code>: Curated, non-intrusive Nuclei templates (exposures, misconfigurations, CVEs, panels, takeovers) on Advanced and Authenticated scans; results are reported as unverified signature matches.</td>
+<td><strong>Known-exposure template checks (Nuclei)</strong> <em>(not yet available)</em><br><code>web.nuclei</code>: Curated, non-intrusive Nuclei templates (exposures, misconfigurations, CVEs, panels, takeovers) on Advanced and Authenticated scans; results are reported as unverified signature matches. Beta: not yet tried with the real Nuclei program.</td>
 <td></td>
 <td>✓</td>
 <td>✓</td>
@@ -235,7 +235,7 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 <td>✓</td>
 </tr>
 <tr>
-<td><strong>Advanced attack simulation</strong><br><code>web.attack_simulation</code>: Derives prioritised attack hypotheses from the application model and confirms or refutes each with deterministic, read-only, origin-pinned probes: unauthenticated access to protected resources, object-level authorization (IDOR) confirmed across two test identities, and vertical privilege escalation. Confirmations carry the recorded request/response evidence and stay distinct from hypotheses; no mocked results.</td>
+<td><strong>Advanced attack simulation</strong><br><code>web.attack_simulation</code>: Derives prioritised attack hypotheses from the application model and confirms or refutes each with deterministic, read-only, origin-pinned probes: unauthenticated access to protected resources, object-level authorization (IDOR) confirmed across two test identities, and vertical privilege escalation. Confirmations carry the recorded request/response evidence and stay distinct from hypotheses. Roles are administrator or not; pages only another role can see are not discovered.</td>
 <td></td>
 <td></td>
 <td>✓</td>
@@ -263,14 +263,14 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 <td>✓</td>
 </tr>
 <tr>
-<td><strong>Assisted remediation</strong><br><code>web.remediation_assisted</code>: Six-agent pipeline generates a patch and a regression test in an isolated worktree, verifies the fix and waits for human approval before a branch or pull request.</td>
+<td><strong>Assisted remediation</strong><br><code>web.remediation_assisted</code>: Six-agent pipeline generates a patch and a regression test in an isolated worktree, verifies the fix and waits for human approval before a branch or pull request. Beta: publishing not yet tried on live GitHub or GitLab.</td>
 <td></td>
 <td></td>
 <td>✓</td>
 <td>✓</td>
 </tr>
 <tr>
-<td><strong>AI-assisted patch generation</strong><br><code>web.remediation_ai</code>: LLM-assisted root-cause analysis and patch writing (requires the organization's AI opt-in).</td>
+<td><strong>AI-assisted patch generation</strong><br><code>web.remediation_ai</code>: LLM-assisted root-cause analysis and patch writing (requires the organization's AI opt-in). Beta: not yet tried with a live model.</td>
 <td></td>
 <td></td>
 <td>✓</td>
@@ -291,7 +291,7 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 <td>✓</td>
 </tr>
 <tr>
-<td><strong>AI reasoning about assessments</strong><br><code>intel.ai_reasoning</code>: On request: an explanation in which every sentence cites verified evidence, proposed sanitizer adjudications, questions that would settle missing information, and attack-path hypotheses. Never changes a verdict; a monthly token budget per organization.</td>
+<td><strong>AI reasoning about assessments</strong><br><code>intel.ai_reasoning</code>: On request: an explanation in which every sentence cites verified evidence, proposed sanitizer adjudications, questions that would settle missing information, and attack-path hypotheses. Never changes a verdict; a monthly token budget per organization. Beta: not yet tried with a live model.</td>
 <td></td>
 <td></td>
 <td>✓</td>
@@ -305,7 +305,7 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 <td>✓</td>
 </tr>
 <tr>
-<td><strong>Autonomous remediation mode</strong><br><code>web.remediation_autonomous</code>: Per-repository policy: when a fix's regression test fails before and passes after and the security review approves, a draft pull request is opened without waiting. Never merged.</td>
+<td><strong>Autonomous remediation mode</strong><br><code>web.remediation_autonomous</code>: Per-repository policy: when a fix's regression test fails before and passes after and the security review approves, a draft pull request is opened without waiting. Never merged. Beta: not yet tried on live GitHub or GitLab.</td>
 <td></td>
 <td></td>
 <td></td>
@@ -381,28 +381,28 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 </thead>
 <tbody>
 <tr>
-<td><strong>Cloud configuration checks</strong><br><code>cloud.posture_basic</code>: Read-only AWS posture checks: root and user MFA, old keys, public S3, internet-open security groups, IMDSv1, public or unencrypted databases and volumes, CloudTrail, KMS rotation.</td>
+<td><strong>Cloud configuration checks</strong><br><code>cloud.posture_basic</code>: Read-only AWS posture checks: root and user MFA, old keys, public S3, internet-open security groups, IMDSv1, public or unencrypted databases and volumes, CloudTrail, KMS rotation. Beta: tested on a simulated AWS, not yet a live account.</td>
 <td>✓</td>
 <td>✓</td>
 <td>✓</td>
 <td>✓</td>
 </tr>
 <tr>
-<td><strong>IAM analysis</strong><br><code>cloud.iam_analysis</code>: Effective-permission analysis: administrator principals, privilege-escalation primitives, publicly assumable roles, cross-account trust without external IDs, wildcard policies.</td>
+<td><strong>IAM analysis</strong><br><code>cloud.iam_analysis</code>: Effective-permission analysis: administrator principals, privilege-escalation primitives, publicly assumable roles, cross-account trust without external IDs, wildcard policies. Beta: tested on a simulated AWS, not yet a live account.</td>
 <td></td>
 <td></td>
 <td>✓</td>
 <td>✓</td>
 </tr>
 <tr>
-<td><strong>Cloud attack-path analysis</strong><br><code>cloud.attack_paths</code>: Evidence-backed paths from the internet or any AWS account to data stores or account control, through exposed instances, instance roles and trust policies.</td>
+<td><strong>Cloud attack-path analysis</strong><br><code>cloud.attack_paths</code>: Evidence-backed paths from the internet or any AWS account to data stores or account control, through exposed instances, instance roles and trust policies. Beta: tested on a simulated AWS, not yet a live account.</td>
 <td></td>
 <td></td>
 <td>✓</td>
 <td>✓</td>
 </tr>
 <tr>
-<td><strong>Scheduled cloud monitoring</strong><br><code>cloud.scheduled_monitoring</code>: Recurring read-only assessments with new-finding alerts to e-mail, Slack or webhook channels.</td>
+<td><strong>Scheduled cloud monitoring</strong><br><code>cloud.scheduled_monitoring</code>: Recurring read-only assessments with new-finding alerts to e-mail, Slack or webhook channels. Beta: tested on a simulated AWS, not yet a live account.</td>
 <td></td>
 <td></td>
 <td>✓</td>
@@ -534,7 +534,7 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 <td>✓</td>
 </tr>
 <tr>
-<td><strong>Ticketing integrations</strong><br><code>platform.ticketing</code>: Create GitHub Issues, Jira or Linear tickets from findings, with ticket status synced back.</td>
+<td><strong>Ticketing integrations</strong><br><code>platform.ticketing</code>: Create GitHub Issues, Jira or Linear tickets from findings, with ticket status synced back. Beta: not yet tried with live trackers.</td>
 <td></td>
 <td></td>
 <td>✓</td>
@@ -555,7 +555,7 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 <td>✓</td>
 </tr>
 <tr>
-<td><strong>Single sign-on (OIDC)</strong><br><code>platform.sso</code>: Org-enforced OIDC sign-in.</td>
+<td><strong>Single sign-on (OIDC)</strong><br><code>platform.sso</code>: Org-enforced OIDC sign-in. Beta: not yet tried with a live identity provider.</td>
 <td></td>
 <td></td>
 <td></td>
@@ -569,7 +569,7 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 <td>✓</td>
 </tr>
 <tr>
-<td><strong>CI/CD security gates</strong><br><code>platform.cicd</code>: Organization API keys, a GitHub Action and a GitLab CI template that scan on deploy, fail the pipeline at a severity threshold and upload SARIF.</td>
+<td><strong>CI/CD security gates</strong><br><code>platform.cicd</code>: Organization API keys, a GitHub Action and a GitLab CI template that scan on deploy, fail the pipeline at a severity threshold and upload SARIF. Beta: not yet tried in a live pipeline.</td>
 <td></td>
 <td></td>
 <td></td>

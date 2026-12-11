@@ -100,8 +100,8 @@ cataphract hook uninstall
 ```
 
 `--local` runs the rule, secret and IaC engines from `cataphract-engine`, the same package the server uses, so a
-finding has the same fingerprint in your terminal and in the console. It does not run the server's Python taint
-tracer, Semgrep rules, git-history secret scan or dependency advisories; run `cataphract scan` for those. Every
+finding has the same fingerprint in your terminal and in the console. It also traces Python data flow, and JavaScript/TypeScript
+route handlers when `tree-sitter-language-pack` is installed. It does not run the server's Semgrep rules, git-history secret scan or dependency advisories; run `cataphract scan` for those. Every
 finding counts for `--fail-on` (there is no server baseline locally). Add `cataphract: ignore` to a line to accept a
 rule or secret finding; `git commit --no-verify` skips the hook once.
 
