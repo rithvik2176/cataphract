@@ -301,6 +301,8 @@ def delete_channel(cid: str, request: Request):
 @router.post("/channels/{cid}/test")
 async def test_channel(cid: str, request: Request):
     p = security.require(request, "admin")
+    if not store.q("SELECT 1 AS x FROM alert_channels WHERE id=? AND org_id=?", (cid, p.org_id), one=True):
+        raise HTTPException(404, "Channel not found")
     payload = {"event": "monitor.test", "sent_at": int(time.time()), "monitor": {"id": None, "name": "test", "target": None},
                "run": {"id": None, "status": "test", "summary": {}}, "findings": {}, "dashboard_url": None}
     return await alerts.deliver(p.org_id, cid, payload)

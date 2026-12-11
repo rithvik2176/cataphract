@@ -120,6 +120,8 @@ def run_detail(run_id: str, request: Request):
 @router.post("/agent-runs/{run_id}/cancel")
 def cancel(run_id: str, request: Request):
     p = security.require(request, "member")
+    if not store.q("SELECT 1 AS x FROM agent_runs WHERE id=? AND org_id=?", (run_id, p.org_id), one=True):
+        raise HTTPException(404, "Agent run not found")
     if not workflow.request_cancel(p.org_id, run_id):
         raise HTTPException(409, "The run is not active")
     store.audit(p.org_id, p.user_id, "agent.run_cancel", run_id, ip=security.client_ip(request))
