@@ -108,6 +108,23 @@ def test_read_only_guard_blocks_writes_and_secret_reads(aws_account):
     sess.client("s3").list_buckets()                                         # reads still work
 
 
+def test_external_id_survives_key_rotation_and_migration(monkeypatch):
+    from cryptography.fernet import Fernet
+    from app import db, migrations
+    store.init()
+    old, kept = new_org(), new_org()
+    shown = aws.derived_external_id(old)                     # what an existing customer put in their role
+    migrations._m17_aws_external_ids(db.database())
+    assert aws.external_id(old) == shown
+    migrations._m17_aws_external_ids(db.database())          # running it again changes nothing
+    before = {o: aws.external_id(o) for o in (old, kept)}
+    monkeypatch.setattr(config, "MASTER_KEY", Fernet.generate_key().decode())
+    assert aws.derived_external_id(old) != shown             # the defect: the derived value moves with the key
+    assert {o: aws.external_id(o) for o in (old, kept)} == before
+    with pytest.raises(aws.CloudError):
+        aws.external_id("org_missing")
+
+
 def test_input_validation_and_external_id():
     assert aws.validate_role_arn(ROLE) == ACCT
     for bad in ("arn:aws:iam::123:role/x", "arn:aws:iam::123456789012:user/x", "arn:aws:iam::123456789012:role/x\ny"):
@@ -117,9 +134,11 @@ def test_input_validation_and_external_id():
     for bad in (["https://evil.test"], ["us-east-1.evil"], [f"r{i}" for i in range(30)]):
         with pytest.raises(aws.CloudError):
             aws.validate_regions(bad)
-    a, b = aws.external_id("org_a"), aws.external_id("org_b")
-    assert a != b and a == aws.external_id("org_a") and a.startswith("ctph-") and "org_a" not in a
-    tp = aws.trust_policy("org_a")["Statement"][0]
+    store.init()
+    oa, ob = new_org(), new_org()
+    a, b = aws.external_id(oa), aws.external_id(ob)
+    assert a != b and a == aws.external_id(oa) and a.startswith("ctph-") and oa not in a
+    tp = aws.trust_policy(oa)["Statement"][0]
     assert tp["Condition"]["StringEquals"]["sts:ExternalId"] == a
 
 

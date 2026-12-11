@@ -192,6 +192,9 @@ Measured 2026-11-30 against a single development worker (SQLite, Windows laptop)
 secrets and queued task payloads. Rotate it yearly, when someone with access leaves, or on suspected exposure. There is no
 downtime:
 
+Customers have nothing to do: their AWS external IDs are stored, not derived from this key, so connected accounts keep
+working. (Before migration 17 they were derived from it. Upgrade to a release that has it before you rotate.)
+
 1. Take a backup and restore it with the drill.
 2. Generate a key (see `.env.example`). On every node set `CATAPHRACT_MASTER_KEY=<new>` and
    `CATAPHRACT_MASTER_KEY_PREVIOUS=<old>` (comma-separated if several), then restart. Nodes encrypt with the new key and

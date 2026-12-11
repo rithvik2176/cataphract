@@ -285,6 +285,8 @@ applies any migrations newer than the backup). Do this monthly with a dump taken
 <p><code>CATAPHRACT_MASTER_KEY</code> encrypts stored secrets: repository and provider tokens, alert URLs, monitor configs, MFA
 secrets and queued task payloads. Rotate it yearly, when someone with access leaves, or on suspected exposure. There is no
 downtime:</p>
+<p>Customers have nothing to do: their AWS external IDs are stored, not derived from this key, so connected accounts keep
+working. (Before migration 17 they were derived from it. Upgrade to a release that has it before you rotate.)</p>
 <ol>
 <li>Take a backup and restore it with the drill.</li>
 <li>Generate a key (see <code>.env.example</code>). On every node set <code>CATAPHRACT_MASTER_KEY=&lt;new&gt;</code> and

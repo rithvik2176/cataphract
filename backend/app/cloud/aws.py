@@ -15,9 +15,10 @@ from __future__ import annotations
 import hashlib
 import hmac
 import re
+import secrets
 from typing import Dict, List, Optional
 
-from .. import config
+from .. import config, store
 
 ROLE_ARN_RX = re.compile(r"^arn:aws(-us-gov|-cn)?:iam::(\d{12}):role/[\w+=,.@/-]{1,512}$")
 REGION_RX = re.compile(r"^[a-z]{2}(-gov|-iso[a-z]?)?-[a-z]+-\d$")
@@ -56,8 +57,21 @@ def read_only_guard(model, **kwargs):
 
 
 def external_id(org_id: str) -> str:
-    """Stable per-organization external ID, derived (HMAC) from the instance master key: not guessable from the org
-    ID, needs no storage and is identical every time the setup page is shown."""
+    """The organization's external ID: random, stored once, and never changed, because the customer writes it into the
+    trust policy of a role in their own account. (Until migration 17 it was derived from the master key, so rotating
+    that key would have broken every connected account.)"""
+    for _ in range(2):
+        r = store.q("SELECT aws_external_id AS v FROM orgs WHERE id=?", (org_id,), one=True)
+        if not r:
+            raise CloudError("Unknown organization")
+        if r["v"]:
+            return r["v"]
+        store.x("UPDATE orgs SET aws_external_id=? WHERE id=? AND aws_external_id IS NULL", (f"ctph-{secrets.token_hex(16)}", org_id))
+    raise CloudError("The external ID could not be stored")
+
+
+def derived_external_id(org_id: str) -> str:
+    """The ID as it was derived before it was stored. Only migration 17 uses it, to keep the IDs customers already have."""
     from ..security import fernet
     fernet()  # creates the master key file on first use
     key = (config.MASTER_KEY or _key_file()).encode()
