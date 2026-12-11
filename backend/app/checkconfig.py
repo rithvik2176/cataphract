@@ -14,6 +14,11 @@ from . import config
 from .deploy import config_problems, config_warnings, production_problems
 
 
+def _llm_credentials() -> bool:
+    from .remediation import llm
+    return llm.credentials_present()
+
+
 def integrations() -> dict:
     return {
         "database": "PostgreSQL" if config.DATABASE_URL else f"SQLite ({config.DB_PATH})",
@@ -23,7 +28,7 @@ def integrations() -> dict:
         "razorpay": bool(config.RAZORPAY_KEY_ID),
         "github_app": bool(config.GITHUB_APP_ID),
         "aws_principal": bool(config.AWS_PRINCIPAL_ARN),
-        "llm": bool(__import__("os").environ.get("ANTHROPIC_API_KEY")),
+        "llm": _llm_credentials(),       # the same test reasoning and remediation use: a key, a token or a CLI profile
         "error_reporting": bool(config.SENTRY_DSN),
         "metrics_token": bool(config.METRICS_TOKEN),
         "email_verification": config.EMAIL_VERIFICATION,

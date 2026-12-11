@@ -1053,7 +1053,13 @@ drop by more than 1 pp, determinism). The full corpus runs nightly on `main`, an
   and a directory to its `index`. The tracer follows tainted arguments into the resolved function up to
   `MAX_CALL_DEPTH` = 2 calls (handler → controller → service), never re-entering a function on the current path.
   A route whose handler is imported (`router.get('/u', auth, users.show)`) is now a route, with the middleware of
-  the registering file, so its sinks get route reachability. Package imports are never read. Known limits: a
-  router mounted under a prefix in another file keeps its own path, and class instances and methods reached through
-  `this` are not followed. Benchmark twin `js_sqli_layered`; JS subset recall and precision stay 100 %.
+  the registering file, so its sinks get route reachability. Package imports are never read. Benchmark twin
+  `js_sqli_layered`; JS subset recall and precision stay 100 %.
+- **Mounts and objects (engine 0.1.5):** each file records its `use` mounts and exported router variables;
+  `Project.contexts` gives every route each (path prefix, middleware) it runs under through nested mounts (cycle
+  and depth guarded), including middleware the parent applied before the mount, and a router mounted twice is two
+  routes. Methods of object literals, classes (static and instance alike) and `new` instances are resolved for
+  calls (`svc.find`, `this.find`), handlers (`controller.show`, `.bind(controller)`) and exports
+  (`module.exports = new X()`, `export class X`). Not followed: values held in fields (`this.repo.find`, constructor
+  injection), dynamic requires, and Koa routers mounted with `.routes()`. Twin `js_sqli_class_mounted`.
 - **Still open:** a live model check and the adjudication-agreement measurement.

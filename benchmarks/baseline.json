@@ -24,24 +24,24 @@
    {
     "decile": "90-100",
     "gap": 0.05,
-    "n": 28,
+    "n": 29,
     "tp_rate": 1.0
    }
   ],
-  "ece": 0.0745,
+  "ece": 0.0741,
   "evidence": {
-   "assessments": 56,
+   "assessments": 57,
    "coverage": 1.0,
    "errors": 0,
-   "with_verified_evidence": 56
+   "with_verified_evidence": 57
   },
   "exploit_counts": {
    "likely": 39,
-   "possible": 9,
+   "possible": 10,
    "theoretical": 2
   },
-  "exploit_exact": 0.92,
-  "exploit_labelled": 50,
+  "exploit_exact": 0.9216,
+  "exploit_labelled": 51,
   "exploit_mismatches": [
    {
     "expected": "likely",
@@ -88,6 +88,7 @@
    "twins/js_cmdi_express/vulnerable/app.js:9": "likely",
    "twins/js_path_express/vulnerable/app.js:9": "likely",
    "twins/js_redirect_express/vulnerable/app.js:7": "likely",
+   "twins/js_sqli_class_mounted/vulnerable/invoiceStore.js:6": "possible",
    "twins/js_sqli_express/vulnerable/app.js:9": "likely",
    "twins/js_sqli_helper/vulnerable/app.js:8": "likely",
    "twins/js_sqli_koa_authenticated/vulnerable/app.js:12": "possible",
@@ -121,8 +122,8 @@
  "by_engine": {
   "rules": {
    "fp": 2,
-   "precision": 0.9394,
-   "tp": 31
+   "precision": 0.9412,
+   "tp": 32
   },
   "secrets": {
    "precision": 1.0,
@@ -130,7 +131,7 @@
   },
   "taint": {
    "precision": 1.0,
-   "tp": 30
+   "tp": 31
   }
  },
  "by_vclass": {
@@ -235,12 +236,12 @@
    "tp_findings": 2
   },
   "sqli": {
-   "expected": 16,
-   "found": 16,
+   "expected": 17,
+   "found": 17,
    "fp_findings": 1,
-   "precision": 0.9412,
+   "precision": 0.9444,
    "recall": 1.0,
-   "tp_findings": 16
+   "tp_findings": 17
   },
   "ssrf": {
    "expected": 2,
@@ -273,19 +274,19 @@
   "labels": {
    "absent": 4,
    "ambiguous": 3,
-   "true": 67
+   "true": 68
   },
   "python_loc": 1441,
-  "roots": 71,
-  "twin_cases": 35
+  "roots": 73,
+  "twin_cases": 36
  },
  "demotion_error": 0,
  "determinism": {
   "identical": true,
   "runs": 2,
-  "sha256": "e652b99020b4d21381870c19c6b8acdc4704f566862ee7d7cf25ce6556a8f4f8"
+  "sha256": "a357270a047034d7922dcbf8b19fdfdc2b24d64e11f306325914bb2a6990114b"
  },
- "engine_version": "0.1.4",
+ "engine_version": "0.1.5",
  "false_positives": [
   {
    "engines": [
@@ -314,8 +315,8 @@
  ],
  "fixed_twins": {
   "fp_findings": 1,
-  "rate": 0.0286,
-  "variants": 35,
+  "rate": 0.0278,
+  "variants": 36,
   "with_fp": 1
  },
  "hit_labels": [
@@ -342,6 +343,7 @@
   "twins/js_cmdi_express/vulnerable/app.js:9",
   "twins/js_path_express/vulnerable/app.js:9",
   "twins/js_redirect_express/vulnerable/app.js:7",
+  "twins/js_sqli_class_mounted/vulnerable/invoiceStore.js:6",
   "twins/js_sqli_express/vulnerable/app.js:9",
   "twins/js_sqli_helper/vulnerable/app.js:8",
   "twins/js_sqli_koa_authenticated/vulnerable/app.js:12",
@@ -371,21 +373,21 @@
   "twins/yaml_load/vulnerable/app.py:11"
  ],
  "javascript": {
-  "expected": 10,
+  "expected": 11,
   "f1": 1.0,
   "fp_findings": 0,
-  "hits": 10,
+  "hits": 11,
   "ignored_findings": 0,
   "misses": 0,
   "precision": 1.0,
   "recall": 1.0,
-  "roots": 20,
-  "tp_findings": 10
+  "roots": 22,
+  "tp_findings": 11
  },
  "label_verdicts": {
   "exploit": {
    "likely": 58,
-   "possible": 7,
+   "possible": 8,
    "theoretical": 2
   },
   "reach": {
@@ -393,7 +395,7 @@
    "public": 45,
    "test_only": 1,
    "unknown": 2,
-   "unlabelled": 10,
+   "unlabelled": 11,
    "unreachable": 1
   }
  },
@@ -430,13 +432,13 @@
   "tp_findings": 41
  },
  "ranking": {
-  "findings": 53,
-  "ndcg_v1": 0.9699,
-  "ndcg_v2": 0.9947,
+  "findings": 54,
+  "ndcg_v1": 0.9655,
+  "ndcg_v2": 0.9943,
   "per_tree_v1": 0.9904,
   "per_tree_v2": 0.9904,
   "trees": 1,
-  "uplift": 0.0248
+  "uplift": 0.0288
  },
  "reach": {
   "access_accuracy": 1.0,
@@ -458,7 +460,7 @@
    "reachable_authenticated": 8,
    "reachable_public": 45,
    "test_only": 1,
-   "unknown": 12,
+   "unknown": 13,
    "unreachable": 1
   },
   "verdicts": {
@@ -502,6 +504,7 @@
    "twins/js_cmdi_express/vulnerable/app.js:9": "unknown",
    "twins/js_path_express/vulnerable/app.js:9": "unknown",
    "twins/js_redirect_express/vulnerable/app.js:7": "unknown",
+   "twins/js_sqli_class_mounted/vulnerable/invoiceStore.js:6": "unknown",
    "twins/js_sqli_express/vulnerable/app.js:9": "unknown",
    "twins/js_sqli_helper/vulnerable/app.js:8": "unknown",
    "twins/js_sqli_koa_authenticated/vulnerable/app.js:12": "unknown",
@@ -534,15 +537,15 @@
  },
  "semgrep": false,
  "totals": {
-  "expected": 67,
-  "f1": 0.8406,
+  "expected": 68,
+  "f1": 0.8433,
   "fp_findings": 2,
-  "hits": 50,
+  "hits": 51,
   "ignored_findings": 3,
   "misses": 17,
-  "precision": 0.9623,
-  "recall": 0.7463,
-  "tp_findings": 51
+  "precision": 0.963,
+  "recall": 0.75,
+  "tp_findings": 52
  },
  "traps": {
   "absent_labels": 4,
