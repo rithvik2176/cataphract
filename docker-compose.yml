@@ -40,6 +40,18 @@ services:
     image: cataphract:api
     build: {context: ., target: api}
     command: ["python", "-m", "app.migrate", "upgrade"]
+    environment:
+      <<: *cataphract-env
+      ANTHROPIC_API_KEY: ""
+      ANTHROPIC_AUTH_TOKEN: ""
+      AWS_ACCESS_KEY_ID: ""
+      AWS_SECRET_ACCESS_KEY: ""
+      CATAPHRACT_STRIPE_SECRET_KEY: ""
+      CATAPHRACT_STRIPE_WEBHOOK_SECRET: ""
+      CATAPHRACT_RAZORPAY_KEY_ID: ""
+      CATAPHRACT_RAZORPAY_KEY_SECRET: ""
+      CATAPHRACT_RAZORPAY_WEBHOOK_SECRET: ""
+      CATAPHRACT_GITHUB_CLIENT_SECRET: ""
     mem_limit: ${API_MEMORY:-1g}
     cpus: ${API_CPUS:-1.0}
     pids_limit: 256
@@ -57,6 +69,13 @@ services:
     environment:
       <<: *cataphract-env
       CATAPHRACT_ROLE: api
+      # .env reaches every node. Blank what this role never uses (deploy.misplaced_secrets), so that a compromised web
+      # node holds no AI credentials. Web nodes do need the AWS credentials: they check a role when it is connected.
+      ANTHROPIC_API_KEY: ""
+      ANTHROPIC_AUTH_TOKEN: ""
+      CATAPHRACT_LLM_ON_WORKERS: ${ANTHROPIC_API_KEY:+1}
+      CATAPHRACT_SANDBOX_URL: ""
+      CATAPHRACT_SANDBOX_TOKEN: ""
     expose: ["8000"]
     mem_limit: ${API_MEMORY:-1g}
     cpus: ${API_CPUS:-1.0}
@@ -71,6 +90,14 @@ services:
     environment:
       <<: *cataphract-env
       CATAPHRACT_ROLE: worker
+      # Workers process untrusted content: no payment, sign-in or metrics credentials here.
+      CATAPHRACT_STRIPE_SECRET_KEY: ""
+      CATAPHRACT_STRIPE_WEBHOOK_SECRET: ""
+      CATAPHRACT_RAZORPAY_KEY_ID: ""
+      CATAPHRACT_RAZORPAY_KEY_SECRET: ""
+      CATAPHRACT_RAZORPAY_WEBHOOK_SECRET: ""
+      CATAPHRACT_GITHUB_CLIENT_SECRET: ""
+      CATAPHRACT_METRICS_TOKEN: ""
     # On a deployment or a scale-down a worker stops taking work and lets running tasks finish for CATAPHRACT_DRAIN_SECONDS
     # (300), then hands the rest back. Keep this longer than that, or Docker kills it first.
     stop_grace_period: 330s

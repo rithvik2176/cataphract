@@ -21,7 +21,8 @@ master key, database password and test-mode provider keys); never point staging 
 3. Check the configuration before starting anything:
    `docker compose run --rm --no-deps cataphract python -m app.checkconfig`.
    It lists every problem that would stop the server (by variable name, never printing a secret), warnings, and which
-   integrations are configured. Exit code 0 means the server would start.
+   integrations are configured. Exit code 0 means the server would start. Run it for `worker` as well: each role gets
+   only the credentials it uses, so the two can differ.
 4. `docker compose up -d --build`. Order: `db` → `migrate` (applies schema migrations, then exits) → `cataphract` and
    `worker`. The app refuses to start if the configuration is invalid (malformed numbers or flags, an invalid master
    key, an unknown role), and in production also if the master key or HTTPS public URL is missing, if lab-only flags
@@ -32,6 +33,36 @@ master key, database password and test-mode provider keys); never point staging 
    - Razorpay: `https://<domain>/api/billing/razorpay/webhook`.
 
    Events and plan IDs are listed in `PRODUCT_CATALOG.md` and `billing_razorpay.py`.
+
+### Which node holds which credentials
+
+`.env` is read by every node, so `docker-compose.yml` blanks what a role never uses. A node started another way logs a
+warning at startup when it holds a credential it doesn't need.
+
+| Credential | API nodes | Workers |
+|---|---|---|
+| Stripe and Razorpay keys, webhook secrets | yes | no |
+| GitHub client secret, metrics token | yes | no |
+| Anthropic credentials | no (only `CATAPHRACT_LLM_ON_WORKERS=1`, so the console can offer AI) | yes |
+| Sandbox runner token | no | yes |
+| AWS credentials | yes (a role is checked when it is connected) | yes |
+| SMTP password, GitHub App key, master key, database | yes | yes |
+
+### Private beta profile
+
+For an invite-only beta, leave these off until each has been tried against the real service:
+
+| Setting | Value | What is off |
+|---|---|---|
+| `CATAPHRACT_OPEN_SIGNUP` | `0` | Strangers can't create organizations |
+| `CATAPHRACT_REQUIRE_VERIFIED_TARGETS` | unset (on in production) | Active scans of domains nobody verified |
+| `CATAPHRACT_BILLING`, Stripe and Razorpay keys | `0`, empty | Payments; every organization gets all features |
+| `ANTHROPIC_API_KEY` | empty | AI-assisted fixes and explanations |
+| `CATAPHRACT_AWS_PRINCIPAL_ARN`, AWS credentials | empty | Connecting cloud accounts |
+| `CATAPHRACT_NUCLEI_BIN` | empty | Nuclei templates |
+| `CATAPHRACT_NVD` | `0` | Suspected exposures from version banners |
+
+GitLab has no switch. Ask participants to connect GitHub repositories only.
 
 Sessions last `CATAPHRACT_SESSION_HOURS` (default 12) and end sooner after `CATAPHRACT_SESSION_IDLE_MINUTES` (default
 120) without use; set it to 0 to turn the idle limit off.

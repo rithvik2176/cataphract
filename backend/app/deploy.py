@@ -101,10 +101,9 @@ def production_problems() -> List[str]:
 
 
 def enforce_production_safety():
-    if config.LEGACY_ENV_USED:
-        import logging
-        logging.getLogger("cataphract").warning(
-            "Deprecated SENTINEL_* settings in use (rename them to CATAPHRACT_*): %s", ", ".join(config.LEGACY_ENV_USED))
+    import logging
+    for w in config_warnings():
+        logging.getLogger("cataphract").warning(w)
     problems = config_problems()
     if problems:
         raise SystemExit("Refusing to start: the configuration is invalid:\n  - " + "\n  - ".join(problems))
@@ -113,21 +112,42 @@ def enforce_production_safety():
         raise SystemExit("Refusing to start in production mode:\n  - " + "\n  - ".join(problems))
 
 
+def misplaced_secrets() -> List[str]:
+    """Credentials this role never uses. Workers handle content from customers' targets and repositories, and web nodes
+    face the internet, so each should hold only what it needs (docker-compose.yml blanks the rest)."""
+    import os
+    unused = {
+        "worker": [("CATAPHRACT_STRIPE_SECRET_KEY", config.STRIPE_SECRET_KEY), ("CATAPHRACT_STRIPE_WEBHOOK_SECRET", config.STRIPE_WEBHOOK_SECRET),
+                   ("CATAPHRACT_RAZORPAY_KEY_SECRET", config.RAZORPAY_KEY_SECRET),
+                   ("CATAPHRACT_RAZORPAY_WEBHOOK_SECRET", config.RAZORPAY_WEBHOOK_SECRET),
+                   ("CATAPHRACT_GITHUB_CLIENT_SECRET", config.GITHUB_CLIENT_SECRET), ("CATAPHRACT_METRICS_TOKEN", config.METRICS_TOKEN)],
+        "api": [("ANTHROPIC_API_KEY", os.getenv("ANTHROPIC_API_KEY")), ("ANTHROPIC_AUTH_TOKEN", os.getenv("ANTHROPIC_AUTH_TOKEN")),
+                ("CATAPHRACT_SANDBOX_TOKEN", config.SANDBOX_TOKEN)],
+    }
+    return [name for name, value in unused.get(config.ROLE, []) if value]
+
+
 def config_warnings() -> List[str]:
     """Not fatal, but worth an operator's attention before a deployment."""
     out = []
+    if config.PRODUCTION and not config.REQUIRE_VERIFIED_TARGETS:
+        out.append("CATAPHRACT_REQUIRE_VERIFIED_TARGETS=0: any member can aim attack traffic at a website nobody has verified. "
+                   "Only for an instance where every user is trusted")
+    misplaced = misplaced_secrets()
+    if config.PRODUCTION and misplaced:
+        out.append(f"This {config.ROLE} node never uses {', '.join(misplaced)}: leave them unset here")
     if config.PRODUCTION and not config.PLATFORM_ADMINS:
         out.append("CATAPHRACT_PLATFORM_ADMINS is empty: nobody can open the admin dashboard")
     if config.PRODUCTION and not config.SMTP_HOST:
         out.append("CATAPHRACT_SMTP_HOST is not set: no password-reset e-mails, verification e-mails or e-mail alerts")
     if config.PRODUCTION and not config.SENTRY_DSN:
         out.append("CATAPHRACT_SENTRY_DSN is not set: unhandled errors are only logged")
-    if config.PRODUCTION and not config.METRICS_TOKEN:
+    if config.PRODUCTION and not config.METRICS_TOKEN and config.ROLE != "worker":
         out.append("CATAPHRACT_METRICS_TOKEN is not set: /metrics answers only on the internal network (Caddy blocks it)")
     if config.MASTER_KEYS_PREVIOUS:
         out.append("CATAPHRACT_MASTER_KEY_PREVIOUS is set: run `python -m app.rotate_keys` and remove it once nothing remains")
     if config.LEGACY_ENV_USED:
-        out.append("Deprecated SENTINEL_* settings in use: " + ", ".join(config.LEGACY_ENV_USED))
+        out.append("Deprecated SENTINEL_* settings in use (rename them to CATAPHRACT_*): " + ", ".join(config.LEGACY_ENV_USED))
     return out
 
 

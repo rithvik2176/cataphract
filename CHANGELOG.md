@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-11: Safer production defaults
+
+### Changed
+- **Active scans need a verified domain by default in production.** It was on only with open sign-up or billing, so a
+  closed instance accepted any target. If you run a private instance where every user is trusted, set
+  `CATAPHRACT_REQUIRE_VERIFIED_TARGETS=0`; startup then logs a warning.
+- `CATAPHRACT_REQUIRE_VERIFIED_TARGETS` and `CATAPHRACT_EMAIL_VERIFICATION` accept only 0 or 1. Before, a value such as
+  `true` silently turned them off.
+- Compose gives each role only the credentials it uses: workers no longer hold payment, GitHub sign-in or metrics
+  secrets, and API nodes no longer hold Anthropic credentials or the sandbox token.
+
+### Added
+- Configuration warnings are logged at startup, not only by `app.checkconfig`.
+- `docs/OPERATIONS.md`: which node holds which credentials, and a private beta profile.
+
 ## 2026-12-11: Limits on scans and containers
 
 ### Added
