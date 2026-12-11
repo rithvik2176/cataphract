@@ -9,7 +9,8 @@ from app import api_keys, db, store  # noqa: E402
 
 
 def f(fid, sev, fp, title="Issue", status="confirmed"):
-    return {"id": fid, "severity": sev, "fingerprint": fp, "title": title, "url": "https://shop.test/x", "status": status}
+    return {"id": fid, "severity": sev, "fingerprint": fp, "title": title, "url": "https://shop.test/x", "status": status,
+            "owasp": "A05"}
 
 
 def test_new_findings_are_compared_with_the_previous_scan_of_the_same_asset():
@@ -17,7 +18,8 @@ def test_new_findings_are_compared_with_the_previous_scan_of_the_same_asset():
     org, asset = store.new_id("org"), store.new_id("ast")
     t = time.time()
     old = {"id": store.new_id("scn"), "org_id": org, "asset_id": asset, "status": "completed", "created": t - 100, "target": "https://shop.test/",
-           "findings": [f("a", "high", "fp-a"), f("b", "medium", "fp-b")], "summary": {}}
+           "findings": [f("a", "high", "fp-a"), f("b", "medium", "fp-b")], "summary": {},
+           "modules": [{"id": "A05", "name": "Injection", "status": "completed"}]}
     retest = {**old, "id": store.new_id("scn"), "created": t - 50, "findings": []}   # a single-finding retest is never the baseline
     cur = {**old, "id": store.new_id("scn"), "created": t, "findings": [f("a2", "high", "fp-a"), f("c", "critical", "fp-c"), f("d", "low", "fp-d")]}
     for d in (old, retest, cur):
