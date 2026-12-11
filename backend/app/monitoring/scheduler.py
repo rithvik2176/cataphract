@@ -16,6 +16,7 @@ from . import alerts, diff
 
 log = logging.getLogger("cataphract.monitoring")
 TICK_S = 20
+SWEEP_S = 300   # how often jobs without a task are looked for
 KEEP_RUNS = 200
 STATE_COLS = ("status", "check_id", "owasp", "title", "severity", "url", "parameter", "first_seen", "last_seen", "fixed_at",
               "reopened", "last_scan_id", "finding_id", "accepted_by", "accepted_reason", "accepted_until")
@@ -52,6 +53,7 @@ class Scheduler:
     def __init__(self):
         self.running: Set[str] = set()
         self.task: Optional[asyncio.Task] = None
+        self._swept = 0.0
 
     def start(self):
         for r in store.q("SELECT id, config FROM monitors"):  # migrate legacy plaintext configs
@@ -65,8 +67,16 @@ class Scheduler:
             return  # web nodes never schedule; a worker holds the scheduler lease
         self.task = asyncio.get_running_loop().create_task(self._loop())
 
-    async def _loop(self):
+    def stop(self):
+        """Stop scheduling and let another worker take over (a worker that is shutting down)."""
         from .. import taskqueue
+        if self.task:
+            self.task.cancel()
+        if taskqueue.distributed():
+            taskqueue.release_lease("scheduler")
+
+    async def _loop(self):
+        from .. import jobs, taskqueue
         while True:
             leader = (not taskqueue.distributed()) or taskqueue.acquire_lease("scheduler")
             if leader:
@@ -120,10 +130,17 @@ class Scheduler:
                     log.exception("subscription expiry sweep failed")
                 if taskqueue.distributed():
                     try:
-                        if taskqueue.reap():
-                            log.warning("requeued tasks from lost workers")
+                        n = taskqueue.reap()
+                        if n:
+                            log.warning("recovered %d task(s) from lost workers", n)
                     except Exception:
                         log.exception("reaper failed")
+                    try:
+                        if time.time() - self._swept >= SWEEP_S:
+                            self._swept = time.time()
+                            jobs.sweep()
+                    except Exception:
+                        log.exception("orphaned job sweep failed")
             await asyncio.sleep(TICK_S)
 
     def is_running(self, mid: str) -> bool:
@@ -208,6 +225,8 @@ class Scheduler:
         store.x("UPDATE monitor_runs SET scan_id=? WHERE id=?", (scan.id, run_id))
         store.audit(mon["org_id"], None, "monitor.scan", mon["target"], {"monitor": mon["id"], "scan_id": scan.id})
         await scan.done.wait()
+        if scan.abandoned:
+            return  # this worker lost the run; whoever recovered it records the outcome
         snap = scan.snapshot(full=True)
         now = time.time()
         run = {"id": run_id, "scan_id": scan.id, "status": snap["status"]}
@@ -256,6 +275,17 @@ class Scheduler:
             sel = diff.alertable(d or {}, floor, events)
             if sel:
                 await alerts.deliver(mon["org_id"], cid, alerts.build_payload(event, mon, run, sel), mon["id"], run["id"])
+
+
+def alert_lost(org_id: str, mid: str, run: Dict):
+    """A monitor run was given up on: tell its channels, like any other failed run."""
+    mon = load_monitor(org_id, mid)
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return  # no event loop (a maintenance command)
+    if mon:
+        background.spawn(get_scheduler()._alert(mon, run, "monitor.scan_failed", None))
 
 
 _sched: Optional[Scheduler] = None

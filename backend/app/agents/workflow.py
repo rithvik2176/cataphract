@@ -346,6 +346,12 @@ def analyse(run: runtime.Run, web: Dict, api: Optional[Dict], logic_findings: Li
                                   "medium": "indicator observed, needs verification", "low": "third-party signature match"}}
 
 
+def abandon(run_id: str):
+    """This worker lost the run's task: stop sending requests."""
+    if run_id in _tasks:
+        _tasks[run_id].set()
+
+
 def request_cancel(org_id: str, run_id: str) -> bool:
     n = store.x("UPDATE agent_runs SET cancel_requested=1 WHERE id=? AND org_id=? AND status IN ('queued','running','awaiting_approval')",
                 (run_id, org_id))

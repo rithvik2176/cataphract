@@ -63,7 +63,8 @@ class Run:
         if not cols:
             return
         sets = ", ".join(f"{k}=?" for k in cols)
-        store.x(f"UPDATE agent_runs SET {sets} WHERE id=?", (*[json.dumps(v, default=str) if isinstance(v, (dict, list)) else v
+        # A finished run is final: a worker that lost it (jobs.py closed it) must not reopen or overwrite it.
+        store.x(f"UPDATE agent_runs SET {sets} WHERE id=? AND finished IS NULL", (*[json.dumps(v, default=str) if isinstance(v, (dict, list)) else v
                                                                for v in cols.values()], self.id))
 
     def check_cancel(self):

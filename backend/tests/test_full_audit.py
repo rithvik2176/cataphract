@@ -188,7 +188,7 @@ def test_claim_skips_organizations_at_their_cap_and_prefers_the_idle_one(monkeyp
     second = taskqueue.claim()
     assert second["org_id"] == idle  # busy is at its cap even though its r2 is older
     assert taskqueue.claim() is None
-    taskqueue.finish(first["id"], "done")
+    taskqueue.finish(first, "done")
     assert taskqueue.claim()["ref_id"] == "r2"
     store.x("UPDATE tasks SET status='done' WHERE status IN ('queued','running')")
 

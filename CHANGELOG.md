@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-11: Recovering jobs when a worker is lost
+
+### Fixed
+- **Jobs no longer stay "running" forever after a worker dies.** The queue gave up on the task but closed the job itself
+  for only four of twelve kinds, so a monitor, cloud account, domain, repository or agent target could be blocked from
+  ever running again. `backend/app/jobs.py` now declares, for every task kind, whether it is safe to run again and how it
+  is closed; a test fails when a new kind has no rule. Agent runs, attack-path validations and AI reasoning were stuck
+  after a single loss, because their second attempt refused to start.
+- Credits of a job we lost are returned, once. A lost monitor run alerts its channels.
+- A worker that was replaced can no longer finish, or overwrite, the task another worker now has; each claim has its own
+  identity. It stops sending requests when it finds out.
+- Jobs already stuck by older releases are closed within five minutes of a worker starting, and web retests whose web node
+  restarted get their verdict.
+- Cancelling a queued attack-path validation ends it.
+
+### Added
+- Workers drain when stopped: no new work, the scheduler lease is given up, running tasks get `CATAPHRACT_DRAIN_SECONDS`
+  (300) to finish, and the rest is handed back without using up an attempt. `stop_grace_period` in compose is 330 s.
+
 ## 2026-12-08: Phase 4F, CLI release pipeline
 
 ### Added

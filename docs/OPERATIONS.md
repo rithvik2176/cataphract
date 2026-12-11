@@ -104,6 +104,15 @@ applies any migrations newer than the backup). Do this monthly with a dump taken
   - use the `worker` image target, which adds headless Chromium for browser testing. Compose builds it with `shm_size: 256m`.
   - Chromium runs with its own sandbox off (Playwright's default), so the container is the isolation boundary: non-root, read-only root filesystem, all capabilities dropped, `no-new-privileges`.
   - Nuclei is optional. Build with `--build-arg NUCLEI_VERSION=<x.y.z> --build-arg NUCLEI_SHA256=<sha256 of nuclei_<x.y.z>_linux_amd64.zip>`. The build fails if the checksum doesn't match. Templates are fetched at build time, so rebuild to update them.
+- **Stopping and losing workers:**
+  - A stopped worker (a deployment, a scale-down) takes no new work, gives up the scheduler lease and lets running tasks
+    finish for `CATAPHRACT_DRAIN_SECONDS` (default 300). What is left is handed back without using up an attempt. The
+    container's `stop_grace_period` must be longer (330 s in compose), so `docker compose up -d` can wait that long.
+  - A worker that dies is noticed after 60 s without a heartbeat. Scans, analyses, discovery, dependency, image and cloud
+    checks and monitor runs start again on another worker, once. Agent runs, attack-path validations and fix jobs are not
+    repeated: they fail with a message, and the user starts them again.
+  - A job that is given up on is marked failed, its credits are returned, and a failed monitor run alerts its channels.
+    The log says `recovered N task(s) from lost workers` and `closing <kind> <id>: active, but no worker has it`.
 - **Egress:** run workers on a network that only allows outbound internet. The SSRF guard blocks private and metadata ranges in code, but network policy is the second layer. Nuclei and Chromium make their own connections; Chromium is origin-pinned in code, Nuclei is not.
 - **Repository code sandbox:** customer repository tests and type checks run in Docker with `--network none`, so the
   code under test can neither reach internal services nor send data out. Dependencies are installed first in a

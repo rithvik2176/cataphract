@@ -273,7 +273,7 @@ def spend(org_id: str, op: str, ref: str = "", user_id: Optional[str] = None) ->
 
 
 def refund(org_id: str, op: str, charged: int, ref: str = "", reason: str = "refund"):
-    """Return credits for an operation that could not start (never for one that ran)."""
+    """Return credits for an operation that could not start, or that we lost (refund_lost); never for one that ran."""
     if self_hosted() or charged <= 0:
         return
     period = credit_period(org_id)
@@ -281,6 +281,21 @@ def refund(org_id: str, op: str, charged: int, ref: str = "", reason: str = "ref
             (charged, charged, org_id, period))
     store.x("INSERT INTO credit_ledger (org_id, period, delta, op, ref, user_id, ts) VALUES (?,?,?,?,?,?,?)",
             (org_id, period, charged, f"{reason}:{op}", (ref or "")[:120], None, time.time()))
+
+
+def refund_lost(org_id: str, refs: List[str], created: float) -> int:
+    """Return what a job was charged when its worker died before finishing it. The charge is the newest one recorded for
+    `refs` (what spend() was given) up to the moment the job was created. Callers claim the job first (jobs.py), so a job
+    is refunded once."""
+    if self_hosted():
+        return 0
+    marks = ",".join("?" * len(refs))
+    r = store.q(f"SELECT op, ref, delta FROM credit_ledger WHERE org_id=? AND ref IN ({marks}) AND delta < 0 AND ts <= ? AND ts > ? "
+                "ORDER BY ts DESC LIMIT 1", (org_id, *[x[:120] for x in refs], created, created - 300), one=True)
+    if not r:
+        return 0
+    refund(org_id, r["op"], -int(r["delta"]), ref=r["ref"], reason="worker_lost")
+    return -int(r["delta"])
 
 
 def grant(org_id: str, amount: int, reason: str, user_id: Optional[str] = None, ref: str = ""):

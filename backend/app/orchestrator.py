@@ -57,6 +57,7 @@ class Scan:
         self.modules = {m: {"id": m, "name": n, "status": "pending" if m in cfg.modules else "skipped",
                             "findings": 0, "started": None, "finished": None, "error": None} for m, n in names.items()}
         self.cancel_event = asyncio.Event()
+        self.abandoned = False   # this worker lost the scan's task: another one owns the stored result now
         self.task: Optional[asyncio.Task] = None
         self.ctx: Optional[ScanContext] = None
         self.client: Optional[SafeClient] = None
@@ -126,6 +127,8 @@ class Scan:
         return doc
 
     def persist(self, force=False):
+        if self.abandoned:
+            return
         now = time.time()
         # Distributed web nodes read scan progress from the database, so persist more often.
         if force or now - self._last_save > (2 if config.ROLE != "all" else 5):
@@ -443,6 +446,13 @@ class ScanManager:
         s.cancel_event.set()
         s.log("Cancellation requested", "warn")
         return True
+
+    def abandon(self, scan_id: str):
+        """Stop a scan this worker no longer owns, without touching the stored one."""
+        s = self.active.get(scan_id)
+        if s:
+            s.abandoned = True
+            s.cancel_event.set()
 
 
 manager: Optional[ScanManager] = None

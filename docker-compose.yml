@@ -63,6 +63,9 @@ services:
     environment:
       <<: *cataphract-env
       CATAPHRACT_ROLE: worker
+    # On a deployment or a scale-down a worker stops taking work and lets running tasks finish for CATAPHRACT_DRAIN_SECONDS
+    # (300), then hands the rest back. Keep this longer than that, or Docker kills it first.
+    stop_grace_period: 330s
     shm_size: 256m   # Chromium uses /dev/shm; Docker's 64 MB default crashes tabs
     healthcheck:
       disable: true
