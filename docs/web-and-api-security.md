@@ -7,6 +7,16 @@ cross-user authorization testing. Both run through the same engine and safety co
 grouped by [vulnerability class](concepts.md#vulnerability-classes), with its OWASP Top 10 (web) or OWASP API Top 10
 mapping alongside.
 
+## Checks that did not finish
+
+A check that failed, ran out of time or ran out of requests found nothing, which is not the same as nothing being wrong.
+Such checks are listed as **Not completed** with the reason: on the scan page, in the HTML report, in SARIF (as tool
+notifications) and in the CI gate (`incomplete`, also shown in the pull-request comment). The gate still passes or fails on findings
+alone. If you want an incomplete scan to fail your build, check that `incomplete` is empty.
+
+A finding is called fixed only when the check that reports it finished. If Nuclei fails, earlier Nuclei findings stay open.
+If a discovery source such as crt.sh is unavailable, no asset is marked gone.
+
 ## Before a scan starts
 
 - **Authorization:** the request must include `"authorized": true`, your attestation that you own or may test the

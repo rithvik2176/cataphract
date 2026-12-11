@@ -73,6 +73,7 @@ class Resolver:
         import dns.resolver
         self.r = dns.resolver.Resolver()
         self.r.lifetime = timeout
+        self.timeouts = 0
 
     def _q(self, name, rtype):
         import dns.exception
@@ -81,7 +82,10 @@ class Resolver:
             return [x.to_text() for x in self.r.resolve(name, rtype)]
         except dns.resolver.NXDOMAIN:
             raise LookupError("nxdomain")
-        except (dns.resolver.NoAnswer, dns.resolver.NoNameservers, dns.exception.Timeout):
+        except dns.exception.Timeout:
+            self.timeouts += 1
+            return []
+        except (dns.resolver.NoAnswer, dns.resolver.NoNameservers):
             return []
 
     def cname(self, name) -> List[str]:
@@ -108,13 +112,17 @@ class Resolver:
             return []
 
 
+class SourceUnavailable(Exception):
+    """A discovery source gave no answer. Not the same as "no names"."""
+
+
 async def ct_names(domain: str, timeout: float = 25.0) -> List[str]:
     """Certificate Transparency names via crt.sh (public, passive). Only the verified domain is sent."""
     try:
         async with httpx.AsyncClient(timeout=timeout, headers={"User-Agent": "Cataphract-ASM"}) as c:
             r = await c.get("https://crt.sh/", params={"q": f"%.{domain}", "output": "json"})
             if r.status_code != 200:
-                return []
+                raise SourceUnavailable(f"crt.sh answered HTTP {r.status_code}")
             names = set()
             for row in r.json()[:5000]:
                 for n in str(row.get("name_value", "")).split("\n"):
@@ -122,8 +130,8 @@ async def ct_names(domain: str, timeout: float = 25.0) -> List[str]:
                     if n and in_scope(n, domain):
                         names.add(n)
             return sorted(names)
-    except (httpx.HTTPError, ValueError):
-        return []
+    except (httpx.HTTPError, ValueError) as e:
+        raise SourceUnavailable(f"crt.sh did not give a usable answer ({type(e).__name__})")
 
 
 async def tcp_open(ip: str, port: int, timeout: float = 1.5) -> bool:
@@ -198,12 +206,18 @@ class Discovery:
 
     async def run(self) -> Dict:
         loop = asyncio.get_running_loop()
+        self.incomplete: List[Dict] = []
         self._add(self.domain, "root")
         for s in self.settings.get("seeds", []):
             self._add(s, "seed")
         if self.settings.get("use_ct", True):
-            names = await self.ct(self.domain)
-            self.log(f"Certificate Transparency: {len(names)} name(s)")
+            try:
+                names = await self.ct(self.domain)
+                self.log(f"Certificate Transparency: {len(names)} name(s)")
+            except SourceUnavailable as e:
+                names = []
+                self.incomplete.append({"part": "Certificate Transparency", "reason": str(e)})
+                self.log(f"Certificate Transparency: {e}")
             for n in names:
                 self._add(n, "ct")
         if self.settings.get("use_wordlist", True):
@@ -223,7 +237,9 @@ class Discovery:
             self.log(f"TLS certificates revealed {len(added)} additional name(s)")
             await self._resolve_all(loop, only=added)
             await self._probe_all(loop, only=added)
-        return {"hosts": self.hosts, "services": self.services}
+        if getattr(self.resolver, "timeouts", 0):
+            self.incomplete.append({"part": "DNS", "reason": f"{self.resolver.timeouts} lookups timed out"})
+        return {"hosts": self.hosts, "services": self.services, "incomplete": self.incomplete}
 
     async def _resolve_all(self, loop, only: Optional[Iterable[str]] = None):
         sem = asyncio.Semaphore(20)

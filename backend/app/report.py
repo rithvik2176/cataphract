@@ -6,7 +6,7 @@ import io
 import json
 from typing import Dict
 
-from . import config
+from . import config, coverage
 from .checks import catalog
 
 SEV_COLORS = {"critical": "#c1121f", "high": "#e85d04", "medium": "#d4a106", "low": "#2a7fff", "info": "#6b7280"}
@@ -158,6 +158,7 @@ pre{{background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:8px;white-
 <div class="cover"><div class="grade">{e(grade)}</div><div>
 <div><b>Overall risk score: {e(s.get('risk_score', 0))}/100</b> — status <b>{e(doc['status'])}</b></div>
 {f"<div><b>Incomplete:</b> {e(doc['error'])}</div>" if doc.get('error') else ''}
+{_incomplete_html(doc, e)}
 <div class="small">{st.get('confirmed', 0)} confirmed · {st.get('potential', 0)} require manual verification · {st.get('not_assessable', 0)} not externally assessable · {st.get('informational', 0)} informational</div>
 <div style="margin-top:8px"><b>Top issues</b><ul style="margin:4px 0;padding-left:18px">{exec_lines}</ul></div></div></div>
 <div class="kpis">{''.join(f"<div class='kpi'><b style='color:{SEV_COLORS[k]}'>{sc.get(k, 0)}</b><span class='small'>{k.title()}</span></div>" for k in ('critical', 'high', 'medium', 'low', 'info'))}</div>
@@ -181,6 +182,15 @@ pre{{background:#0f172a;color:#e2e8f0;padding:10px 12px;border-radius:8px;white-
 <p class="disclaimer">This report was produced by an automated, non-destructive external scanner. Payloads are inert markers, syntax probes and arithmetic canaries; time-based SQL injection probes (a few seconds of delay, sequential, on at most six inputs) are the only timing tests, and no data-modifying or denial-of-service tests were executed. Confirmed findings whose proof is a response indicator were replayed once at the end of the scan and downgraded if the indicator did not return. Attack chains are correlations of this scan's findings; steps marked hypothesis were not performed. <b>Confirmed</b> findings were verified automatically with evidence. <b>Needs verification</b> findings are indicators that require manual confirmation. Automated scanning cannot prove the absence of vulnerabilities; business-logic, authorization between roles and internal controls require manual testing. CVSS v3.1 base scores are estimates for the observed issue class and should be adjusted to the environment. Only scan systems you own or are explicitly authorised to test.</p>
 <p class="small">{(e(brand.get("footer") or ("Prepared by " + brand["name"])) + " · ") if brand else ""}Generated {e(dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"))}</p>
 </div></body></html>"""
+
+
+def _incomplete_html(doc, e) -> str:
+    items = coverage.incomplete(doc)
+    if not items:
+        return ""
+    return ("<div><b>Not completed.</b> These checks failed or stopped early, so finding nothing there does not mean nothing is wrong:"
+            "<ul style='margin:4px 0;padding-left:18px'>" + "".join(f"<li><b>{e(i['part'])}</b>: {e(i['reason'])}</li>" for i in items)
+            + "</ul></div>")
 
 
 def _chains_html(doc, e) -> str:
@@ -257,7 +267,11 @@ def to_sarif(d: Dict) -> str:
                 "properties": {"status": f["status"], "confidence": f.get("confidence"), "cataphract_id": f.get("id")}} for f in actionable]
     return json.dumps({"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0", "runs": [{
         "tool": {"driver": {"name": "Cataphract", "informationUri": config.PUBLIC_URL.rstrip("/") + "/docs", "rules": rules}},
-        "automationDetails": {"id": f"cataphract/{d.get('id', '')}"}, "results": results}]}, indent=1)
+        "automationDetails": {"id": f"cataphract/{d.get('id', '')}"},
+        "invocations": [{"executionSuccessful": d.get("status") == "completed",
+                         "toolExecutionNotifications": [{"level": "warning", "message": {"text": f"Not completed: {i['part']}: {i['reason']}"}}
+                                                        for i in coverage.incomplete(d)]}],
+        "results": results}]}, indent=1)
 
 
 def code_sarif(findings) -> str:

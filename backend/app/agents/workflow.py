@@ -334,6 +334,8 @@ def analyse(run: runtime.Run, web: Dict, api: Optional[Dict], logic_findings: Li
     else:
         headline = "No critical or high-severity issues were found in the tested scope"
     not_tested = [p["why"] for p in plan if not p["run"]]
+    for doc in (web, api or {}):
+        not_tested += [f"{i['part']}: {i['reason']}" for i in doc.get("incomplete") or []]
     if not run.options.get("has_session"):
         not_tested.append("Authenticated areas: no test session was supplied.")
     if not run.options.get("workflows"):

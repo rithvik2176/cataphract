@@ -19,7 +19,7 @@ from typing import Dict, List, Optional
 
 from fastapi import HTTPException
 
-from . import db, store
+from . import coverage, db, store
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS finding_verifications (
@@ -57,6 +57,10 @@ def retest_config(doc: Dict, finding: Dict):
                                  "start a new API scan of this asset.")
     if doc.get("kind") == "llm":
         raise HTTPException(400, "AI findings are verified by re-running the AI assessment with its endpoint configuration.")
+    if coverage.tool_of(finding.get("check_id")):
+        # The module of the same category never reports these, so it finishing without them would read as "fixed".
+        raise HTTPException(400, "This finding came from a supplementary tool (Nuclei or the browser) and cannot be retested in "
+                                 "isolation; run a new scan of this asset instead.")
     mod = finding.get("owasp")
     if mod not in ("A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10"):
         raise HTTPException(400, "This finding came from a supplementary tool and cannot be retested in isolation")

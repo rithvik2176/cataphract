@@ -400,12 +400,18 @@ def advisory_score(adv: Dict) -> Tuple[float, str]:
     return best, vec
 
 
+def missing_advisories(adv_ids: List[List[str]], details: Dict[str, Dict]) -> List[Dict]:
+    n = len({v for ids in adv_ids for v in ids if v not in details})
+    return [{"part": "Advisory details", "reason": f"{n} could not be loaded from OSV; severities of the findings that use them "
+                                                   "may be too low"}] if n else []
+
+
 def build_findings(deps: List[Dict], adv_ids: List[List[str]], details: Dict[str, Dict], code: Dict[str, str]) -> List[Dict]:
     findings = []
     for dep, ids in zip(deps, adv_ids):
         if not ids:
             continue
-        advs, best, best_vec, cves, fixes, unfixed = [], 0.0, "", [], [], 0
+        advs, best, best_vec, cves, fixes, unfixed, unloaded = [], 0.0, "", [], [], 0, 0
         for vid in ids[:40]:
             d = details.get(vid) or {"id": vid}
             sc, vec = advisory_score(d)
@@ -419,6 +425,8 @@ def build_findings(deps: List[Dict], adv_ids: List[List[str]], details: Dict[str
                 fixes.append(own)
             else:
                 unfixed += 1
+            if vid not in details:
+                unloaded += 1
             advs.append({"id": vid, "cves": sorted(set(aliases)), "summary": (d.get("summary") or d.get("details") or "")[:300],
                          "cvss": sc, "fixed": fx[:5], "url": f"https://osv.dev/vulnerability/{vid}"})
             if sc > best:
@@ -437,7 +445,8 @@ def build_findings(deps: List[Dict], adv_ids: List[List[str]], details: Dict[str
             "check_id": "SCA-VULN-DEP", "owasp": "A03", "status": "confirmed", "confidence": "firm", "severity": sev,
             "title": f"Vulnerable dependency: {dep['name']} {dep['version']} ({len(advs)} advisor{'y' if len(advs) == 1 else 'ies'})",
             "description": f"{dep['name']} {dep['version']} ({dep['ecosystem']}, {'direct' if dep.get('direct') else 'transitive'} dependency) "
-                           f"declared at {loc} matches {len(advs)} OSV advisories.",
+                           f"declared at {loc} matches {len(advs)} OSV advisories."
+                           + (f" Details of {unloaded} of them could not be loaded, so the severity shown may be too low." if unloaded else ""),
             "remediation": (f"Upgrade {dep['name']} to {fix} or later" if fix else f"No fixed release is published for {dep['name']}; "
                             "consider replacing the package or mitigating the vulnerable code path") + "."
                            + (f" {unfixed} of the advisories have no published fix yet." if fix and unfixed else ""),
@@ -519,11 +528,15 @@ async def run(org_id: str, scan_id: str) -> None:
                        license_review=lic["needs_review"], license_counts=lic["counts"])
         doc = {"findings": findings, "manifests": inv["files"], "unpinned": inv["unpinned"], "errors": inv["errors"],
                "truncated": inv["truncated"], "licenses": lic}
+        doc["incomplete"] = summary["incomplete"] = missing_advisories(ids, details) + (
+            [{"part": "Manifests", "reason": f"{len(inv['errors'])} could not be read: {'; '.join(inv['errors'][:3])}"}] if inv["errors"] else []) + (
+            [{"part": "Packages", "reason": "The project has more packages than one scan covers"}] if inv["truncated"] else [])
+        covered = not (inv["errors"] or inv["truncated"])   # a package from an unread manifest must not be closed as fixed
         store.x("UPDATE dep_scans SET status='completed', branch=?, commit_sha=?, finished=?, summary=?, doc=? WHERE id=?",
                 (branch, sha, time.time(), json.dumps(summary), json.dumps(doc), scan_id))
         try:
             from .. import findings_index
-            findings_index.ingest_deps(org_id, repo["id"], findings, scan_id, "dep_scan")
+            findings_index.ingest_deps(org_id, repo["id"], findings, scan_id, "dep_scan", complete=covered)
         except Exception:  # the index is derived data; a finished scan stays finished
             import logging
             logging.getLogger("cataphract.findings").exception("indexing dependency scan %s failed", scan_id)

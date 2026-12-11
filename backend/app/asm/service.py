@@ -186,16 +186,18 @@ class AsmRunner:
                     new_assets.append({"kind": kind, "value": value, "returned": True})
                 store.x("UPDATE asm_assets SET status='active', last_seen=?, data=?, risks=?, sources=? WHERE id=?",
                         (now, json.dumps(data), json.dumps(risks), json.dumps(sources), p["id"]))
-        gone = []
+        gone, incomplete = [], res.get("incomplete") or []
         for (kind, value), p in prev.items():
-            if (kind, value) not in seen and p["status"] == "active":
+            if (kind, value) not in seen and p["status"] == "active" and not incomplete:
                 gone.append({"kind": kind, "value": value})
                 store.x("UPDATE asm_assets SET status='gone' WHERE id=?", (p["id"],))
         hosts = [r for r in rows if r[0] == "host"]
         all_risks = [x for r in rows for x in r[3]]
         summary = {"hosts": len(hosts), "live_hosts": sum(1 for r in hosts if r[2]["ips"]), "services": sum(1 for r in rows if r[0] == "service"),
                    "risks": {s: sum(1 for x in all_risks if x["severity"] == s) for s in SEV_RANK}, "new_assets": len(new_assets),
-                   "gone_assets": len(gone), "new_risks": len(new_risks)}
+                   "gone_assets": len(gone), "new_risks": len(new_risks), "incomplete": incomplete}
+        if incomplete:   # an asset that was not looked for is not gone: it keeps its last known state and risks
+            log("Incomplete run: no asset is marked gone. " + "; ".join(f"{i['part']}: {i['reason']}" for i in incomplete))
         log(f"Inventory: {summary['hosts']} hosts ({summary['live_hosts']} live), {summary['services']} services; "
             f"{len(new_assets)} new, {len(gone)} gone, {len(new_risks)} new risk(s)")
         return summary, {"new_assets": new_assets[:500], "gone_assets": gone[:500], "new_risks": new_risks[:500]}

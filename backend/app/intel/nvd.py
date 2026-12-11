@@ -100,13 +100,16 @@ async def lookup(cpe: str, client: Optional[httpx.AsyncClient] = None) -> List[D
     return items
 
 
-async def suspected_for(target_info: Dict, client: Optional[httpx.AsyncClient] = None) -> List[Dict]:
+async def suspected_for(target_info: Dict, client: Optional[httpx.AsyncClient] = None, failed: Optional[List[str]] = None) -> List[Dict]:
+    """`failed` collects the products NVD gave no answer for."""
     banners = [target_info.get("server") or "", target_info.get("powered_by") or ""]
     out = []
     for c in cpes([b for b in banners if b]):
         try:
             cves = await lookup(c["cpe"], client)
         except (httpx.HTTPError, ValueError):
+            if failed is not None:
+                failed.append(f"{c['product']} {c['version']}")
             continue
         if cves:
             out.append({**c, "cves": cves, "status": "suspected",

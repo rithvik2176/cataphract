@@ -9,7 +9,7 @@ from typing import Dict, List, Optional
 
 import httpx
 
-from . import config, db
+from . import config, coverage, db
 from .checks import REGISTRY
 from .checks.base import ScanContext, rand_token
 from .checks.signatures import DEBUG_PAGES, PATH_DISCLOSURE, STACK_TRACES
@@ -147,6 +147,7 @@ class Scan:
             doc["findings"] = findings
             doc["site"] = self.site_summary
             doc["extra"] = self.extra
+            doc["incomplete"] = coverage.incomplete(doc)
             doc["events"] = self.events[since:] if since else self.events[-400:]
         return doc
 
@@ -224,9 +225,13 @@ class Scan:
                 try:
                     from .intel import nvd
                     if nvd.enabled() and self.kind == "web":
-                        self.extra["suspected"] = await asyncio.wait_for(nvd.suspected_for(self.target_info), timeout=60)
+                        unanswered: List[str] = []
+                        self.extra["suspected"] = await asyncio.wait_for(nvd.suspected_for(self.target_info, failed=unanswered), timeout=60)
+                        if unanswered:
+                            coverage.note(self.extra, "NVD lookup", f"NVD did not answer for {', '.join(unanswered)}")
                 except Exception as e:  # suspected exposures are informational; never fail a finished scan
                     self.log(f"NVD lookup skipped: {type(e).__name__}", "warn")
+                    coverage.note(self.extra, "NVD lookup", f"The lookup failed ({type(e).__name__})")
             feats = self.meta.get("features")
             # Same fail-closed rule as ScanContext.feature: an org-owned scan without a feature list gets no chains.
             if self.status == "completed" and ("web.attack_chains" in feats if feats is not None else not self.org_id):
@@ -299,6 +304,7 @@ class Scan:
             site = await Crawler(ctx).run(progress=crawl_progress)
         except BudgetExceeded:
             self.log("Request budget exhausted during crawl", "warn")
+            coverage.note(self.extra, "Crawl", "The request budget ran out before the whole site was visited")
             site = ctx.site
         ctx.site = site
         self.site_summary = site.summary()
@@ -364,6 +370,7 @@ class Scan:
                          + (f", {stats['downgraded']} downgraded to potential" if stats["downgraded"] else ""))
         except BudgetExceeded:
             self.log("Request budget exhausted during reproduction", "warn")
+            coverage.note(self.extra, "Reproduction", "The request budget ran out before every finding was replayed")
         except ScanCancelled:
             raise
 
@@ -382,10 +389,12 @@ class Scan:
                          f"({c['findings_added']} new, {c['findings_upgraded']} upgraded)", "info")
             except BudgetExceeded:
                 self.log("Request budget exhausted during attack simulation", "warn")
+                coverage.note(self.extra, "Attack simulation", "The request budget ran out")
             except ScanCancelled:
                 raise
             except Exception as e:
                 self.log(f"Attack simulation skipped: {type(e).__name__}: {e}", "warn")
+                coverage.note(self.extra, "Attack simulation", f"It failed ({type(e).__name__})")
 
         try:
             ran = [m for m, v in self.modules.items() if v["status"] in ("completed", "partial")]
@@ -404,10 +413,14 @@ class Scan:
             bt = BrowserTester(ctx, self.target, self.cfg.custom_headers, log=lambda m, lvl="info": self.log(m, lvl))
             r = await bt.run()
             bt.report(r)
-            self.extra["browser"] = {k: r[k] for k in ("pages", "routes", "xhr", "blocked_hosts")} | {"dom_xss": len(r["dom_xss"])}
+            self.extra["browser"] = {k: r[k] for k in ("pages", "routes", "xhr", "blocked_hosts")} | {"dom_xss": len(r["dom_xss"]),
+                                                                                                      "complete": not r["problem"]}
+            if r["problem"]:
+                coverage.note(self.extra, "Browser checks", r["problem"])
             self.log(f"Browser: {r['pages']} pages rendered, {len(r['dom_xss'])} DOM XSS, {len(r['xhr'])} XHR endpoints")
         except Exception as e:
             self.log(f"Browser step failed: {type(e).__name__}: {str(e)[:160]}", "warn")
+            coverage.note(self.extra, "Browser checks", f"The browser failed ({type(e).__name__})")
 
     async def _nuclei(self, ctx):
         """Third-party template checks (see tools/nuclei.py). Supplementary: a failure never fails the scan."""
@@ -415,14 +428,17 @@ class Scan:
         from .tools import nuclei
         self.log("Running curated Nuclei templates (non-intrusive)")
         try:
-            results = await nuclei.run(self.target, timeout_s=min(900, int(self.cfg.timeout_s * 60)), rate=max(5, 1000 // max(1, self.cfg.delay_ms or 50)),
-                                       log=lambda m, lvl="info": self.log(m, lvl))
+            results, problem = await nuclei.run(self.target, timeout_s=min(900, int(self.cfg.timeout_s * 60)), rate=max(5, 1000 // max(1, self.cfg.delay_ms or 50)),
+                                                log=lambda m, lvl="info": self.log(m, lvl))
+            if problem:
+                coverage.note(self.extra, "Nuclei", problem)
             for f in nuclei.to_findings(results, urlsplit(self.target).hostname or ""):
                 ctx.add(**f)
             self.log(f"Nuclei: {len(results)} template matches")
-            self.extra["nuclei"] = {"matches": len(results)}
+            self.extra["nuclei"] = {"matches": len(results), "complete": not problem}
         except Exception as e:
             self.log(f"Nuclei step failed: {type(e).__name__}", "warn")
+            coverage.note(self.extra, "Nuclei", f"The step failed ({type(e).__name__})")
 
 
 def _title(html: str) -> str:

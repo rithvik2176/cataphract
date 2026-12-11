@@ -14,6 +14,13 @@ handling, and email and domain security. API scans work from an OpenAPI or Swagg
 cross-user authorization testing. Both run through the same engine and safety controls, and every finding is
 grouped by <a href="/docs/concepts#vulnerability-classes">vulnerability class</a>, with its OWASP Top 10 (web) or OWASP API Top 10
 mapping alongside.</p>
+<h2 id="checks-that-did-not-finish">Checks that did not finish</h2>
+<p>A check that failed, ran out of time or ran out of requests found nothing, which is not the same as nothing being wrong.
+Such checks are listed as <strong>Not completed</strong> with the reason: on the scan page, in the HTML report, in SARIF (as tool
+notifications) and in the CI gate (<code>incomplete</code>, also shown in the pull-request comment). The gate still passes or fails on findings
+alone. If you want an incomplete scan to fail your build, check that <code>incomplete</code> is empty.</p>
+<p>A finding is called fixed only when the check that reports it finished. If Nuclei fails, earlier Nuclei findings stay open.
+If a discovery source such as crt.sh is unavailable, no asset is marked gone.</p>
 <h2 id="before-a-scan-starts">Before a scan starts</h2>
 <ul>
 <li><strong>Authorization:</strong> the request must include <code>"authorized": true</code>, your attestation that you own or may test the
@@ -621,7 +628,7 @@ and an embeddable badge at <code>/trust/&lt;token&gt;/badge.svg</code>. It's fre
 <li>The page names the site it covers, its owner, the date and depth of the latest test, and says plainly that it
   isn't a certification or a guarantee. It never shows findings, counts or details.</li>
 <li>Unpublishing breaks the link; publishing again creates a new one. Both are recorded in the audit log.</li>
-</ul></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#before-a-scan-starts">Before a scan starts</a><a class="l2" href="#scan-profiles">Scan profiles</a><a class="l2" href="#scan-configuration">Scan configuration</a><a class="l2" href="#what-a-web-scan-tests">What a web scan tests</a><a class="l2" href="#do-your-defences-hold-control-effectiveness">Do your defences hold? (control effectiveness)</a><a class="l2" href="#attack-chains">Attack chains</a><a class="l2" href="#verification-confidence-and-reproduction">Verification, confidence and reproduction</a><a class="l2" href="#authenticated-scans">Authenticated scans</a><a class="l2" href="#api-scans">API scans</a><a class="l2" href="#retesting-a-finding">Retesting a finding</a><a class="l2" href="#managing-scans">Managing scans</a><a class="l2" href="#public-trust-page-and-badge">Public trust page and badge</a></aside></div></main>
+</ul></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#checks-that-did-not-finish">Checks that did not finish</a><a class="l2" href="#before-a-scan-starts">Before a scan starts</a><a class="l2" href="#scan-profiles">Scan profiles</a><a class="l2" href="#scan-configuration">Scan configuration</a><a class="l2" href="#what-a-web-scan-tests">What a web scan tests</a><a class="l2" href="#do-your-defences-hold-control-effectiveness">Do your defences hold? (control effectiveness)</a><a class="l2" href="#attack-chains">Attack chains</a><a class="l2" href="#verification-confidence-and-reproduction">Verification, confidence and reproduction</a><a class="l2" href="#authenticated-scans">Authenticated scans</a><a class="l2" href="#api-scans">API scans</a><a class="l2" href="#retesting-a-finding">Retesting a finding</a><a class="l2" href="#managing-scans">Managing scans</a><a class="l2" href="#public-trust-page-and-badge">Public trust page and badge</a></aside></div></main>
 <footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
 <p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
 <div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>

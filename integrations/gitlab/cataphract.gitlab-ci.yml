@@ -28,6 +28,7 @@ cataphract_gate:
       done
       curl -fsS -H "$AUTH" "${CATAPHRACT_URL%/}/api/scans/${SCAN}/report.sarif" -o cataphract.sarif || true
       echo "$GATE" | jq -r '.blocking[] | "\(.severity): \(.title) \(.url // "")"'
+      echo "$GATE" | jq -r '(.incomplete // [])[] | "Not completed: \(.part): \(.reason)"'
       [ "$(echo "$GATE" | jq -r .passed)" = "true" ]
   artifacts:
     when: always

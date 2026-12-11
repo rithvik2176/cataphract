@@ -392,7 +392,10 @@ async def run(org_id: str, scan_id: str) -> None:
             by_eco[p["ecosystem"]] = by_eco.get(p["ecosystem"], 0) + 1
         summary.update(packages=len(deps), vulnerable_packages=len(findings), layers=n_layers, size_bytes=size,
                        os=inv["os"].get("name"), ecosystems=by_eco)
+        summary["incomplete"] = sca.missing_advisories(ids, details) + (
+            [{"part": "Packages", "reason": "The image has more packages than one scan covers"}] if inv["truncated"] else [])
         doc = {"findings": findings, "os": inv["os"], "os_note": inv["os_note"], "truncated": inv["truncated"],
+               "incomplete": summary["incomplete"],
                "packages": [{k: p[k] for k in ("ecosystem", "name", "version")} for p in deps]}
         store.x("UPDATE image_scans SET status='completed', digest=?, finished=?, summary=?, doc=? WHERE id=?",
                 (digest, time.time(), json.dumps(summary), json.dumps(doc), scan_id))
