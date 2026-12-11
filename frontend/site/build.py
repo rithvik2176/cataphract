@@ -91,9 +91,9 @@ WEB = division("web-security", "Web &amp; API security", "Find what's exploitabl
                 ("Access and auth", "IDOR, path traversal, open redirects, CSRF, SSRF to cloud metadata; session and cookie hardening, JWTs signed with guessable secrets."),
                 ("Do your defences hold?", "Every defence gets a verdict: held under test, bypassed, weak, absent or not testable. Rate limits are attacked with spoofed client-IP headers, 401/403 pages with proxy and path tricks, input filters with parameter pollution, CSRF tokens by resubmitting without them."),
                 ("JWT verification", "On authenticated scans your own session token is replayed with a corrupted signature, alg none, RS256→HS256 key confusion, kid injection and expired or foreign-issuer claims, to see what the server actually accepts."),
-                ("Attack simulation", "A model of your application (routes, objects, roles, trust boundaries) from every scan, then on Professional, read-only probes as up to five test identities confirm IDOR, privilege escalation and unauthenticated access only when the responses prove access should have been refused. Rescans replay each confirmation to show it still present or fixed."),
+                ("Attack simulation", "A model of your application (routes, objects, roles, trust boundaries) from every scan, then on Professional, read-only probes as up to five test identities confirm IDOR, privilege escalation and unauthenticated access only when the responses prove access should have been refused. Reads only; roles are administrator or not. Rescans replay each confirmation to show it still present or fixed."),
                 ("Attack chains", "Findings that are modest alone are joined into chains (XSS plus a readable session cookie, open redirect plus OAuth), each step marked evidenced or hypothesis. Chain membership raises priority."),
-                ("Code security", "Free SAST and secret scanning on connected repositories, written for how security code goes wrong: decode-only JWTs, CORS that reflects any origin with credentials, auth middleware skipped by a URL substring, model output passed to eval. Taint traces, git-history secrets and custom rules on Professional."),
+                ("Code security", "Free SAST and secret scanning on connected repositories, written for how security code goes wrong: decode-only JWTs, CORS that reflects any origin with credentials, auth middleware skipped by a URL substring, model output passed to eval. Data flow is traced in Python and JavaScript; other languages get the rules. Taint traces, git-history secrets and custom rules on Professional."),
                 ("Exposure", "Misconfiguration, exposed files and consoles, secrets in pages and scripts, TLS, vulnerable components, GraphQL."),
                 ("Email and domain", "SPF, DMARC, CAA and DNSSEC: whether attackers can send mail as your domain or get certificates for it."),
                 ("Authenticated", "Crawl and test behind login with a test session you supply; sessions are encrypted at rest."),
@@ -102,7 +102,7 @@ WEB = division("web-security", "Web &amp; API security", "Find what's exploitabl
                 ("Business logic", "Your workflows replayed with steps skipped and prices or quantities tampered, after an admin approves."),
                 ("Uploads", "Inert test files reveal executed uploads and stored-XSS vectors (opt-in, it writes files)."),
                 ("Validation", "Proven findings re-exploited and chained into attack paths, with high-impact steps behind explicit approval."),
-                ("Remediation", "A patch and a regression test that fails before and passes after, in an isolated worktree; then a retest on the live target.")],
+                ("Remediation", "A patch and a regression test that fails before and passes after, in an isolated worktree; then a retest on the live target. Publishing to GitHub and GitLab is in beta.")],
                "web", "Only domains and applications you are authorized to test. Active tests use non-destructive payloads; anything that writes data is opt-in.")
 CLOUD = division("cloud-security", "Cloud security · AWS", "Read-only access. Real attack paths.",
                  "Connect an account with a CloudFormation role that uses AWS's own SecurityAudit and ViewOnlyAccess policies. Cataphract refuses every API call that is not a read, and never reads object contents or secret values.",
@@ -111,7 +111,7 @@ CLOUD = division("cloud-security", "Cloud security · AWS", "Read-only access. R
                   ("Attack paths", "Internet → exposed instance → instance role → data store, with the policy statement behind every step."),
                   ("Fixes", "Every finding includes a proposed CLI command or policy, collected into a review script. Nothing is applied for you."),
                   ("Monitoring", "Scheduled assessments with alerts on new findings to e-mail, Slack, Discord, Teams or a signed webhook.")],
-                 "cloud", "Temporary credentials for each assessment, scoped by an external ID unique to your organization. Services the role cannot read are reported as unknown, never as secure.")
+                 "cloud", "Beta: tested against a simulated AWS, not yet a live account. Temporary credentials for each assessment, scoped by an external ID unique to your organization. Services the role cannot read are reported as unknown, never as secure.")
 AI = division("ai-security", "AI application security", "Test the model the way users will abuse it.",
               "Register an LLM endpoint or AI feature and probe it for prompt injection, leakage, unsafe output and excessive agency, mapped to the OWASP Top 10 for LLM Applications. Canaries make leaks provable instead of guessed.",
               [("Prompt injection", "Direct injection and jailbreak attempts with canary tokens that prove when instructions were overridden."),

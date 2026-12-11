@@ -1,6 +1,6 @@
 # Cataphract: development status
 
-Last updated: 2026-11-29. Branch: `phase-3-expansion`. Phase 3 milestone reached: **Milestones 1–8 complete in code.** Agency mode, white-label and executive reports are now built too. Production rollout tooling (worker image, restore drill) is in place. Still open: building the images on a Docker host, and sandbox or real-account verification of the external integrations (see section 13).
+Last updated: 2026-12-11. Phases 1–4 and M2 (security intelligence) are complete in code and merged to `main`; section 31 covers the release-readiness fixes. **Nothing is deployed, and no integration that needs a third-party account has been run against the real service** (section 13). Sections 1–30 are a dated record: where an older one disagrees with a later one, the later one is right.
 
 This file records what exists and how complete it is. Status labels:
 
@@ -371,15 +371,21 @@ This file records what exists and how complete it is. Status labels:
 | Integration | Verified against | Not yet verified |
 |---|---|---|
 | AWS Cloud division | moto (unit tests and a UI run against a moto server) | A real AWS account |
+| GitHub App, GitLab (repositories, pull requests) | Local git repositories, mocked APIs | Real GitHub and GitLab accounts |
 | Stripe | Signed synthetic events, mocked API | Stripe test mode with real webhook delivery |
 | Razorpay | Signed synthetic events, mocked API | Razorpay test mode with real webhook delivery |
 | Nuclei | A stand-in binary | The real Nuclei binary |
 | NVD | Recorded responses | The live NVD API |
 | GitHub Issues, Jira, Linear | Mocked APIs | Real workspaces |
 | GitHub Action, GitLab CI | The HTTP flow (Python), against the live dev server | The shell/jq steps in a real runner |
-| Discord, Teams | Format and allow-list unit tests | Real webhooks |
+| Slack, Discord, Teams, signed webhooks | Format, delivery and allow-list unit tests | Real webhooks |
+| Single sign-on (OIDC) | Tokens signed by the tests | A real identity provider |
+| E-mail (SMTP) | A local test server | A real e-mail provider |
+| KEV, EPSS, OSV, deps.dev, crt.sh, container registries | Mocked | A recorded validation run |
+| Error reporting (Sentry) | Unit tests of the scrubbing | A real project |
+| Sandbox runner | Real Docker in CI, default runtime | gVisor |
 | Playwright browser testing | Real headless Chromium against local apps | n/a |
-| LLM remediation | Mocked | Real Anthropic API (no key set locally) |
+| LLM remediation and AI reasoning | Mocked | Real Anthropic API (no key set locally) |
 
 ## 14. Agency mode, white-label and executive reports
 
@@ -604,7 +610,7 @@ Full report: `PRODUCTION_READINESS_AUDIT.md`. Fixed on branch `post-merge-audit-
 - **Critical:** admin-created accounts could be carried into other organizations (cross-tenant takeover), so they are now tied to the creating organization (`users.created_by_org`), also for SSO linking. Platform-admin addresses can no longer be self-registered or created by customer admins. Active testing needs a verified domain (`CATAPHRACT_REQUIRE_VERIFIED_TARGETS`, on with open sign-up or billing).
 - **High:** password change (`POST /api/auth/password`, Settings → Your account). The headless browser is pinned to the validated IP (DNS rebinding).
 - **Medium/Low:** request-body limit (app and Caddy), repository analysis counted as an expensive start, indexes on hot tables, sandboxed HTML report CSP, http(s)-only reference links.
-- **Open (see the report's roadmap):** e-mail verification and password reset, MFA, per-org scan fairness, lock file, versioned migrations, observability, key rotation, data deletion; no production deployment yet.
+- **Open (see the report's roadmap):** e-mail verification and password reset, MFA, per-org scan fairness, lock file, versioned migrations, observability, key rotation, data deletion; no production deployment yet. *(Since done, see sections 27, 28 and 31: all except data deletion and deployment.)*
 
 ## 26. Advanced attack simulation engine (2026-12-03)
 
@@ -737,3 +743,21 @@ sections 6, 7 and 11. User documentation: `docs/security-intelligence.md`.
   `python -m app.checkconfig` reports AI as configured for any credential the AI code accepts (key, token or CLI profile).
 - Not done: the ≥ 90 % adjudication agreement check (needs a real model and a labelled set). `scan --local` applies accepted sanitizers only with
   `--org-sanitizers` (opt-in, because it contacts the server for their names).
+
+## 31. Release-readiness fixes (from 2026-12-10)
+
+An assessment after M2 listed what blocks a private beta. Fixed so far, each with regression tests:
+
+| Change | Where |
+|---|---|
+| A job whose worker dies is picked up by another, then closed and refunded if it fails again; a worker finishes its job before stopping | `jobs.py`, `taskqueue.py`, `worker.py` |
+| Scans have a time limit; every container has memory, CPU and process limits | `CATAPHRACT_MAX_SCAN_MINUTES`, `docker-compose.yml` |
+| Production requires a verified domain by default; each role gets only the credentials it uses | `config.py`, `deploy.py`, `docker-compose.yml` |
+| A check that failed or stopped early is reported as not completed, never as clean or fixed | `coverage.py` |
+| Every route is tested with another organization's IDs on both databases; a new route is covered automatically | `tests/test_tenant_sweep.py` |
+
+- **Not verified:** container limits, per-role environments and the drain on running containers; a scan by the
+  containerised worker end to end.
+- **Open before billing is switched on:** a payment event delivered twice can grant a credit pack twice.
+- **Open:** organization deletion, address pinning for self-hosted GitLab, a staging deployment, and the limits of
+  access-control testing listed in `docs/attack-simulation.md`.

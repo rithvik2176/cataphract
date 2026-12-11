@@ -4,6 +4,9 @@ The Cloud division assesses AWS accounts **read-only**: configuration checks, IA
 evidence-backed attack paths. Cataphract never stores your AWS credentials and never changes anything in your account;
 every fix is a proposal you review and run yourself.
 
+> **Beta.** The Cloud division has been tested against a simulated AWS, not yet a real account. Start with a
+> non-production account.
+
 ## How access works
 
 1. **Settings come from Cataphract:** open **Cloud security** (or `GET /api/cloud/setup`). It shows your organization's

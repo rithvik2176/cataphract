@@ -37,22 +37,22 @@ Plans are bought per **division** (Web, Cloud, AI) or as a **bundle**. Platform 
 | **Attack surface mapping**<br>`web.attack_surface_map`: Builds an application model from the scan — route templates, parameters, object resources, user roles, authentication mechanisms and trust boundaries (anonymous↔authenticated, user↔admin, origin↔third-party, client↔internal API) — so attacks are reasoned about in context. Passive: builds the model from data the scan already gathered, sending no extra requests. | ✓ | ✓ | ✓ | ✓ |
 | **API security testing**<br>`web.api_basic`: OpenAPI/Swagger import and OWASP API Top 10 checks with a single identity: auth enforcement, data exposure, rate limiting, security misconfiguration. |  | ✓ | ✓ | ✓ |
 | **Attack surface discovery**<br>`web.asm_discovery`: Verified-domain subdomain discovery (certificate transparency, DNS), DNS and TLS analysis, exposed services and forgotten staging/dev hosts. |  | ✓ | ✓ | ✓ |
-| **Known-exposure template checks (Nuclei)** *(not yet available)*<br>`web.nuclei`: Curated, non-intrusive Nuclei templates (exposures, misconfigurations, CVEs, panels, takeovers) on Advanced and Authenticated scans; results are reported as unverified signature matches. |  | ✓ | ✓ | ✓ |
+| **Known-exposure template checks (Nuclei)** *(not yet available)*<br>`web.nuclei`: Curated, non-intrusive Nuclei templates (exposures, misconfigurations, CVEs, panels, takeovers) on Advanced and Authenticated scans; results are reported as unverified signature matches. Beta: not yet tried with the real Nuclei program. |  | ✓ | ✓ | ✓ |
 | **Reachability and exploitability assessment**<br>`intel.reachability`: For every code finding: whether a deployed entry point reaches it (public or behind authentication, with the call path as evidence), how exploitable it is (a deterministic decision table that names the row it used), detection and assessment confidence, and what information is missing. |  | ✓ | ✓ | ✓ |
 | **Authenticated testing**<br>`web.authenticated_scan`: Crawl and test behind login with a customer-supplied test session (cookie or bearer token). |  |  | ✓ | ✓ |
 | **Advanced API authorization testing**<br>`web.api_advanced`: Cross-user BOLA and BFLA testing with two to five identities, mass assignment and opt-in write-method replay. |  |  | ✓ | ✓ |
 | **Attack-path validation**<br>`web.autonomous_pentest`: Re-exploits proven findings and chains them into end-to-end attack paths with evidence (file read, database access, secret harvesting), within the scanned origin. |  |  | ✓ | ✓ |
-| **Advanced attack simulation**<br>`web.attack_simulation`: Derives prioritised attack hypotheses from the application model and confirms or refutes each with deterministic, read-only, origin-pinned probes: unauthenticated access to protected resources, object-level authorization (IDOR) confirmed across two test identities, and vertical privilege escalation. Confirmations carry the recorded request/response evidence and stay distinct from hypotheses; no mocked results. |  |  | ✓ | ✓ |
+| **Advanced attack simulation**<br>`web.attack_simulation`: Derives prioritised attack hypotheses from the application model and confirms or refutes each with deterministic, read-only, origin-pinned probes: unauthenticated access to protected resources, object-level authorization (IDOR) confirmed across two test identities, and vertical privilege escalation. Confirmations carry the recorded request/response evidence and stay distinct from hypotheses. Roles are administrator or not; pages only another role can see are not discovered. |  |  | ✓ | ✓ |
 | **Continuous monitoring**<br>`web.continuous_monitoring`: Short-interval monitoring with alerting on new and regressed findings. |  |  | ✓ | ✓ |
 | **Browser-based testing**<br>`web.browser_testing`: Headless Chromium proves DOM XSS by execution, finds JavaScript-rendered routes and API calls, and flags session tokens kept in web storage; every browser request is pinned to the scanned origin. |  |  | ✓ | ✓ |
 | **Source-code correlation**<br>`web.source_correlation`: Maps runtime findings to routes, parameters and taint paths in a connected repository. |  |  | ✓ | ✓ |
-| **Assisted remediation**<br>`web.remediation_assisted`: Six-agent pipeline generates a patch and a regression test in an isolated worktree, verifies the fix and waits for human approval before a branch or pull request. |  |  | ✓ | ✓ |
-| **AI-assisted patch generation**<br>`web.remediation_ai`: LLM-assisted root-cause analysis and patch writing (requires the organization's AI opt-in). |  |  | ✓ | ✓ |
+| **Assisted remediation**<br>`web.remediation_assisted`: Six-agent pipeline generates a patch and a regression test in an isolated worktree, verifies the fix and waits for human approval before a branch or pull request. Beta: publishing not yet tried on live GitHub or GitLab. |  |  | ✓ | ✓ |
+| **AI-assisted patch generation**<br>`web.remediation_ai`: LLM-assisted root-cause analysis and patch writing (requires the organization's AI opt-in). Beta: not yet tried with a live model. |  |  | ✓ | ✓ |
 | **Deep code analysis**<br>`web.sast_deep`: Step-by-step inter-procedural source-to-sink traces, secrets that survive in git history, and organization-defined custom rules. |  |  | ✓ | ✓ |
 | **Code attack graphs**<br>`intel.attack_graph`: How a project's weaknesses combine into paths from an entry point to a database, secret, admin function or host, with runtime findings of linked assets correlated to their code. Every step cites evidence or says it is inferred; a path is proven only when every step is. |  |  | ✓ | ✓ |
-| **AI reasoning about assessments**<br>`intel.ai_reasoning`: On request: an explanation in which every sentence cites verified evidence, proposed sanitizer adjudications, questions that would settle missing information, and attack-path hypotheses. Never changes a verdict; a monthly token budget per organization. |  |  | ✓ | ✓ |
+| **AI reasoning about assessments**<br>`intel.ai_reasoning`: On request: an explanation in which every sentence cites verified evidence, proposed sanitizer adjudications, questions that would settle missing information, and attack-path hypotheses. Never changes a verdict; a monthly token budget per organization. Beta: not yet tried with a live model. |  |  | ✓ | ✓ |
 | **High-impact validation opt-ins**<br>`web.pentest_high_impact`: Explicitly approved steps: forging session tokens with harvested keys, read-only OS commands through proven command injection, cloud credential requests through proven SSRF. |  |  |  | ✓ |
-| **Autonomous remediation mode**<br>`web.remediation_autonomous`: Per-repository policy: when a fix's regression test fails before and passes after and the security review approves, a draft pull request is opened without waiting. Never merged. |  |  |  | ✓ |
+| **Autonomous remediation mode**<br>`web.remediation_autonomous`: Per-repository policy: when a fix's regression test fails before and passes after and the security review approves, a draft pull request is opened without waiting. Never merged. Beta: not yet tried on live GitHub or GitLab. |  |  |  | ✓ |
 
 ### Cloud security (AWS)
 
@@ -67,10 +67,10 @@ Plans are bought per **division** (Web, Cloud, AI) or as a **bundle**. Platform 
 
 | Capability | Free | Essential | Professional | Enterprise |
 |---|---|---|---|---|
-| **Cloud configuration checks**<br>`cloud.posture_basic`: Read-only AWS posture checks: root and user MFA, old keys, public S3, internet-open security groups, IMDSv1, public or unencrypted databases and volumes, CloudTrail, KMS rotation. | ✓ | ✓ | ✓ | ✓ |
-| **IAM analysis**<br>`cloud.iam_analysis`: Effective-permission analysis: administrator principals, privilege-escalation primitives, publicly assumable roles, cross-account trust without external IDs, wildcard policies. |  |  | ✓ | ✓ |
-| **Cloud attack-path analysis**<br>`cloud.attack_paths`: Evidence-backed paths from the internet or any AWS account to data stores or account control, through exposed instances, instance roles and trust policies. |  |  | ✓ | ✓ |
-| **Scheduled cloud monitoring**<br>`cloud.scheduled_monitoring`: Recurring read-only assessments with new-finding alerts to e-mail, Slack or webhook channels. |  |  | ✓ | ✓ |
+| **Cloud configuration checks**<br>`cloud.posture_basic`: Read-only AWS posture checks: root and user MFA, old keys, public S3, internet-open security groups, IMDSv1, public or unencrypted databases and volumes, CloudTrail, KMS rotation. Beta: tested on a simulated AWS, not yet a live account. | ✓ | ✓ | ✓ | ✓ |
+| **IAM analysis**<br>`cloud.iam_analysis`: Effective-permission analysis: administrator principals, privilege-escalation primitives, publicly assumable roles, cross-account trust without external IDs, wildcard policies. Beta: tested on a simulated AWS, not yet a live account. |  |  | ✓ | ✓ |
+| **Cloud attack-path analysis**<br>`cloud.attack_paths`: Evidence-backed paths from the internet or any AWS account to data stores or account control, through exposed instances, instance roles and trust policies. Beta: tested on a simulated AWS, not yet a live account. |  |  | ✓ | ✓ |
+| **Scheduled cloud monitoring**<br>`cloud.scheduled_monitoring`: Recurring read-only assessments with new-finding alerts to e-mail, Slack or webhook channels. Beta: tested on a simulated AWS, not yet a live account. |  |  | ✓ | ✓ |
 
 ### AI application security
 
@@ -96,12 +96,12 @@ Plans are bought per **division** (Web, Cloud, AI) or as a **bundle**. Platform 
 | Capability | Free | Essential | Professional | Enterprise |
 |---|---|---|---|---|
 | **Cross-domain attack-path intelligence**<br>`platform.cross_domain_paths`: Web, API, cloud and AI results joined on hard facts (resolved IPs, hosts) into one graph; chains such as SSRF in a web app → its EC2 instance → instance role → data store. |  |  | ✓ | ✓ |
-| **Ticketing integrations**<br>`platform.ticketing`: Create GitHub Issues, Jira or Linear tickets from findings, with ticket status synced back. |  |  | ✓ | ✓ |
+| **Ticketing integrations**<br>`platform.ticketing`: Create GitHub Issues, Jira or Linear tickets from findings, with ticket status synced back. Beta: not yet tried with live trackers. |  |  | ✓ | ✓ |
 | **Compliance evidence center**<br>`platform.compliance`: Findings and test coverage mapped to SOC 2, ISO 27001, PCI DSS, GDPR, OWASP ASVS and the OWASP Top 10, with downloadable evidence reports. Supports audits; does not certify compliance. |  |  | ✓ | ✓ |
 | **Executive reports**<br>`platform.executive_reports`: A management summary: posture, top business risks, attack paths, remediation progress and recommended next actions. |  |  | ✓ | ✓ |
-| **Single sign-on (OIDC)**<br>`platform.sso`: Org-enforced OIDC sign-in. |  |  |  | ✓ |
+| **Single sign-on (OIDC)**<br>`platform.sso`: Org-enforced OIDC sign-in. Beta: not yet tried with a live identity provider. |  |  |  | ✓ |
 | **White-label reports**<br>`platform.white_label`: Your brand name, colour and footer on scan and executive reports; client organizations of an agency inherit it. |  |  |  | ✓ |
-| **CI/CD security gates**<br>`platform.cicd`: Organization API keys, a GitHub Action and a GitLab CI template that scan on deploy, fail the pipeline at a severity threshold and upload SARIF. |  |  |  | ✓ |
+| **CI/CD security gates**<br>`platform.cicd`: Organization API keys, a GitHub Action and a GitLab CI template that scan on deploy, fail the pipeline at a severity threshold and upload SARIF. Beta: not yet tried in a live pipeline. |  |  |  | ✓ |
 | **Agency mode**<br>`platform.agency`: Create and manage client organizations, each with separate assets, history and billing, from one agency dashboard. |  |  |  | ✓ |
 
 Seats included: Free 2, Essential 3, Professional 10, Enterprise 50.

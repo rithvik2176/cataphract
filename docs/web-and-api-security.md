@@ -190,8 +190,8 @@ test session headers go only to same-origin requests.
 Where the operator has installed Nuclei and the plan includes `web.nuclei`, Advanced and Authenticated scans also run a
 curated, non-intrusive template set (exposures, misconfigurations, CVEs, panels, takeovers). Intrusive, DoS, fuzzing,
 brute-force and out-of-band templates are excluded. Results are third-party signature matches, so they're always
-*potential*, never confirmed. This capability is currently marked not yet available in the catalog until it has been
-verified with the real Nuclei binary.
+*potential*, never confirmed. It is available only where the operator installed Nuclei, and has so far been tested with
+a stand-in program, not the real one.
 
 ## Do your defences hold? (control effectiveness)
 

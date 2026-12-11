@@ -67,7 +67,8 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
     "intel.ai_reasoning": {"division": "web", "label": "AI reasoning about assessments",
                            "detail": "On request: an explanation in which every sentence cites verified evidence, proposed "
                                      "sanitizer adjudications, questions that would settle missing information, and attack-path "
-                                     "hypotheses. Never changes a verdict; a monthly token budget per organization.",
+                                     "hypotheses. Never changes a verdict; a monthly token budget per organization. "
+                                     "Beta: not yet tried with a live model.",
                            "implemented": True},
     "web.authenticated_scan": {"division": "web", "label": "Authenticated testing",
                                "detail": "Crawl and test behind login with a customer-supplied test session (cookie or bearer token).",
@@ -89,7 +90,8 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
                                         "refutes each with deterministic, read-only, origin-pinned probes: unauthenticated "
                                         "access to protected resources, object-level authorization (IDOR) confirmed across two "
                                         "test identities, and vertical privilege escalation. Confirmations carry the recorded "
-                                        "request/response evidence and stay distinct from hypotheses; no mocked results.",
+                                        "request/response evidence and stay distinct from hypotheses. Roles are administrator or "
+                                        "not; pages only another role can see are not discovered.",
                               "implemented": True},
     "web.autonomous_pentest": {"division": "web", "label": "Attack-path validation",
                                "detail": "Re-exploits proven findings and chains them into end-to-end attack paths with evidence "
@@ -118,7 +120,8 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
                             "implemented": True},
     "web.nuclei": {"division": "web", "label": "Known-exposure template checks (Nuclei)",
                    "detail": "Curated, non-intrusive Nuclei templates (exposures, misconfigurations, CVEs, panels, takeovers) on "
-                             "Advanced and Authenticated scans; results are reported as unverified signature matches.",
+                             "Advanced and Authenticated scans; results are reported as unverified signature matches. "
+                             "Beta: not yet tried with the real Nuclei program.",
                    "implemented": bool(config.NUCLEI_BIN)},  # available only where the operator installed Nuclei
     "web.browser_testing": {"division": "web", "label": "Browser-based testing",
                             "detail": "Headless Chromium proves DOM XSS by execution, finds JavaScript-rendered routes and API calls, "
@@ -136,30 +139,36 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
                                "implemented": True},
     "web.remediation_assisted": {"division": "web", "label": "Assisted remediation",
                                  "detail": "Six-agent pipeline generates a patch and a regression test in an isolated worktree, "
-                                           "verifies the fix and waits for human approval before a branch or pull request.",
+                                           "verifies the fix and waits for human approval before a branch or pull request. "
+                                           "Beta: publishing not yet tried on live GitHub or GitLab.",
                                  "implemented": True},
     "web.remediation_autonomous": {"division": "web", "label": "Autonomous remediation mode",
                                    "detail": "Per-repository policy: when a fix's regression test fails before and passes after and the "
-                                             "security review approves, a draft pull request is opened without waiting. Never merged.",
+                                             "security review approves, a draft pull request is opened without waiting. Never merged. "
+                                             "Beta: not yet tried on live GitHub or GitLab.",
                                    "implemented": True},
     "web.remediation_ai": {"division": "web", "label": "AI-assisted patch generation",
-                           "detail": "LLM-assisted root-cause analysis and patch writing (requires the organization's AI opt-in).",
+                           "detail": "LLM-assisted root-cause analysis and patch writing (requires the organization's AI opt-in). "
+                                     "Beta: not yet tried with a live model.",
                            "implemented": True},
     # Cloud
     "cloud.posture_basic": {"division": "cloud", "label": "Cloud configuration checks",
                             "detail": "Read-only AWS posture checks: root and user MFA, old keys, public S3, internet-open security "
-                                      "groups, IMDSv1, public or unencrypted databases and volumes, CloudTrail, KMS rotation.",
+                                      "groups, IMDSv1, public or unencrypted databases and volumes, CloudTrail, KMS rotation. "
+                                      "Beta: tested on a simulated AWS, not yet a live account.",
                             "implemented": True},
     "cloud.iam_analysis": {"division": "cloud", "label": "IAM analysis",
                            "detail": "Effective-permission analysis: administrator principals, privilege-escalation primitives, "
-                                     "publicly assumable roles, cross-account trust without external IDs, wildcard policies.",
+                                     "publicly assumable roles, cross-account trust without external IDs, wildcard policies. "
+                                     "Beta: tested on a simulated AWS, not yet a live account.",
                            "implemented": True},
     "cloud.attack_paths": {"division": "cloud", "label": "Cloud attack-path analysis",
                            "detail": "Evidence-backed paths from the internet or any AWS account to data stores or account control, "
-                                     "through exposed instances, instance roles and trust policies.", "implemented": True},
+                                     "through exposed instances, instance roles and trust policies. "
+                                     "Beta: tested on a simulated AWS, not yet a live account.", "implemented": True},
     "cloud.scheduled_monitoring": {"division": "cloud", "label": "Scheduled cloud monitoring",
                                    "detail": "Recurring read-only assessments with new-finding alerts to e-mail, Slack or "
-                                             "webhook channels.", "implemented": True},
+                                             "webhook channels. Beta: tested on a simulated AWS, not yet a live account.", "implemented": True},
     # AI
     "ai.llm_testing": {"division": "ai", "label": "LLM application testing",
                        "detail": "OWASP Top 10 for LLM Applications probes: direct prompt injection, system prompt leakage, "
@@ -172,14 +181,15 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
     "ai.redteam_advanced": {"division": "ai", "label": "Extended AI red teaming",
                             "detail": "Larger probe budgets for deeper jailbreak and leakage coverage.", "implemented": True},
     # Platform (cross-division)
-    "platform.sso": {"division": "platform", "label": "Single sign-on (OIDC)", "detail": "Org-enforced OIDC sign-in.",
+    "platform.sso": {"division": "platform", "label": "Single sign-on (OIDC)", "detail": "Org-enforced OIDC sign-in. Beta: not yet tried with a live identity provider.",
                      "implemented": True},
     "platform.cross_domain_paths": {"division": "platform", "label": "Cross-domain attack-path intelligence",
                                     "detail": "Web, API, cloud and AI results joined on hard facts (resolved IPs, hosts) into one graph; "
                                               "chains such as SSRF in a web app → its EC2 instance → instance role → data store.",
                                     "implemented": True},
     "platform.ticketing": {"division": "platform", "label": "Ticketing integrations",
-                           "detail": "Create GitHub Issues, Jira or Linear tickets from findings, with ticket status synced back.",
+                           "detail": "Create GitHub Issues, Jira or Linear tickets from findings, with ticket status synced back. "
+                                     "Beta: not yet tried with live trackers.",
                            "implemented": True},
     "platform.compliance": {"division": "platform", "label": "Compliance evidence center",
                             "detail": "Findings and test coverage mapped to SOC 2, ISO 27001, PCI DSS, GDPR, OWASP ASVS and the OWASP "
@@ -196,7 +206,7 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
                                              "and recommended next actions.", "implemented": True},
     "platform.cicd": {"division": "platform", "label": "CI/CD security gates",
                       "detail": "Organization API keys, a GitHub Action and a GitLab CI template that scan on deploy, fail the "
-                                "pipeline at a severity threshold and upload SARIF.", "implemented": True},
+                                "pipeline at a severity threshold and upload SARIF. Beta: not yet tried in a live pipeline.", "implemented": True},
 }
 
 # ------------------------------------------------------------------ limits (code defines the keys; values are config)

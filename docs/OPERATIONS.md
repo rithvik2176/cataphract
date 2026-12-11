@@ -18,6 +18,9 @@ master key, database password and test-mode provider keys); never point staging 
    - `ANTHROPIC_API_KEY` for AI-assisted remediation;
    - `CATAPHRACT_NUCLEI_BIN`;
    - `CATAPHRACT_NVD=1`.
+
+   Most of these have [not been tried against the real service yet](integrations.md#what-has-been-tested-against-the-real-service).
+   Test each one on a test account before customers use it.
 3. Check the configuration before starting anything:
    `docker compose run --rm --no-deps cataphract python -m app.checkconfig`.
    It lists every problem that would stop the server (by variable name, never printing a secret), warnings, and which
@@ -253,6 +256,8 @@ Backups keep removed data until they are pruned.
 
 - **Suspected key exposure:**
   1. rotate the provider keys, the webhook secrets and the API keys (revoke them under Settings → API keys);
-  2. rotating `CATAPHRACT_MASTER_KEY` requires re-entering every stored secret, so treat it as the last resort.
+  2. if the master key may be exposed, [rotate it](#rotate-the-master-key). Stored secrets are re-encrypted, so nobody
+     has to enter them again. Rotation alone doesn't help if someone may also have the database or a backup: they can
+     read what was in it, so replace those secrets at their source too (repository tokens, alert URLs, MFA).
 - **Abuse report against a target:** look up `scan.start`, `agent.run_started` and `cloud.assessment_started` in the audit log. Each records the user, the attestation and the IP.
 - **A customer can't sign in after SSO enforcement:** owners keep password break-glass access by design.
