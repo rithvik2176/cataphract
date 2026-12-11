@@ -109,7 +109,7 @@
       <div class="grid g-2" style="margin-top:16px">
         <div class="card"><div class="card-h"><h2>Discovery runs</h2></div>
           ${d.runs.length ? `<table class="tbl"><tbody>${d.runs.map((r) => `<tr><td class="small">${fmtTime(r.started)}</td><td>${S().pill(r.status)}</td>
-            <td class="small">${r.status === "completed" ? `<span class="chg add">+${r.summary.new_assets} assets</span> <span class="chg fix">−${r.summary.gone_assets} gone</span> <span class="chg reg">${r.summary.new_risks} new risks</span>` : esc(r.summary?.error || "")}</td></tr>`).join("")}</tbody></table>` : '<div class="empty" style="padding:20px">No runs yet.</div>'}</div>
+            <td class="small">${r.status === "completed" ? `<span class="chg add">+${r.summary.new_assets} assets</span> <span class="chg fix">−${r.summary.gone_assets} gone</span> <span class="chg reg">${r.summary.new_risks} new risks</span>${(r.summary.incomplete || []).map((i) => `<div style="color:var(--warn)">Not completed: ${esc(i.part)} (${esc(i.reason)}). No asset was marked gone.</div>`).join("")}` : esc(r.summary?.error || "")}</td></tr>`).join("")}</tbody></table>` : '<div class="empty" style="padding:20px">No runs yet.</div>'}</div>
         <form class="card" id="asm-settings"><div class="card-h"><h2>Settings</h2></div><div class="card-b">
           <div class="adv-grid" style="grid-template-columns:1fr 1fr">
             <div><label class="lbl">Re-discover every</label><select class="inp" name="interval_hours" ${can("admin") ? "" : "disabled"}>${[[0, "manual only"], [24, "24 hours"], [168, "7 days"]].map(([v, l]) => `<option value="${v}" ${Number(s.interval_hours) === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>

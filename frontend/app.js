@@ -506,6 +506,7 @@
     const libs = d.extra?.libraries || [];
     const grade = d.status === "completed" || d.status === "cancelled" ? s.grade : (s.total ? s.grade : "q");
     return `
+      ${["queued", "running"].includes(d.status) ? "" : notCompleted(d.incomplete)}
       <div class="kpis">
         <div class="card kpi grade-kpi"><div class="grade ${esc(grade || "q")}">${grade === "q" ? "…" : esc(grade)}</div><div><div class="l">Risk score</div><div class="v">${s.risk_score ?? 0}<span class="muted" style="font-size:14px">/100</span></div></div></div>
         ${SEVS.map((k) => `<div class="card kpi"><div class="l"><i class="sw" style="background:${SEV_VAR[k]}"></i>${k === "info" ? "Info" : k[0].toUpperCase() + k.slice(1)}</div><div class="v">${c[k] || 0}</div></div>`).join("")}
@@ -817,7 +818,15 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
   window.addEventListener("hashchange", route);
 
-  window.Cataphract = { api, esc, $, $$, toast, pill, sev, tag, fmtTime, ago, dur, host, crumbs, nav, state, closeDrawer, route, I, SEVS, SEV_VAR , serial, seal, verified, proofMethod, verifyPanel };
+  // What a run did not get to check: an empty result from a check that did not finish is not a clean result.
+  function notCompleted(items) {
+    if (!(items || []).length) return "";
+    return `<div class="card" role="note" style="margin-bottom:16px"><div class="card-h"><h2>Not completed</h2><span class="tag cls-warn">${items.length}</span></div>
+      <div class="card-b small"><div class="muted" style="margin-bottom:6px">These checks failed or stopped early. Finding nothing there does not mean nothing is wrong.</div>
+      ${items.map((i) => `<div><b>${esc(i.part)}</b>: ${esc(i.reason)}</div>`).join("")}</div></div>`;
+  }
+
+  window.Cataphract = { notCompleted, api, esc, $, $$, toast, pill, sev, tag, fmtTime, ago, dur, host, crumbs, nav, state, closeDrawer, route, I, SEVS, SEV_VAR , serial, seal, verified, proofMethod, verifyPanel };
   (async function init() {
     const ok = await window.CataphractViews.boot();
     if (!ok) return;

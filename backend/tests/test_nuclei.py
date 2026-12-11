@@ -33,7 +33,8 @@ def test_command_line_is_scoped_and_non_intrusive(tmp_path, monkeypatch):
     fake, argfile = tmp_path / "fake_nuclei.py", tmp_path / "args.json"
     fake.write_text(FAKE)
     monkeypatch.setattr(config, "NUCLEI_BIN", f'"{sys.executable}" "{fake}" "{argfile}"')
-    res = asyncio.run(nuclei.run("http://shop.example.test/", timeout_s=60))
+    res, problem = asyncio.run(nuclei.run("http://shop.example.test/", timeout_s=60))
+    assert problem is None
     args = json.loads(argfile.read_text())
     for flag in ("-no-interactsh", "-duc", "-disable-redirects", "-jsonl"):
         assert flag in args
@@ -54,7 +55,7 @@ def test_command_line_is_scoped_and_non_intrusive(tmp_path, monkeypatch):
 def test_missing_binary_is_harmless(monkeypatch):
     monkeypatch.setattr(config, "NUCLEI_BIN", "definitely-not-installed-nuclei")
     logs = []
-    assert asyncio.run(nuclei.run("http://x.test/", 5, log=lambda m, lvl="info": logs.append(m))) == []
+    assert asyncio.run(nuclei.run("http://x.test/", 5, log=lambda m, lvl="info": logs.append(m))) == ([], "Nuclei could not start")
     assert logs and "could not start" in logs[0]
 
 

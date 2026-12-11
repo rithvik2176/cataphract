@@ -47,6 +47,7 @@ runs:
         curl -fsS "${auth[@]}" "${CTPH_URL%/}/api/scans/${scan_id}/report.sarif" -o "$CTPH_SARIF" || echo "::warning::SARIF download failed"
         echo "$gate" | jq -r '"Findings: \(.counts) · fail on \(.fail_on) and above"'
         echo "$gate" | jq -r '.blocking[] | "::error title=\(.severity | ascii_upcase)::\(.title) \(.url // "")"'
+        echo "$gate" | jq -r '(.incomplete // [])[] | "::warning title=Not completed::\(.part): \(.reason)"'
         passed=$(echo "$gate" | jq -r .passed)
         echo "passed=$passed" >> "$GITHUB_OUTPUT"
         # Pull-request comment: one per PR, found by its hidden marker and edited on later runs. Never fails the job.

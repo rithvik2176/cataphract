@@ -9,7 +9,7 @@ import random
 import time
 from typing import Dict, Optional, Set
 
-from .. import background, config, store
+from .. import background, config, coverage, store
 from ..models import ScanConfig
 from ..orchestrator import get_manager
 from . import alerts, diff
@@ -239,7 +239,7 @@ class Scheduler:
             return
         prev = {r["fingerprint"]: r for r in store.q("SELECT * FROM finding_state WHERE monitor_id=?", (mon["id"],))}
         ran = {m["id"] for m in snap["modules"] if m["status"] == "completed"}
-        res = diff.compute(prev, snap["findings"], True, ran, now, scan.id)
+        res = diff.compute(prev, snap["findings"], True, ran, now, scan.id, coverage.tools_completed(snap))
         for u in res["updates"]:
             store.x(f"""INSERT INTO finding_state (org_id, monitor_id, fingerprint, {", ".join(STATE_COLS)})
                         VALUES (?,?,?,{",".join("?" * len(STATE_COLS))})
@@ -249,7 +249,7 @@ class Scheduler:
         s = snap["summary"]
         summary = {"grade": s["grade"], "risk_score": s["risk_score"], "severity_counts": s["severity_counts"],
                    "open_by_severity": {r["severity"]: r["n"] for r in open_rows}, "open_total": sum(r["n"] for r in open_rows),
-                   "changes": res["counts"], "requests": snap.get("requests"),
+                   "incomplete": snap["incomplete"], "changes": res["counts"], "requests": snap.get("requests"),
                    "duration_s": round((snap.get("finished") or now) - (snap.get("started") or now), 1)}
         run["summary"] = summary
         store.x("UPDATE monitor_runs SET status='completed', finished=?, summary=?, diff=? WHERE id=?",

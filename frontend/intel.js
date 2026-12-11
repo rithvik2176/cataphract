@@ -138,6 +138,7 @@
     view.innerHTML = `<div class="row" style="margin-bottom:18px"><div><h1 class="page">Dependency scan</h1>
         <div class="sub">${esc(d.branch)} @ <span class="mono">${esc((d.commit_sha || "").slice(0, 10))}</span> · ${ago(d.finished)} · ${esc((s.ecosystems || []).join(", ") || "no ecosystems")}</div></div>
         <div class="grow"></div><a class="btn" href="/api/intel/dependency-scans/${esc(sid)}/sbom.json">Download CycloneDX</a></div>
+      ${S().notCompleted(d.doc.incomplete)}
       <div class="kpis" style="grid-template-columns:repeat(6,1fr)">
         <div class="card kpi"><div class="l">Packages</div><div class="v">${s.packages}</div></div>
         <div class="card kpi"><div class="l">Vulnerable</div><div class="v">${s.vulnerable_packages}</div></div>
@@ -247,6 +248,7 @@
     const ecos = Object.entries(s.ecosystems || {}).map(([k, n]) => `${esc(k)} ${n}`).join(" · ");
     view.innerHTML = `<div class="row" style="margin-bottom:18px"><div><h1 class="page mono" style="font-size:24px">${esc(d.image)}</h1>
         <div class="sub">${esc(s.os || "Unknown OS")} · ${s.layers} layer${s.layers === 1 ? "" : "s"} · ${Math.round((s.size_bytes || 0) / 1e6)} MB · ${ago(d.finished)}${d.digest ? ` · <span class="mono">${esc(d.digest.slice(0, 19))}</span>` : ""}</div></div></div>
+      ${S().notCompleted(d.doc.incomplete)}
       <div class="kpis" style="grid-template-columns:repeat(6,1fr)">
         <div class="card kpi"><div class="l">Packages</div><div class="v">${s.packages}</div></div>
         <div class="card kpi"><div class="l">Vulnerable</div><div class="v">${s.vulnerable_packages}</div></div>

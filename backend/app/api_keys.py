@@ -21,7 +21,7 @@ from typing import Dict, Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from . import entitlements, security, store
+from . import coverage, entitlements, security, store
 
 router = APIRouter(prefix="/api")
 SCHEMA = """
@@ -128,6 +128,9 @@ def comment_markdown(r: Dict, scan_link: str) -> str:
              f"**Open findings:** {counts}  ", f"**Fails on:** {r['fail_on']} and above"]
     if r.get("baseline_scan_id"):
         lines.append(f"**Compared with the previous scan:** {len(r['new'])} new · {r['resolved']} no longer found")
+    if r.get("incomplete"):
+        lines += ["", "**Not completed** (finding nothing here does not mean nothing is wrong):"]
+        lines += [f"- {_md(i['part'])}: {_md(i['reason'], 200)}" for i in r["incomplete"][:10]]
     show = r["new"] if r.get("baseline_scan_id") else r["blocking"]
     if show:
         lines += ["", "| Severity | Finding | Where |", "|---|---|---|"]
@@ -168,12 +171,13 @@ def evaluate(doc: Dict, fail_on: str, base: Optional[Dict] = None) -> Dict:
            "passed": done and doc.get("status") == "completed" and not blocking,
            "counts": {s: sum(1 for f in open_f if f.get("severity") == s) for s in SEV}, "fail_on": fail_on,
            "blocking": [brief(f) for f in blocking[:50]],
-           "sarif_url": f"/api/scans/{doc['id']}/report.sarif", "baseline_scan_id": None, "new": [], "resolved": 0}
+           "sarif_url": f"/api/scans/{doc['id']}/report.sarif", "baseline_scan_id": None, "new": [], "resolved": 0,
+           "incomplete": coverage.incomplete(doc) if done else []}
     if base:
-        before = {f.get("fingerprint") for f in base.get("findings") or [] if f.get("status") in ("confirmed", "potential")}
+        before = {f.get("fingerprint"): f for f in base.get("findings") or [] if f.get("status") in ("confirmed", "potential")}
         now = {f.get("fingerprint") for f in open_f}
         new = sorted((f for f in open_f if f.get("fingerprint") not in before), key=lambda f: SEV.index(f.get("severity", "info")))
-        out.update(baseline_scan_id=base["id"], new=[brief(f) for f in new[:50]], resolved=len(before - now))
+        out.update(baseline_scan_id=base["id"], new=[brief(f) for f in new[:50]], resolved=sum(fp not in now and coverage.covers(doc, f) for fp, f in before.items()))
     return out
 
 

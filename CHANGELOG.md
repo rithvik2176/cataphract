@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-11: Incomplete checks are no longer shown as clean results
+
+### Fixed
+- Monitors marked earlier Nuclei and browser findings as fixed when that tool had failed or had not run. They now stay
+  open until the tool finishes without reporting them.
+- Discovery marked assets as gone, and dropped their risks, when crt.sh or DNS did not answer.
+- Retesting a Nuclei or browser finding reported it as fixed, because the retest never ran that tool. It is now refused
+  with an explanation.
+- A dependency scan that could not read a manifest closed that manifest's findings as fixed.
+- The CI gate counted findings as no longer found when their check had not finished.
+- Nuclei matches reported before a timeout were thrown away.
+
+### Added
+- Checks that failed or stopped early are listed as "Not completed", with the reason, on scan, dependency, image and
+  discovery pages, in HTML and SARIF reports, in agent reports, and in the CI gate and its pull-request comment.
+
 ## 2026-12-11: Safer production defaults
 
 ### Changed

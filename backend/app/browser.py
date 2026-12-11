@@ -100,7 +100,8 @@ class BrowserTester:
     async def run(self) -> Dict:
         from playwright.async_api import Error as PwError
         from playwright.async_api import async_playwright
-        result = {"pages": 0, "dom_xss": [], "storage": [], "routes": [], "xhr": [], "blocked_hosts": {}}
+        result = {"pages": 0, "dom_xss": [], "storage": [], "routes": [], "xhr": [], "blocked_hosts": {}, "problem": None}
+        pages, unloaded = self.pages(), 0
         # Chromium resolves names itself, so pin the target host to an address that passed the SSRF policy now:
         # a DNS answer that changes mid-run (rebinding) cannot point the browser at internal or metadata addresses.
         from .net import validate_url
@@ -121,9 +122,10 @@ class BrowserTester:
                 await context.expose_binding("__ctph", ctph)
                 page = await context.new_page()
                 page.on("dialog", lambda d: asyncio.ensure_future(d.dismiss()))
-                for url in self.pages():
+                for url in pages:
                     if time.time() > self.deadline:
                         self.log("Browser budget reached", "warn")
+                        result["problem"] = f"The time budget ran out after {result['pages']} of {len(pages)} pages"
                         break
                     try:
                         await page.goto(url, wait_until="networkidle", timeout=PAGE_TIMEOUT_MS)
@@ -151,9 +153,12 @@ class BrowserTester:
                                                           "vector": "fragment" if "#" in v else "query"})
                                 break
                     except PwError as e:
+                        unloaded += 1
                         self.log(f"Browser could not load {url}: {str(e).splitlines()[0][:120]}", "debug")
             finally:
                 await browser.close()
+        if unloaded and not result["problem"]:
+            result["problem"] = f"{unloaded} of {len(pages)} pages could not be tested in the browser"
         result["routes"] = sorted(self.routes)[:200]
         result["xhr"] = sorted(self.xhr)[:200]
         result["blocked_hosts"] = dict(sorted(self.blocked.items(), key=lambda kv: -kv[1])[:30])

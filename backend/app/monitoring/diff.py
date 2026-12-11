@@ -5,13 +5,15 @@ Transitions per run:
   new        not seen before                         -> open
   regressed  previously fixed, observed again        -> open (reopened += 1)
   persisting open and observed again                 -> open
-  fixed      open, not observed, AND the scan completed and the module that reports it ran
+  fixed      open, not observed, AND the scan completed and the module (or tool: Nuclei, browser) that reports it ran
   unverified open, not observed, but coverage was incomplete -> stays open (never silently "fixed")
   accepted   risk accepted and observed again        -> stays accepted (no alert) until it expires
 """
 from __future__ import annotations
 
 from typing import Dict, Iterable, List, Set
+
+from ..coverage import tool_of
 
 SEV_RANK = {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
 ACTIONABLE = ("confirmed", "potential")
@@ -23,7 +25,7 @@ def _brief(f: Dict) -> Dict:
 
 
 def compute(prev: Dict[str, Dict], findings: Iterable[Dict], scan_complete: bool, ran_modules: Set[str],
-            now: float, scan_id: str) -> Dict:
+            now: float, scan_id: str, ran_tools: Set[str] = frozenset()) -> Dict:
     out: Dict[str, List] = {k: [] for k in ("new", "regressed", "persisting", "fixed", "unverified", "accepted",
                                             "acceptance_expired", "severity_changed")}
     updates: Dict[str, Dict] = {}
@@ -66,7 +68,8 @@ def compute(prev: Dict[str, Dict], findings: Iterable[Dict], scan_complete: bool
         if fp in seen or st["status"] == "fixed":
             continue
         b = {k: st.get(k) for k in ("fingerprint", "check_id", "owasp", "title", "severity", "url", "parameter")}
-        if scan_complete and st.get("owasp") in ran_modules:
+        tool = tool_of(st.get("check_id"))
+        if scan_complete and (tool in ran_tools if tool else st.get("owasp") in ran_modules):
             out["fixed"].append({**b, "first_seen": st["first_seen"], "time_to_fix_s": now - st["first_seen"]})
             updates[fp] = {**st, "status": "fixed", "fixed_at": now, "accepted_by": None, "accepted_reason": None, "accepted_until": None}
         elif st["status"] == "open":

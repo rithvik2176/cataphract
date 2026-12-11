@@ -20,7 +20,7 @@ import asyncio
 import json
 import os
 import shlex
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from .. import config
 
@@ -28,6 +28,10 @@ TAGS = "exposure,misconfig,cve,tech,exposed-panels,takeover,ssl"
 EXCLUDE_TAGS = "intrusive,dos,fuzz,bruteforce,brute-force,osint,oast,default-login,rce-blind"
 SEV_MAP = {"critical": "critical", "high": "high", "medium": "medium", "low": "low", "info": "info", "unknown": "info"}
 OWASP_FOR_TAG = (("cve", "A03"), ("exposure", "A02"), ("misconfig", "A02"), ("ssl", "A04"), ("takeover", "A02"), ("tech", "A02"))
+
+
+MAX_OUTPUT = 64_000_000
+MAX_RESULTS = 500
 
 
 def available() -> bool:
@@ -49,26 +53,40 @@ def command(target: str, timeout_s: int, rate: int) -> List[str]:
         "-mhe", "5", "-H", f"User-Agent: {config.USER_AGENT}"] + (["-t", config.NUCLEI_TEMPLATES] if config.NUCLEI_TEMPLATES else [])
 
 
-async def run(target: str, timeout_s: int = 600, rate: int = 20, log=lambda m, lvl="info": None) -> List[Dict]:
+async def _collect(stream, into: bytearray):
+    """Read to the end, keeping at most MAX_OUTPUT bytes. The rest is still read, so the process never blocks on it."""
+    while True:
+        chunk = await stream.read(65536)
+        if not chunk:
+            return
+        into += chunk[:max(0, MAX_OUTPUT - len(into))]
+
+
+async def run(target: str, timeout_s: int = 600, rate: int = 20, log=lambda m, lvl="info": None) -> Tuple[List[Dict], Optional[str]]:
+    """Returns (matches, problem). `problem` says why the run is incomplete, and is None when it finished normally.
+    Matches printed before a timeout or a crash are kept."""
     cmd = command(target, timeout_s, rate)
     try:
         proc = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
     except (FileNotFoundError, PermissionError) as e:
         log(f"Nuclei could not start: {type(e).__name__}", "warn")
-        return []
+        return [], "Nuclei could not start"
+    out, err, problem = bytearray(), bytearray(), None
     try:
-        out, err = await asyncio.wait_for(proc.communicate(), timeout=timeout_s)
+        await asyncio.wait_for(asyncio.gather(_collect(proc.stdout, out), _collect(proc.stderr, err), proc.wait()), timeout=timeout_s)
     except asyncio.TimeoutError:
         proc.kill()
         await proc.wait()
-        log(f"Nuclei stopped after {timeout_s}s", "warn")
-        return []
+        problem = f"Nuclei was stopped after {timeout_s} seconds"
     except asyncio.CancelledError:   # the scan was stopped: never leave the process sending requests
         if proc.returncode is None:
             proc.kill()
         raise
-    if proc.returncode not in (0, None):
-        log(f"Nuclei exited with {proc.returncode}: {err.decode(errors='replace')[-300:]}", "warn")
+    if not problem and proc.returncode != 0:
+        problem = f"Nuclei ended with an error (exit code {proc.returncode})"
+        log(f"Nuclei error output: {err.decode(errors='replace')[-300:]}", "warn")
+    if not problem and (len(out) >= MAX_OUTPUT):
+        problem = "Nuclei produced more output than is kept"
     results = []
     for line in out.decode(errors="replace").splitlines():
         line = line.strip()
@@ -78,7 +96,11 @@ async def run(target: str, timeout_s: int = 600, rate: int = 20, log=lambda m, l
             results.append(json.loads(line))
         except ValueError:
             continue
-    return results[:500]
+    if not problem and len(results) > MAX_RESULTS:
+        problem = f"Nuclei reported {len(results)} matches; only the first {MAX_RESULTS} are kept"
+    if problem:
+        log(problem, "warn")
+    return results[:MAX_RESULTS], problem
 
 
 def to_findings(results: List[Dict], target_host: str) -> List[Dict]:

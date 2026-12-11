@@ -130,15 +130,16 @@ def ingest_code(org_id: str, repo_id: str, findings: List[Dict], ref: str, origi
     return out
 
 
-def ingest_deps(org_id: str, repo_id: str, findings: List[Dict], ref: str, origin: str) -> None:
-    """A completed dependency scan always covers the whole manifest set, so it is complete."""
+def ingest_deps(org_id: str, repo_id: str, findings: List[Dict], ref: str, origin: str, complete: bool = True) -> None:
+    """`complete`: every manifest was read, so open findings that were not reported are fixed."""
     rows = [{"key": f"{repo_id}|{f['fingerprint']}", "check_id": f.get("check_id"), "engine": "sca", "title": f.get("title"),
              "severity": f.get("severity"), "confidence": f.get("confidence"),
              "location": {"file": (f.get("evidence") or {}).get("file"), "line": (f.get("evidence") or {}).get("line"),
                           "package": f.get("parameter")},
              "detail": f} for f in findings if f.get("fingerprint")]
     res = _upsert(org_id, "dep", rows, repo_id, None, ref, origin)
-    _close_missing(org_id, "dep", "repo_id=?", (repo_id,), res.keys())
+    if complete:
+        _close_missing(org_id, "dep", "repo_id=?", (repo_id,), res.keys())
 
 
 def ingest_web(org_id: str, scan_id: str, target: str, findings: List[Dict]) -> None:
@@ -181,7 +182,7 @@ def backfill(d=None) -> Dict[str, int]:
                         SELECT MAX(e.created) FROM dep_scans e WHERE e.repo_id=d.repo_id AND e.org_id=d.org_id AND e.status='completed')"""):
         fs = (store.jload(r["doc"], {}) or {}).get("findings") or []
         if fs:
-            ingest_deps(r["org_id"], r["repo_id"], fs, r["id"], "dep_scan")
+            ingest_deps(r["org_id"], r["repo_id"], fs, r["id"], "dep_scan", complete=False)
             out["dep"] += len(fs)
     for r in store.q("""SELECT s.id, s.org_id, s.target, s.doc FROM scans s WHERE s.status='completed' AND s.org_id IS NOT NULL
                         AND s.created = (SELECT MAX(t.created) FROM scans t WHERE t.org_id=s.org_id AND t.target=s.target
