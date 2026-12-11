@@ -121,6 +121,15 @@ applies any migrations newer than the backup). Do this monthly with a dump taken
 <li>use the <code>worker</code> image target, which adds headless Chromium for browser testing. Compose builds it with <code>shm_size: 256m</code>.</li>
 <li>Chromium runs with its own sandbox off (Playwright's default), so the container is the isolation boundary: non-root, read-only root filesystem, all capabilities dropped, <code>no-new-privileges</code>.</li>
 <li>Nuclei is optional. Build with <code>--build-arg NUCLEI_VERSION=&lt;x.y.z&gt; --build-arg NUCLEI_SHA256=&lt;sha256 of nuclei_&lt;x.y.z&gt;_linux_amd64.zip&gt;</code>. The build fails if the checksum doesn't match. Templates are fetched at build time, so rebuild to update them.</li>
+<li><strong>Stopping and losing workers:</strong></li>
+<li>A stopped worker (a deployment, a scale-down) takes no new work, gives up the scheduler lease and lets running tasks
+    finish for <code>CATAPHRACT_DRAIN_SECONDS</code> (default 300). What is left is handed back without using up an attempt. The
+    container's <code>stop_grace_period</code> must be longer (330 s in compose), so <code>docker compose up -d</code> can wait that long.</li>
+<li>A worker that dies is noticed after 60 s without a heartbeat. Scans, analyses, discovery, dependency, image and cloud
+    checks and monitor runs start again on another worker, once. Agent runs, attack-path validations and fix jobs are not
+    repeated: they fail with a message, and the user starts them again.</li>
+<li>A job that is given up on is marked failed, its credits are returned, and a failed monitor run alerts its channels.
+    The log says <code>recovered N task(s) from lost workers</code> and <code>closing &lt;kind&gt; &lt;id&gt;: active, but no worker has it</code>.</li>
 <li><strong>Egress:</strong> run workers on a network that only allows outbound internet. The SSRF guard blocks private and metadata ranges in code, but network policy is the second layer. Nuclei and Chromium make their own connections; Chromium is origin-pinned in code, Nuclei is not.</li>
 <li><strong>Repository code sandbox:</strong> customer repository tests and type checks run in Docker with <code>--network none</code>, so the
   code under test can neither reach internal services nor send data out. Dependencies are installed first in a
