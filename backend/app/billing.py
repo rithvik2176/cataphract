@@ -11,15 +11,18 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import time
 from datetime import datetime, timezone
-from typing import Dict, Optional
-from urllib.parse import urlencode
+from typing import Callable, Dict, Optional
+from urllib.parse import urlencode, urlsplit
 
 import httpx
 from fastapi import HTTPException
 
-from . import catalog, config, entitlements, store
+from . import catalog, config, db, entitlements, store
+
+log = logging.getLogger("cataphract.billing")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS usage (
@@ -31,7 +34,6 @@ CREATE TABLE IF NOT EXISTS billing_events (
 
 
 def init():
-    from . import db
     db.database().script(SCHEMA)
     db.database().add_column("billing_events", "provider TEXT")
     db.database().add_column("billing_events", "outcome TEXT")
@@ -74,7 +76,35 @@ def summary(org_id: str) -> Dict:
     return s
 
 
+async def call_provider(url: str, *, client: Optional[httpx.AsyncClient] = None, **kw) -> Dict:
+    """POST to a payment provider. Not retried: the provider may have acted before the connection broke, and a second
+    request could create a second subscription or payment link. The customer gets a clear message and can try again."""
+    own = client is None
+    client = client or httpx.AsyncClient(timeout=20)
+    try:
+        r = await client.post(url, **kw)
+        if r.status_code < 400:
+            body = r.json()
+            if isinstance(body, dict):
+                return body
+        log.warning("payment provider answered %s to %s", r.status_code, urlsplit(url).path)
+    except (httpx.HTTPError, ValueError) as e:
+        log.warning("payment provider request to %s failed: %s", urlsplit(url).path, type(e).__name__)
+    finally:
+        if own:
+            await client.aclose()
+    raise HTTPException(502, "The payment provider could not be reached or refused the request. Nothing changed in Cataphract; please try again.")
+
+
 # ------------------------------------------------------------------ Stripe
+STRIPE_VERSION = "2025-06-30.basil"   # the version these requests are written for; webhooks use the version set on the endpoint
+
+
+async def _stripe(path: str, form: Dict) -> Dict:
+    return await call_provider(f"{config.STRIPE_API}{path}", content=urlencode(form), headers={
+        "Authorization": f"Bearer {config.STRIPE_SECRET_KEY}", "Content-Type": "application/x-www-form-urlencoded", "Stripe-Version": STRIPE_VERSION})
+
+
 async def create_checkout(org_id: str, plan_key: str, email: str) -> str:
     if plan_key not in catalog.plan_keys():
         raise HTTPException(400, "Unknown plan")
@@ -86,12 +116,10 @@ async def create_checkout(org_id: str, plan_key: str, email: str) -> str:
             "customer_email": email, "metadata[org_id]": org_id, "metadata[plan]": plan_key,
             "subscription_data[metadata][org_id]": org_id, "subscription_data[metadata][plan]": plan_key,
             "success_url": f"{base}/#/settings?billing=success", "cancel_url": f"{base}/#/settings?billing=cancelled"}
-    async with httpx.AsyncClient(timeout=20) as c:
-        r = await c.post(f"{config.STRIPE_API}/v1/checkout/sessions", content=urlencode(form),
-                         headers={"Authorization": f"Bearer {config.STRIPE_SECRET_KEY}", "Content-Type": "application/x-www-form-urlencoded"})
-    if r.status_code >= 400:
-        raise HTTPException(502, "Payment provider error")
-    return r.json()["url"]
+    url = (await _stripe("/v1/checkout/sessions", form)).get("url")
+    if not url:
+        raise HTTPException(502, "Payment provider returned no checkout page")
+    return url
 
 
 async def create_portal(org_id: str) -> str:
@@ -102,12 +130,7 @@ async def create_portal(org_id: str) -> str:
     if not (config.STRIPE_SECRET_KEY and customer):
         raise HTTPException(400, "No Stripe subscription is linked to this organization yet")
     form = {"customer": customer, "return_url": f"{config.PUBLIC_URL.rstrip('/')}/#/settings"}
-    async with httpx.AsyncClient(timeout=20) as c:
-        r = await c.post(f"{config.STRIPE_API}/v1/billing_portal/sessions", content=urlencode(form),
-                         headers={"Authorization": f"Bearer {config.STRIPE_SECRET_KEY}", "Content-Type": "application/x-www-form-urlencoded"})
-    if r.status_code >= 400:
-        raise HTTPException(502, "Payment provider error")
-    url = r.json().get("url", "")
+    url = (await _stripe("/v1/billing_portal/sessions", form)).get("url") or ""
     if not url.startswith("https://") and not url.startswith(config.STRIPE_API):
         raise HTTPException(502, "Payment provider returned an unexpected portal URL")
     return url
@@ -130,9 +153,21 @@ def verify_stripe_signature(payload: bytes, header: str, secret: str, tolerance:
 _LEGACY_PLAN = {"team": "business", "enterprise": "enterprise_unified"}  # Phase-2 Stripe metadata
 
 
-def _record(eid: str, org_id: Optional[str], etype: str, provider: str, outcome: str):
-    store.x("INSERT INTO billing_events (id, org_id, type, received, provider, outcome) VALUES (?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING",
-            (eid, org_id, etype, time.time(), provider, outcome))
+def apply_once(eid: str, etype: str, provider: str, org_id: Optional[str], apply: Callable[[], str]) -> str:
+    """Record an event and apply its effect in one transaction, so it takes effect exactly once.
+
+    Providers deliver at least once, and may deliver the same event twice at the same moment. The event's row is written
+    first: a second delivery waits for it and then finds it taken. If anything fails the row goes too, the webhook answers
+    with an error and the provider's next delivery starts clean. The organization's row is locked as well, so two
+    different events for one organization are applied one after the other, never from the same starting state."""
+    with db.database().transaction():
+        if not store.x("INSERT INTO billing_events (id, org_id, type, received, provider, outcome) VALUES (?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING",
+                       (eid, org_id, etype, time.time(), provider, "processing")):
+            return "duplicate"
+        known = bool(org_id) and store.x("UPDATE orgs SET name=name WHERE id=?", (org_id,)) > 0
+        outcome = apply() if known else "ignored"
+        store.x("UPDATE billing_events SET outcome=? WHERE id=?", (outcome, eid))
+    return outcome
 
 
 def stale(org_id: str, created: Optional[float]) -> bool:
@@ -164,56 +199,68 @@ def apply_change(org_id: str, *, plan: Optional[str], status: str, provider: str
     return outcome
 
 
+def _subscription_of(obj: Dict) -> Dict:
+    """An invoice's subscription details. Stripe moved them from `subscription_details` to `parent.subscription_details`,
+    and which one arrives depends on the API version set on the webhook endpoint, so both are read."""
+    parent = obj.get("parent") or {}
+    return parent.get("subscription_details") or obj.get("subscription_details") or {}
+
+
+def _period_end(obj: Dict) -> Optional[float]:
+    """When the paid period ends: on the subscription itself, or on its items in newer API versions."""
+    ends = [i.get("current_period_end") for i in ((obj.get("items") or {}).get("data") or []) if i.get("current_period_end")]
+    return obj.get("current_period_end") or (max(ends) if ends else None)
+
+
 def handle_event(event: Dict) -> str:
     """Apply a signature-verified Stripe event exactly once. Returns a short outcome string."""
     eid = str(event.get("id", ""))[:200]
     if not eid:
         return "ignored"
-    if store.q("SELECT 1 AS x FROM billing_events WHERE id=?", (eid,), one=True):
-        return "duplicate"
     etype = event.get("type", "")
     obj = (event.get("data") or {}).get("object") or {}
     meta = obj.get("metadata") or {}
+    if not meta.get("org_id"):
+        meta = {**(_subscription_of(obj).get("metadata") or {}), **meta}
     org_id = meta.get("org_id") or obj.get("client_reference_id")
     plan = _LEGACY_PLAN.get(meta.get("plan"), meta.get("plan"))
     created = event.get("created")
-    outcome = "ignored"
-    if org_id and store.q("SELECT 1 AS x FROM orgs WHERE id=?", (org_id,), one=True):
-        if stale(org_id, created):
-            outcome = "stale"
-        elif etype == "customer.subscription.deleted" or (
-                etype == "customer.subscription.updated" and obj.get("status") in ("canceled", "unpaid", "incomplete_expired")):
-            outcome = apply_change(org_id, plan=None, status="free", provider="stripe", created=created)
-        elif etype == "checkout.session.completed":
-            if obj.get("payment_status") not in ("paid", "no_payment_required"):
-                outcome = "unpaid"
-            else:
-                outcome = apply_change(org_id, plan=plan, status="active", provider="stripe", created=created,
-                                       provider_ref=obj.get("subscription"), customer_ref=obj.get("customer"))
-        elif etype == "customer.subscription.updated":
-            st = obj.get("status")
-            if st in ("active", "trialing"):
-                outcome = apply_change(org_id, plan=plan, status="canceled" if obj.get("cancel_at_period_end") else "active",
-                                       provider="stripe", created=created, period_end=obj.get("current_period_end"),
-                                       provider_ref=obj.get("id"), customer_ref=obj.get("customer"),
-                                       cancel_at_period_end=bool(obj.get("cancel_at_period_end")))
-            elif st == "past_due":
-                outcome = apply_change(org_id, plan=plan, status="past_due", provider="stripe", created=created,
-                                       period_end=obj.get("current_period_end") or time.time(), customer_ref=obj.get("customer"))
-        elif etype == "invoice.paid":
-            store.x("""INSERT INTO billing_payments (id, org_id, provider, kind, amount, currency, status, ref, invoice_url, description, created)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING""",
-                    (str(obj.get("id") or eid), org_id, "stripe", "subscription", int(obj.get("amount_paid") or 0),
-                     str(obj.get("currency") or "").upper(), "captured", str(obj.get("subscription") or ""),
-                     obj.get("hosted_invoice_url") if str(obj.get("hosted_invoice_url") or "").startswith("https://") else None,
-                     catalog.plan_name(plan or ""), time.time()))
-            outcome = "invoice_recorded"
-        elif etype == "invoice.payment_failed":
-            store.audit(org_id, None, "billing.payment_failed", str(obj.get("id", ""))[:80], {"attempt": obj.get("attempt_count")})
-            cur = entitlements.subscription(org_id)
-            if cur["status"] == "active":
-                apply_change(org_id, plan=cur["plan"], status="past_due", provider="stripe", created=created,
-                             period_end=cur.get("period_end") or time.time(), customer_ref=cur.get("customer_ref"))
-            outcome = "payment_failed"
-    _record(eid, org_id, etype, "stripe", outcome)
-    return outcome
+    return apply_once(eid, etype, "stripe", org_id, lambda: _apply(eid, etype, obj, org_id, plan, created))
+
+
+def _apply(eid: str, etype: str, obj: Dict, org_id: str, plan: Optional[str], created: Optional[float]) -> str:
+    # Money first: a payment belongs in the history even when a newer event already moved the plan.
+    if etype == "invoice.paid":
+        store.x("""INSERT INTO billing_payments (id, org_id, provider, kind, amount, currency, status, ref, invoice_url, description, created)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (id) DO NOTHING""",
+                (str(obj.get("id") or eid), org_id, "stripe", "subscription", int(obj.get("amount_paid") or 0),
+                 str(obj.get("currency") or "").upper(), "captured", str(obj.get("subscription") or _subscription_of(obj).get("subscription") or ""),
+                 obj.get("hosted_invoice_url") if str(obj.get("hosted_invoice_url") or "").startswith("https://") else None,
+                 catalog.plan_name(plan or ""), time.time()))
+        return "invoice_recorded"
+    late = stale(org_id, created)
+    if etype == "invoice.payment_failed":
+        store.audit(org_id, None, "billing.payment_failed", str(obj.get("id", ""))[:80], {"attempt": obj.get("attempt_count")})
+        cur = entitlements.subscription(org_id)
+        if cur["status"] == "active" and not late:
+            apply_change(org_id, plan=cur["plan"], status="past_due", provider="stripe", created=created,
+                         period_end=cur.get("period_end") or time.time(), customer_ref=cur.get("customer_ref"))
+        return "payment_failed"
+    if late:
+        return "stale"
+    st = obj.get("status")
+    if etype == "customer.subscription.deleted" or (etype == "customer.subscription.updated" and st in ("canceled", "unpaid", "incomplete_expired")):
+        return apply_change(org_id, plan=None, status="free", provider="stripe", created=created)
+    if etype == "checkout.session.completed":
+        if obj.get("payment_status") not in ("paid", "no_payment_required"):
+            return "unpaid"
+        return apply_change(org_id, plan=plan, status="active", provider="stripe", created=created,
+                            provider_ref=obj.get("subscription"), customer_ref=obj.get("customer"))
+    if etype == "customer.subscription.updated" and st in ("active", "trialing"):
+        ending = bool(obj.get("cancel_at_period_end"))
+        return apply_change(org_id, plan=plan, status="canceled" if ending else "active", provider="stripe", created=created,
+                            period_end=_period_end(obj), provider_ref=obj.get("id"), customer_ref=obj.get("customer"), cancel_at_period_end=ending)
+    if etype == "customer.subscription.updated" and st == "past_due":
+        return apply_change(org_id, plan=plan, status="past_due", provider="stripe", created=created,
+                            period_end=_period_end(obj) or time.time(), customer_ref=obj.get("customer"))
+    return "ignored"

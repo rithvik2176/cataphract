@@ -25,7 +25,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import HTTPException
 
-from . import catalog, config, store
+from . import catalog, config, db, store
 
 GRACE_DAYS = 3
 SCHEMA = """
@@ -298,15 +298,19 @@ def refund_lost(org_id: str, refs: List[str], created: float) -> int:
     return -int(r["delta"])
 
 
-def grant(org_id: str, amount: int, reason: str, user_id: Optional[str] = None, ref: str = ""):
-    """Add bonus credits to the current period (credit pack purchase or an admin grant)."""
+def grant(org_id: str, amount: int, reason: str, user_id: Optional[str] = None, ref: str = "") -> bool:
+    """Add bonus credits to the current period (credit pack purchase or an admin grant). A purchase (`credit_pack`) is
+    granted once per payment reference, whatever the provider sends again (ux_ledger_pack); False when it already was."""
     if amount <= 0 or amount > 1_000_000:
         raise HTTPException(400, "Grant must be between 1 and 1,000,000 credits")
     period = credit_period(org_id)
-    store.x("""INSERT INTO credit_usage (org_id, period, used, bonus) VALUES (?,?,0,?)
-               ON CONFLICT (org_id, period) DO UPDATE SET bonus = credit_usage.bonus + excluded.bonus""", (org_id, period, amount))
-    store.x("INSERT INTO credit_ledger (org_id, period, delta, op, ref, user_id, ts) VALUES (?,?,?,?,?,?,?)",
-            (org_id, period, amount, reason[:40], ref[:120], user_id, time.time()))
+    with db.database().transaction():
+        if not store.x("INSERT INTO credit_ledger (org_id, period, delta, op, ref, user_id, ts) VALUES (?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
+                       (org_id, period, amount, reason[:40], ref[:120], user_id, time.time())):
+            return False
+        store.x("""INSERT INTO credit_usage (org_id, period, used, bonus) VALUES (?,?,0,?)
+                   ON CONFLICT (org_id, period) DO UPDATE SET bonus = credit_usage.bonus + excluded.bonus""", (org_id, period, amount))
+    return True
 
 
 def ledger(org_id: str, limit_rows: int = 100) -> List[Dict]:
