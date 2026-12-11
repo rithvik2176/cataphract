@@ -63,6 +63,10 @@ async def run(target: str, timeout_s: int = 600, rate: int = 20, log=lambda m, l
         await proc.wait()
         log(f"Nuclei stopped after {timeout_s}s", "warn")
         return []
+    except asyncio.CancelledError:   # the scan was stopped: never leave the process sending requests
+        if proc.returncode is None:
+            proc.kill()
+        raise
     if proc.returncode not in (0, None):
         log(f"Nuclei exited with {proc.returncode}: {err.decode(errors='replace')[-300:]}", "warn")
     results = []

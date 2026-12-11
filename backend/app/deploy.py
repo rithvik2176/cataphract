@@ -47,7 +47,8 @@ def config_problems() -> List[str]:
     if not config.PUBLIC_URL.startswith(("http://", "https://")):
         out.append("CATAPHRACT_PUBLIC_URL must start with http:// or https://")
     for name, v, lo in (("CATAPHRACT_SESSION_HOURS", config.SESSION_HOURS, 1), ("CATAPHRACT_SESSION_IDLE_MINUTES", config.SESSION_IDLE_MINUTES, 0),
-                        ("CATAPHRACT_WORKER_CONCURRENCY", config.WORKER_CONCURRENCY, 1), ("CATAPHRACT_DRAIN_SECONDS", config.DRAIN_SECONDS, 0), ("CATAPHRACT_DB_POOL_SIZE", config.DB_POOL_SIZE, 1),
+                        ("CATAPHRACT_WORKER_CONCURRENCY", config.WORKER_CONCURRENCY, 1), ("CATAPHRACT_DRAIN_SECONDS", config.DRAIN_SECONDS, 0),
+                        ("CATAPHRACT_MAX_SCAN_MINUTES", config.MAX_SCAN_MINUTES, 1), ("CATAPHRACT_DB_POOL_SIZE", config.DB_POOL_SIZE, 1),
                         ("CATAPHRACT_RATE_LIMIT_PER_MIN", config.RATE_LIMIT_PER_MIN, 1), ("CATAPHRACT_SMTP_PORT", config.SMTP_PORT, 1)):
         if v < lo:
             out.append(f"{name} must be at least {lo}")

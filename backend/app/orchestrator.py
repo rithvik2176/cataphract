@@ -22,6 +22,30 @@ SEV_ORDER = {s: i for i, s in enumerate(SEV_WEIGHT)}
 STATUS_ORDER = {"confirmed": 0, "potential": 1, "informational": 2, "not_assessable": 3}
 
 
+STOP_GRACE_S = 10   # how long a scan over its limit gets to close connections and processes
+
+
+class ScanTimeout(Exception):
+    """The scan reached its time limit."""
+
+
+async def _within(work, seconds: float):
+    """Run `work`, stopping it after `seconds`. Not asyncio.wait_for: a timeout raised inside the scan must stay
+    distinguishable from the limit itself, and work that is slow to stop must not extend the limit."""
+    task = asyncio.ensure_future(work)
+    try:
+        done, _ = await asyncio.wait({task}, timeout=seconds)
+        if done:
+            return task.result()
+        raise ScanTimeout()
+    finally:
+        if not task.done():
+            task.cancel()
+            await asyncio.wait({task}, timeout=STOP_GRACE_S)
+            if task.done() and not task.cancelled():
+                task.exception()   # retrieved, so asyncio does not report it as lost
+
+
 class Scan:
     def __init__(self, target: str, cfg: ScanConfig, org_id: str = "", user_id: str = "", monitor_id: Optional[str] = None,
                  scan_id: Optional[str] = None, created: Optional[float] = None, meta: Optional[Dict] = None):
@@ -145,12 +169,13 @@ class Scan:
         try:
             if self.kind == "api":
                 from .apisec import run_api_scan
-                await run_api_scan(self)
+                work = run_api_scan(self)
             elif self.kind == "llm":
                 from .aisec import run_llm_scan
-                await run_llm_scan(self)
+                work = run_llm_scan(self)
             else:
-                await self._run()
+                work = self._run()
+            await _within(work, config.MAX_SCAN_MINUTES * 60)
             if self.cancel_event.is_set():
                 raise ScanCancelled()
             self.status = "completed"
@@ -161,6 +186,17 @@ class Scan:
             for m in self.modules.values():
                 if m["status"] in ("pending", "running"):
                     m["status"] = "cancelled"
+        except ScanTimeout:
+            # Failed, not completed: nothing may read "not found" from checks that did not run. What was found is kept.
+            self.status = "failed"
+            self.error = (f"Timed out: the scan reached the {config.MAX_SCAN_MINUTES}-minute limit. "
+                          "The results are incomplete; checks that did not finish are marked.")
+            self.log(self.error, "error")
+            for m in self.modules.values():
+                if m["status"] in ("pending", "running"):
+                    m["error"] = "Stopped at the time limit" if m["status"] == "running" else "Not started before the time limit"
+                    m["status"] = "partial" if m["status"] == "running" else "cancelled"
+                    m["finished"] = time.time()
         except TargetError as e:
             self.status = "failed"
             self.error = str(e)

@@ -7,6 +7,8 @@
 # Only Caddy publishes ports; Cataphract is reachable solely on the internal network,
 # which is why it trusts X-Forwarded-* headers. API nodes and workers share the data
 # volume (repository clones / worktrees) and the database.
+# Every service has memory, CPU and process limits, so one of them cannot take the host down. The defaults suit a host with
+# 2 CPUs and 8 GB; change them in .env (WORKER_MEMORY, WORKER_CPUS, ...). A CPU limit above the host's CPU count is refused.
 x-cataphract: &cataphract
   env_file: .env
   environment: &cataphract-env
@@ -38,6 +40,9 @@ services:
     image: cataphract:api
     build: {context: ., target: api}
     command: ["python", "-m", "app.migrate", "upgrade"]
+    mem_limit: ${API_MEMORY:-1g}
+    cpus: ${API_CPUS:-1.0}
+    pids_limit: 256
     restart: "no"
     healthcheck:
       disable: true
@@ -53,6 +58,9 @@ services:
       <<: *cataphract-env
       CATAPHRACT_ROLE: api
     expose: ["8000"]
+    mem_limit: ${API_MEMORY:-1g}
+    cpus: ${API_CPUS:-1.0}
+    pids_limit: 256
 
   worker:
     <<: *cataphract
@@ -66,6 +74,9 @@ services:
     # On a deployment or a scale-down a worker stops taking work and lets running tasks finish for CATAPHRACT_DRAIN_SECONDS
     # (300), then hands the rest back. Keep this longer than that, or Docker kills it first.
     stop_grace_period: 330s
+    mem_limit: ${WORKER_MEMORY:-3g}
+    cpus: ${WORKER_CPUS:-2.0}
+    pids_limit: 1024
     shm_size: 256m   # Chromium uses /dev/shm; Docker's 64 MB default crashes tabs
     healthcheck:
       disable: true
@@ -76,6 +87,9 @@ services:
       POSTGRES_USER: cataphract
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: cataphract
+    mem_limit: ${DB_MEMORY:-2g}
+    cpus: ${DB_CPUS:-1.0}
+    pids_limit: 256
     volumes:
       - pg-data:/var/lib/postgresql/data
     healthcheck:
@@ -90,6 +104,9 @@ services:
     # Copy that volume off-host, encrypted (see docs/OPERATIONS.md "Back up"). One-off: docker compose run --rm -e BACKUP_ONCE=1 backup
     image: postgres:16.4-alpine
     entrypoint: ["sh", "/backup.sh"]
+    mem_limit: ${BACKUP_MEMORY:-512m}
+    cpus: ${BACKUP_CPUS:-0.5}
+    pids_limit: 64
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD}
       BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
@@ -107,6 +124,9 @@ services:
 
   caddy:
     image: caddy:2.8.4
+    mem_limit: ${CADDY_MEMORY:-256m}
+    cpus: ${CADDY_CPUS:-0.5}
+    pids_limit: 128
     depends_on:
       cataphract:
         condition: service_healthy
