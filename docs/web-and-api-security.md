@@ -11,7 +11,7 @@ mapping alongside.
 
 - **Authorization:** the request must include `"authorized": true`, your attestation that you own or may test the
   target. It is stored in the audit log with your user and IP.
-- **Domain verification for active testing:** on the hosted service, and on any instance with open sign-up or billing,
+- **Domain verification for active testing:** on the hosted service, and by default on any production instance,
   every profile except Basic (which only observes ordinary responses) needs a target inside a domain your
   organization has verified under **Attack surface → Domains**, with a DNS TXT record or a file at
   `/.well-known/cataphract-verification.txt`. A verified `example.com` covers its subdomains. Operators of a private

@@ -161,10 +161,11 @@ PLATFORM_ADMINS = {e.strip().lower() for e in _env("CATAPHRACT_PLATFORM_ADMINS")
 # After the first user exists, self-service sign-up creates a new org only if enabled.
 OPEN_SIGNUP = _flag("CATAPHRACT_OPEN_SIGNUP")
 # Active testing (anything beyond the passive Basic profile) only against hosts inside a domain the organization has
-# verified (DNS TXT or well-known file, Attack surface -> Domains). On by default when strangers can create organizations
-# (open sign-up or SaaS billing): an attestation checkbox alone would let anyone aim attack traffic at any website.
-REQUIRE_VERIFIED_TARGETS = _env("CATAPHRACT_REQUIRE_VERIFIED_TARGETS") == "1" if _env("CATAPHRACT_REQUIRE_VERIFIED_TARGETS") \
-    else (OPEN_SIGNUP or _flag("CATAPHRACT_BILLING"))
+# verified (DNS TXT or well-known file, Attack surface -> Domains). On by default in production, and whenever strangers can
+# create organizations (open sign-up or SaaS billing): an attestation checkbox alone would let anyone aim attack traffic
+# at any website. Only an explicit 0 turns it off.
+REQUIRE_VERIFIED_TARGETS = _flag("CATAPHRACT_REQUIRE_VERIFIED_TARGETS",
+                                 default="1" if PRODUCTION or OPEN_SIGNUP or _flag("CATAPHRACT_BILLING") else "0")
 SESSION_HOURS = _int("CATAPHRACT_SESSION_HOURS", default="12")
 # A session unused for this long is signed out, whatever its absolute lifetime (0 turns the idle limit off).
 SESSION_IDLE_MINUTES = _int("CATAPHRACT_SESSION_IDLE_MINUTES", default="120")
@@ -174,9 +175,8 @@ MASTER_KEY = _env("CATAPHRACT_MASTER_KEY")  # Fernet key; generated into DATA_DI
 MASTER_KEYS_PREVIOUS = [k.strip() for k in _env("CATAPHRACT_MASTER_KEY_PREVIOUS").split(",") if k.strip()]
 PUBLIC_URL = _env("CATAPHRACT_PUBLIC_URL", default="http://127.0.0.1:8000")
 # Self-registered accounts must confirm their e-mail address before they can sign in. On by default whenever strangers
-# can create accounts (open sign-up or SaaS billing), like CATAPHRACT_REQUIRE_VERIFIED_TARGETS.
-EMAIL_VERIFICATION = _env("CATAPHRACT_EMAIL_VERIFICATION") == "1" if _env("CATAPHRACT_EMAIL_VERIFICATION") \
-    else (OPEN_SIGNUP or _flag("CATAPHRACT_BILLING"))
+# can create accounts (open sign-up or SaaS billing).
+EMAIL_VERIFICATION = _flag("CATAPHRACT_EMAIL_VERIFICATION", default="1" if OPEN_SIGNUP or _flag("CATAPHRACT_BILLING") else "0")
 # Schema changes at startup. 1 (default): each node applies pending migrations under a database lock. 0: nodes refuse
 # to start until `python -m app.migrate` has brought the database up to date (the compose `migrate` service does this).
 AUTO_MIGRATE = _flag("CATAPHRACT_AUTO_MIGRATE", default="1")
@@ -238,5 +238,8 @@ SANDBOX_RUNTIME = _env("CATAPHRACT_SANDBOX_RUNTIME")
 
 LLM_MODEL = _env("CATAPHRACT_LLM_MODEL", default="claude-opus-5-5")
 LLM_EFFORT = _env("CATAPHRACT_LLM_EFFORT", default="high")
+# Web nodes only decide whether to offer AI; workers call it. So a web node gets this flag instead of the credentials
+# (docker-compose.yml sets it when ANTHROPIC_API_KEY is in .env).
+LLM_ON_WORKERS = ROLE == "api" and _flag("CATAPHRACT_LLM_ON_WORKERS")
 LLM_MAX_TOKENS_PER_JOB = _int("CATAPHRACT_LLM_MAX_TOKENS_PER_JOB", default="600000")
 MAX_CONCURRENT_JOBS = _int("CATAPHRACT_MAX_JOBS", default="2")

@@ -28,7 +28,8 @@ master key, database password and test-mode provider keys); never point staging 
 <li>Check the configuration before starting anything:
    <code>docker compose run --rm --no-deps cataphract python -m app.checkconfig</code>.
    It lists every problem that would stop the server (by variable name, never printing a secret), warnings, and which
-   integrations are configured. Exit code 0 means the server would start.</li>
+   integrations are configured. Exit code 0 means the server would start. Run it for <code>worker</code> as well: each role gets
+   only the credentials it uses, so the two can differ.</li>
 <li><code>docker compose up -d --build</code>. Order: <code>db</code> → <code>migrate</code> (applies schema migrations, then exits) → <code>cataphract</code> and
    <code>worker</code>. The app refuses to start if the configuration is invalid (malformed numbers or flags, an invalid master
    key, an unknown role), and in production also if the master key or HTTPS public URL is missing, if lab-only flags
@@ -39,6 +40,99 @@ master key, database password and test-mode provider keys); never point staging 
    - Razorpay: <code>https://&lt;domain&gt;/api/billing/razorpay/webhook</code>.</li>
 </ol>
 <p>Events and plan IDs are listed in <code>PRODUCT_CATALOG.md</code> and <code>billing_razorpay.py</code>.</p>
+<h3 id="which-node-holds-which-credentials">Which node holds which credentials</h3>
+<p><code>.env</code> is read by every node, so <code>docker-compose.yml</code> blanks what a role never uses. A node started another way logs a
+warning at startup when it holds a credential it doesn't need.</p>
+<table>
+<thead>
+<tr>
+<th>Credential</th>
+<th>API nodes</th>
+<th>Workers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stripe and Razorpay keys, webhook secrets</td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td>GitHub client secret, metrics token</td>
+<td>yes</td>
+<td>no</td>
+</tr>
+<tr>
+<td>Anthropic credentials</td>
+<td>no (only <code>CATAPHRACT_LLM_ON_WORKERS=1</code>, so the console can offer AI)</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Sandbox runner token</td>
+<td>no</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>AWS credentials</td>
+<td>yes (a role is checked when it is connected)</td>
+<td>yes</td>
+</tr>
+<tr>
+<td>SMTP password, GitHub App key, master key, database</td>
+<td>yes</td>
+<td>yes</td>
+</tr>
+</tbody>
+</table>
+<h3 id="private-beta-profile">Private beta profile</h3>
+<p>For an invite-only beta, leave these off until each has been tried against the real service:</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Value</th>
+<th>What is off</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CATAPHRACT_OPEN_SIGNUP</code></td>
+<td><code>0</code></td>
+<td>Strangers can't create organizations</td>
+</tr>
+<tr>
+<td><code>CATAPHRACT_REQUIRE_VERIFIED_TARGETS</code></td>
+<td>unset (on in production)</td>
+<td>Active scans of domains nobody verified</td>
+</tr>
+<tr>
+<td><code>CATAPHRACT_BILLING</code>, Stripe and Razorpay keys</td>
+<td><code>0</code>, empty</td>
+<td>Payments; every organization gets all features</td>
+</tr>
+<tr>
+<td><code>ANTHROPIC_API_KEY</code></td>
+<td>empty</td>
+<td>AI-assisted fixes and explanations</td>
+</tr>
+<tr>
+<td><code>CATAPHRACT_AWS_PRINCIPAL_ARN</code>, AWS credentials</td>
+<td>empty</td>
+<td>Connecting cloud accounts</td>
+</tr>
+<tr>
+<td><code>CATAPHRACT_NUCLEI_BIN</code></td>
+<td>empty</td>
+<td>Nuclei templates</td>
+</tr>
+<tr>
+<td><code>CATAPHRACT_NVD</code></td>
+<td><code>0</code></td>
+<td>Suspected exposures from version banners</td>
+</tr>
+</tbody>
+</table>
+<p>GitLab has no switch. Ask participants to connect GitHub repositories only.</p>
 <p>Sessions last <code>CATAPHRACT_SESSION_HOURS</code> (default 12) and end sooner after <code>CATAPHRACT_SESSION_IDLE_MINUTES</code> (default
 120) without use; set it to 0 to turn the idle limit off.</p>
 <p>Behind Caddy, compose sets <code>CATAPHRACT_TRUST_PROXY=1</code> and <code>CATAPHRACT_PROXY_HOPS=1</code>, so per-IP limits see real client addresses. If you add a load balancer in front of Caddy, set <code>CATAPHRACT_PROXY_HOPS=2</code>. Never enable proxy trust when clients can reach the app directly.</p>

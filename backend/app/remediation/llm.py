@@ -28,6 +28,9 @@ class LLMError(Exception):
 
 
 def credentials_present() -> bool:
+    from .. import config
+    if config.LLM_ON_WORKERS:
+        return True
     if os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN"):
         return True
     return (Path.home() / ".config" / "anthropic").exists() or bool(os.getenv("ANTHROPIC_PROFILE"))

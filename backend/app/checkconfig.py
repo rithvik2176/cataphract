@@ -32,6 +32,8 @@ def integrations() -> dict:
         "error_reporting": bool(config.SENTRY_DSN),
         "metrics_token": bool(config.METRICS_TOKEN),
         "email_verification": config.EMAIL_VERIFICATION,
+        "verified_targets": config.REQUIRE_VERIFIED_TARGETS,
+        "open_signup": config.OPEN_SIGNUP,
         "auto_migrate": config.AUTO_MIGRATE,
     }
 
