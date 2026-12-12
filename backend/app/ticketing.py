@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 import httpx
 from fastapi import HTTPException
 
-from . import config, security, store
+from . import config, retry, security, store
 
 log = logging.getLogger("cataphract.ticketing")
 
@@ -152,6 +152,9 @@ async def create(org_id: str, iid: str, scan: Dict, f: Dict, client: Optional[ht
             ext, url = issue["id"], issue["url"]
     except httpx.HTTPError as e:
         raise TicketError(f"Could not reach {integ['provider']}: {type(e).__name__}")
+    except (ValueError, KeyError, TypeError, AttributeError):   # it may have been created: creating is never retried
+        raise TicketError(f"{integ['provider']} gave an answer Cataphract can't read. Check the tracker before trying again: "
+                          "the ticket may exist.")
     finally:
         if own:
             await client.aclose()
@@ -175,16 +178,16 @@ async def sync_one(t: Dict, client: httpx.AsyncClient) -> Optional[str]:
     integ = _integration(t["org_id"], t["integration_id"])
     cfg, tok = integ["config"], integ["token"]
     if t["provider"] == "github":
-        r = await client.get(f"{config.GITHUB_API.rstrip('/')}/repos/{cfg['repo']}/issues/{t['external_id']}",
-                             headers={"Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json"})
+        r = await retry.send(lambda: client.get(f"{config.GITHUB_API.rstrip('/')}/repos/{cfg['repo']}/issues/{t['external_id']}",
+                                                headers={"Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json"}))
         raw = r.json().get("state") if r.status_code < 400 else None
     elif t["provider"] == "jira":
         base = await _check_jira(cfg["base_url"])
-        r = await client.get(f"{base}/rest/api/3/issue/{t['external_id']}?fields=status", auth=(cfg["email"], tok))
+        r = await retry.send(lambda: client.get(f"{base}/rest/api/3/issue/{t['external_id']}?fields=status", auth=(cfg["email"], tok)))
         raw = (((r.json().get("fields") or {}).get("status") or {}).get("statusCategory") or {}).get("key") if r.status_code < 400 else None
     else:
-        r = await client.post(LINEAR_API, json={"query": "query($id: String!){ issue(id: $id){ state { type } } }", "variables": {"id": t["external_id"]}},
-                              headers={"Authorization": tok})
+        r = await retry.send(lambda: client.post(LINEAR_API, headers={"Authorization": tok}, json={   # a query, not a write
+            "query": "query($id: String!){ issue(id: $id){ state { type } } }", "variables": {"id": t["external_id"]}}))
         raw = ((((r.json() or {}).get("data") or {}).get("issue") or {}).get("state") or {}).get("type") if r.status_code < 400 else None
     if raw is None:
         return None

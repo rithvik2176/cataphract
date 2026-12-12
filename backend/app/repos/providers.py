@@ -9,7 +9,7 @@ from urllib.parse import quote, urlsplit
 import httpx
 import jwt
 
-from .. import config, security, store
+from .. import config, retry, security, store
 from ..net import _is_ip as is_ip, default_port, host_allowed, ip_allowed
 from . import gitops
 
@@ -40,11 +40,17 @@ def _app_jwt() -> str:
     return jwt.encode({"iat": now - 60, "exp": now + 540, "iss": str(config.GITHUB_APP_ID)}, key, algorithm="RS256")
 
 
-def _gh(method: str, path: str, token: str, bearer: bool = True, **kw) -> httpx.Response:
+def _gh(method: str, path: str, token: str, bearer: bool = True, repeatable: bool = False, **kw) -> httpx.Response:
+    """`repeatable`: a POST that does no harm twice. Reads are always retried, other writes never (retry.py)."""
     headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
                "User-Agent": "Cataphract-Security", "Authorization": f"{'Bearer' if bearer else 'token'} {token}"}
-    with httpx.Client(timeout=30) as c:
-        r = c.request(method, config.GITHUB_API.rstrip("/") + path, headers=headers, **kw)
+    def call():
+        return c.request(method, config.GITHUB_API.rstrip("/") + path, headers=headers, **kw)
+    try:
+        with httpx.Client(timeout=30) as c:
+            r = retry.send_sync(call) if method == "GET" or repeatable else call()
+    except httpx.HTTPError as e:
+        raise ProviderError(f"GitHub could not be reached ({type(e).__name__}). Please try again.") from e
     if r.status_code >= 400:
         raise ProviderError(f"GitHub API {method} {path} → {r.status_code}: {r.text[:300]}")
     return r
@@ -62,9 +68,12 @@ def github_user_owns_installation(code: str, installation_id: int) -> bool:
     """Verify (via the user-to-server OAuth code GitHub sends when 'Request user
     authorization during installation' is enabled) that the installing user can access
     this installation - prevents claiming someone else's installation id."""
-    with httpx.Client(timeout=30) as c:
-        r = c.post(config.GITHUB_WEB.rstrip("/") + "/login/oauth/access_token", headers={"Accept": "application/json"},
-                   data={"client_id": config.GITHUB_CLIENT_ID, "client_secret": config.GITHUB_CLIENT_SECRET, "code": code})
+    try:
+        with httpx.Client(timeout=30) as c:   # not retried: the code works once
+            r = c.post(config.GITHUB_WEB.rstrip("/") + "/login/oauth/access_token", headers={"Accept": "application/json"},
+                       data={"client_id": config.GITHUB_CLIENT_ID, "client_secret": config.GITHUB_CLIENT_SECRET, "code": code})
+    except httpx.HTTPError as e:
+        raise ProviderError(f"GitHub could not be reached ({type(e).__name__}). Start the connection again.") from e
     tok = r.json().get("access_token") if r.status_code == 200 else None
     if not tok:
         return False
@@ -82,7 +91,7 @@ def github_token(installation_id: int, repo_name: Optional[str] = None, permissi
     body: Dict = {"permissions": permissions or GH_READ}
     if repo_name:
         body["repositories"] = [repo_name]
-    d = _gh("POST", f"/app/installations/{int(installation_id)}/access_tokens", _app_jwt(), json=body).json()
+    d = _gh("POST", f"/app/installations/{int(installation_id)}/access_tokens", _app_jwt(), repeatable=True, json=body).json()
     return d["token"], d.get("expires_at", "")
 
 
@@ -161,7 +170,9 @@ class _PinnedTransport(httpx.HTTPTransport):
 def _gitlab_request(method: str, url: str, token: str, **kw) -> httpx.Response:
     try:
         with httpx.Client(timeout=30, follow_redirects=False, transport=_PinnedTransport()) as c:
-            return c.request(method, url, headers={"PRIVATE-TOKEN": token}, **kw)
+            def call():
+                return c.request(method, url, headers={"PRIVATE-TOKEN": token}, **kw)
+            return retry.send_sync(call) if method == "GET" else call()
     except httpx.HTTPError as e:
         raise ProviderError(f"GitLab could not be reached ({type(e).__name__})") from e
 

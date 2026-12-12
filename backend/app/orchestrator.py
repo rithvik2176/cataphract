@@ -330,6 +330,8 @@ class Scan:
             try:
                 await REGISTRY[mid].run(ctx)
                 mod["status"] = "completed"
+                if ctx.shared.get("unfinished", {}).get(mid):   # it ran, but a source it needs gave no answer
+                    mod.update(status="partial", error=ctx.shared["unfinished"][mid])
             except ScanCancelled:
                 mod["status"] = "cancelled"
                 raise

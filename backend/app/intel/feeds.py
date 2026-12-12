@@ -10,6 +10,7 @@ scan: lookups fall back to whatever is cached and the feed status records the er
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import re
@@ -18,7 +19,7 @@ from typing import Dict, Iterable, List, Optional
 
 import httpx
 
-from .. import config, store
+from .. import config, retry, store
 
 log = logging.getLogger("cataphract.intel")
 
@@ -89,7 +90,8 @@ def feed_status() -> Dict[str, Dict]:
 
 async def _get_json(url: str, params: Optional[Dict] = None, timeout: float = 30):
     async with httpx.AsyncClient(timeout=timeout, headers=UA, follow_redirects=True, max_redirects=3) as c:
-        async with c.stream("GET", url, params=params) as r:
+        r = await retry.send(lambda: c.send(c.build_request("GET", url, params=params), stream=True))
+        async with contextlib.aclosing(r):
             r.raise_for_status()
             buf = bytearray()
             async for chunk in r.aiter_bytes():
@@ -197,7 +199,7 @@ async def osv_query(packages: List[Dict]) -> List[List[str]]:
         for i in range(0, len(packages), 1000):
             chunk = packages[i:i + 1000]
             q = {"queries": [{"package": {"name": p["name"], "ecosystem": p["ecosystem"]}, "version": p["version"]} for p in chunk]}
-            r = await c.post(f"{config.OSV_API}/querybatch", json=q)
+            r = await retry.send(lambda: c.post(f"{config.OSV_API}/querybatch", json=q))   # a query, not a write
             r.raise_for_status()
             res = r.json().get("results", [])
             if len(res) != len(chunk):
@@ -217,16 +219,21 @@ async def osv_details(ids: Iterable[str], limit: int = 300) -> Dict[str, Dict]:
                 out[r["id"]] = json.loads(r["data"])
     missing = [i for i in ids if i not in out]
     if missing:
-        rows, err = [], ""
+        rows, err, failed = [], "", 0   # failed: in a row
         async with httpx.AsyncClient(timeout=20, headers=UA) as c:
             for vid in missing:
+                if failed >= retry.STOP_AFTER:   # the service is down; the caller reports what is missing
+                    break
                 try:
-                    r = await c.get(f"{config.OSV_API}/vulns/{vid}")
+                    r = await retry.send(lambda: c.get(f"{config.OSV_API}/vulns/{vid}"))
+                    failed = failed + 1 if r.status_code in retry.STATUS else 0
                     if r.status_code == 200:
                         out[vid] = r.json()
                         rows.append((vid, json.dumps(out[vid])[:500_000], time.time()))
+                    elif r.status_code != 404:
+                        err = f"OSV answered HTTP {r.status_code}"
                 except (httpx.HTTPError, ValueError) as e:
-                    err = f"{type(e).__name__}: {e}"
+                    err, failed = f"{type(e).__name__}: {e}", failed + 1
         _db().executemany("""INSERT INTO intel_osv (id, data, fetched) VALUES (?,?,?)
                              ON CONFLICT (id) DO UPDATE SET data=excluded.data, fetched=excluded.fetched""", rows)
         _status("osv", not err, store.q("SELECT COUNT(*) AS n FROM intel_osv", one=True)["n"], error=err)

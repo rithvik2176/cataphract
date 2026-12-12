@@ -361,16 +361,36 @@ def test_signup_without_verification_policy_is_unchanged(monkeypatch):
 
 
 # ------------------------------------------------------------------ lock files
-@pytest.mark.parametrize("src,lock", [("requirements.txt", "requirements.lock"), ("requirements-tools.txt", "requirements-tools.lock")])
+@pytest.mark.parametrize("src,lock", [("requirements.txt", "requirements.lock"), ("requirements-tools.txt", "requirements-tools.lock"),
+                                      ("requirements-ci.in", "requirements-ci.lock"), ("requirements.txt", "requirements-ci.lock"),
+                                      ("requirements-dev.txt", "requirements-ci.lock"), ("cli/requirements.in", "requirements-ci.lock")])
 def test_lock_file_covers_every_direct_dependency_with_hashes(src, lock):
     import re
     root = Path(__file__).resolve().parents[2]
     norm = lambda n: re.sub(r"[-_.]+", "-", n).lower()  # noqa: E731
     direct = {norm(re.match(r"[A-Za-z0-9_.\-]+", ln.strip()).group(0)) for ln in (root / src).read_text().splitlines()
-              if ln.strip() and not ln.strip().startswith(("#", "-"))}
+              if ln.strip() and not ln.strip().startswith(("#", "-")) and "python_version <" not in ln}   # locks are for 3.12
     text = (root / lock).read_text()
     pinned = {norm(m.group(1)) for m in re.finditer(r"^([A-Za-z0-9_.\-]+)(?:\[[^\]]*\])?==\S+", text, re.M)}
     assert direct <= pinned, f"{lock} is stale; regenerate it (see its header). Missing: {sorted(direct - pinned)}"
     for block in re.split(r"\n(?=[A-Za-z0-9])", text.split("\n", 4)[-1]):
         if "==" in block:
             assert "--hash=sha256:" in block, block.splitlines()[0]
+
+
+def _pins(lock):
+    import re
+    return dict(re.findall(r"^([a-z0-9_.\-]+)(?:\[[^\]]*\])?==(\S+)", (Path(__file__).resolve().parents[2] / lock).read_text(), re.M))
+
+
+def test_ci_tests_the_versions_the_image_ships():
+    image, ci = _pins("requirements.lock"), _pins("requirements-ci.lock")
+    assert len(image) > 20
+    assert {n: (v, ci.get(n)) for n, v in image.items() if ci.get(n) != v} == {}, "regenerate requirements-ci.lock (see its header)"
+
+
+def test_every_workflow_action_is_pinned_to_a_commit():
+    import re
+    root = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+    used = [(f.name, u) for f in root.glob("*.yml") for u in re.findall(r"uses:\s*(\S+)", f.read_text(encoding="utf-8"))]
+    assert used and [x for x in used if not re.search(r"@[0-9a-f]{40}$", x[1])] == []

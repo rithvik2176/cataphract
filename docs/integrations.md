@@ -20,6 +20,15 @@ integration marked **not yet** as beta: try it on a test account before you depe
 | NVD version lookups | Recorded replies | Not yet |
 | Browser testing (Chromium) | Real Chromium against local applications | Yes |
 
+## When a service is down or busy
+
+Cataphract tries a read up to three times when the service doesn't answer, is busy (429) or has an internal error, and
+waits as long as the service asks, up to 20 seconds. Creating something (a ticket, a pull request, a payment) is sent
+once, because the service may have acted before the connection broke. If that fails, check there before trying again.
+
+When a vulnerability database can't be reached, the check that needed it is shown as not completed, and findings it
+reported earlier are not closed as fixed.
+
 ## API keys
 
 Organization API keys let pipelines use Cataphract without a browser session. Creating them needs Enterprise

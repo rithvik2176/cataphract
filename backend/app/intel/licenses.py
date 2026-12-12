@@ -26,7 +26,7 @@ import time
 from typing import Dict, List, Optional
 from urllib.parse import quote
 
-from .. import config, store
+from .. import config, retry, store
 
 CATEGORY_ORDER = ["public_domain", "permissive", "unknown", "weak_copyleft", "strong_copyleft", "non_commercial", "network_copyleft"]
 _RESTRICTIVENESS = {c: i for i, c in enumerate(CATEGORY_ORDER)}
@@ -112,7 +112,7 @@ async def _depsdev(client, dep: Dict) -> Optional[List[str]]:
     if dep["ecosystem"] == "Go" and not version.startswith("v"):
         version = "v" + version
     url = f"{config.DEPSDEV_API}/systems/{system}/packages/{quote(name, safe='')}/versions/{quote(version, safe='')}"
-    r = await client.get(url)
+    r = await retry.send(lambda: client.get(url))
     if r.status_code == 404:
         return []
     r.raise_for_status()
@@ -144,6 +144,9 @@ async def resolve(deps: List[Dict], log=lambda m: None) -> Dict[str, List[str]]:
             async def one(key, d):
                 nonlocal failures
                 async with sem:
+                    if failures >= retry.STOP_AFTER * 8:   # eight run at once; the service is down
+                        failures += 1
+                        return
                     try:
                         lic = await _depsdev(client, d)
                     except (httpx.HTTPError, ValueError):

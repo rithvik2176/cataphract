@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from .. import config, security, store
+from .. import config, retry, security, store
 from ..models import ScanConfig
 from ..net import BudgetExceeded, SafeClient, TargetError, validate_url
 
@@ -199,12 +199,17 @@ async def deliver(org_id: str, cid: str, payload: Dict, monitor_id: Optional[str
                 result["error"] = f"HTTP {r.status}"
                 if r.status < 500 and r.status != 429:
                     break
+                wait = retry.delay(attempt, r.headers)
+                if wait is None:   # asked to wait longer than a worker may be held up
+                    result["error"] += ", asked to wait too long"
+                    break
             except (TargetError, BudgetExceeded) as e:
                 result["error"] = f"blocked: {e}"
                 break
             except httpx.HTTPError as e:
-                result["error"] = type(e).__name__
-            await asyncio.sleep([1, 4, 0][attempt])
+                result["error"], wait = type(e).__name__, retry.delay(attempt)
+            if attempt < 2:
+                await asyncio.sleep(wait)
     finally:
         await client.close()
     store.x("""INSERT INTO alert_deliveries (org_id, channel_id, monitor_id, run_id, event, ok, http_status, error, attempts, ts)

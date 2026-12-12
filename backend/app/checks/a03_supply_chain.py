@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from .. import config
+from .. import config, retry
 from ..risk import cvss3_score, severity_from_score
 from .base import CONFIRMED, INFORMATIONAL, NOT_ASSESSABLE, POTENTIAL, Check, V
 
@@ -224,7 +224,7 @@ class A03(Check):
         try:
             async with httpx.AsyncClient(timeout=20) as c:
                 q = {"queries": [{"package": {"name": n, "ecosystem": e}, "version": v} for n, v, e, _ in pkgs]}
-                r = await c.post(f"{config.OSV_API}/querybatch", json=q)
+                r = await retry.send(lambda: c.post(f"{config.OSV_API}/querybatch", json=q))   # a query, not a write
                 r.raise_for_status()
                 results = r.json().get("results", [])
                 details = {}
@@ -233,15 +233,24 @@ class A03(Check):
                     for vuln in (res.get("vulns") or [])[:15]:
                         if vuln["id"] not in ids:
                             ids.append(vuln["id"])
+                failed = 0   # in a row
                 for vid in ids[:60]:
+                    if failed >= retry.STOP_AFTER:
+                        break
                     try:
-                        d = await c.get(f"{config.OSV_API}/vulns/{vid}")
+                        d = await retry.send(lambda: c.get(f"{config.OSV_API}/vulns/{vid}"))
+                        failed = failed + 1 if d.status_code in retry.STATUS else 0
                         if d.status_code == 200:
                             details[vid] = d.json()
                     except httpx.HTTPError:
-                        pass
+                        failed += 1
+                lost = len(ids[:60]) - len(details)
+                if lost:
+                    ctx.shared.setdefault("unfinished", {})[self.id] = (
+                        f"{lost} advisories could not be loaded from OSV.dev; severities may be too low")
         except (httpx.HTTPError, ValueError) as e:
             ctx.log(f"OSV.dev lookup failed: {e}", "warn")
+            ctx.shared.setdefault("unfinished", {})[self.id] = "The vulnerability database (OSV.dev) could not be reached"
             for n, v, eco, src in pkgs:
                 ctx.add(check_id="A03-COMPONENT", owasp=OW, url=src, parameter=f"{n}@{v}", status=INFORMATIONAL,
                         severity="info", confidence="firm", title=f"Component identified: {n} {v}",

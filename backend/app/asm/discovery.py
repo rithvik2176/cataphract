@@ -19,6 +19,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Set
 
 import httpx
 
+from .. import retry
 from ..models import ScanConfig
 from ..net import SafeClient, TargetError, ip_allowed
 
@@ -120,7 +121,7 @@ async def ct_names(domain: str, timeout: float = 25.0) -> List[str]:
     """Certificate Transparency names via crt.sh (public, passive). Only the verified domain is sent."""
     try:
         async with httpx.AsyncClient(timeout=timeout, headers={"User-Agent": "Cataphract-ASM"}) as c:
-            r = await c.get("https://crt.sh/", params={"q": f"%.{domain}", "output": "json"})
+            r = await retry.send(lambda: c.get("https://crt.sh/", params={"q": f"%.{domain}", "output": "json"}))
             if r.status_code != 200:
                 raise SourceUnavailable(f"crt.sh answered HTTP {r.status_code}")
             names = set()
