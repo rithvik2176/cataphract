@@ -178,6 +178,14 @@ def _m16_one_pack_per_payment(d: db.Database):
     d.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_ledger_pack ON credit_ledger(org_id, ref) WHERE op='credit_pack' AND ref <> ''")
 
 
+def _m17_aws_external_ids(d: db.Database):
+    # Store each organization's AWS external ID, keeping the value customers were shown until now.
+    from .cloud import aws
+    d.add_column("orgs", "aws_external_id TEXT")
+    for r in d.query("SELECT id FROM orgs WHERE aws_external_id IS NULL"):
+        d.execute("UPDATE orgs SET aws_external_id=? WHERE id=? AND aws_external_id IS NULL", (aws.derived_external_id(r["id"]), r["id"]))
+
+
 # (version, name, function). Append only; never renumber or edit a released entry.
 MIGRATIONS: List[Tuple[int, str, Callable[[db.Database], None]]] = [
     (2, "email verification", _m2_email_verification),
@@ -195,6 +203,7 @@ MIGRATIONS: List[Tuple[int, str, Callable[[db.Database], None]]] = [
     (14, "assessment reasoning", _m14_reasoning),
     (15, "accepted sanitizers", _m15_model_extensions),
     (16, "one credit pack per payment", _m16_one_pack_per_payment),
+    (17, "stored AWS external IDs", _m17_aws_external_ids),
 ]
 HEAD = max([BASELINE] + [v for v, _, _ in MIGRATIONS])
 

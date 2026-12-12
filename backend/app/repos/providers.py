@@ -10,6 +10,7 @@ import httpx
 import jwt
 
 from .. import config, security, store
+from ..net import _is_ip as is_ip, default_port, host_allowed, ip_allowed
 from . import gitops
 
 
@@ -117,19 +118,19 @@ def git_auth(repo: Dict, write: bool = False) -> Dict[str, str]:
         tok, _ = github_token(int(integ["external_id"]), repo["full_name"].split("/", 1)[1], GH_WRITE if write else GH_READ)
         return gitops.auth_header("github", tok)
     if repo["provider"] == "gitlab":
-        check_public_host(repo["clone_url"])
+        ips = check_public_host(repo["clone_url"])
         tok = security.get_secret(repo["org_id"], repo["meta"]["credential_id"])
         if not tok:
             raise ProviderError("GitLab credential missing")
-        return gitops.auth_header("gitlab", tok)
+        sp = urlsplit(repo["clone_url"])
+        return {**gitops.auth_header("gitlab", tok), **gitops.pinned(sp.hostname or "", sp.port or default_port(sp.scheme), ips)}
     return {}
 
 
-def check_public_host(url: str):
-    """Re-validate a customer-supplied host (self-hosted GitLab) against the SSRF policy
-    on every use, so DNS changes after registration cannot redirect us internally."""
+def check_public_host(url: str) -> List[str]:
+    """Check a customer-supplied host (self-hosted GitLab) against the SSRF policy, on every use. Returns the addresses
+    that were checked, IPv4 first: connect to those and never to the name, which could resolve differently by then."""
     import socket
-    from ..net import host_allowed, ip_allowed
     sp = urlsplit(url)
     if sp.scheme != "https" and not config.ALLOW_PRIVATE:
         raise ProviderError("GitLab URL must use https")
@@ -137,19 +138,38 @@ def check_public_host(url: str):
     if not host_allowed(host):
         raise ProviderError("GitLab host is not allowed")
     try:
-        ips = {i[4][0] for i in socket.getaddrinfo(host, sp.port or 443, type=socket.SOCK_STREAM)}
+        ips = {i[4][0] for i in socket.getaddrinfo(host, sp.port or default_port(sp.scheme), type=socket.SOCK_STREAM)}
     except socket.gaierror:
         raise ProviderError("GitLab host does not resolve")
     if not ips or any(not ip_allowed(ip) for ip in ips):
         raise ProviderError("GitLab host resolves to a non-public address (SSRF protection)")
+    return sorted(ips, key=lambda a: (":" in a, a))
+
+
+class _PinnedTransport(httpx.HTTPTransport):
+    """Connects to the address that was checked. TLS still verifies the certificate against the real host name."""
+
+    def handle_request(self, request: httpx.Request) -> httpx.Response:
+        url = request.url
+        ip = check_public_host(str(url))[0]
+        request.url = url.copy_with(host=ip)   # the Host header keeps the name
+        if url.scheme == "https" and not is_ip(url.host):
+            request.extensions = {**request.extensions, "sni_hostname": url.host}
+        return super().handle_request(request)
+
+
+def _gitlab_request(method: str, url: str, token: str, **kw) -> httpx.Response:
+    try:
+        with httpx.Client(timeout=30, follow_redirects=False, transport=_PinnedTransport()) as c:
+            return c.request(method, url, headers={"PRIVATE-TOKEN": token}, **kw)
+    except httpx.HTTPError as e:
+        raise ProviderError(f"GitLab could not be reached ({type(e).__name__})") from e
 
 
 def _gitlab(repo: Dict, method: str, path: str, **kw) -> httpx.Response:
     tok = security.get_secret(repo["org_id"], repo["meta"]["credential_id"])
     base = repo["meta"]["base_url"].rstrip("/")
-    check_public_host(base)
-    with httpx.Client(timeout=30, follow_redirects=False) as c:
-        r = c.request(method, f"{base}/api/v4{path}", headers={"PRIVATE-TOKEN": tok or ""}, **kw)
+    r = _gitlab_request(method, f"{base}/api/v4{path}", tok or "", **kw)
     if r.status_code >= 400:
         raise ProviderError(f"GitLab API {method} {path} → {r.status_code}: {r.text[:300]}")
     return r
@@ -181,9 +201,7 @@ def granted_access(repo: Dict) -> Dict:
 
 
 def gitlab_project(base_url: str, project: str, token: str) -> Dict:
-    check_public_host(base_url)
-    with httpx.Client(timeout=30, follow_redirects=False) as c:
-        r = c.get(f"{base_url.rstrip('/')}/api/v4/projects/{quote(project, safe='')}", headers={"PRIVATE-TOKEN": token})
+    r = _gitlab_request("GET", f"{base_url.rstrip('/')}/api/v4/projects/{quote(project, safe='')}", token)
     if r.status_code != 200:
         raise ProviderError(f"GitLab project lookup failed ({r.status_code}). Check the project path and that the token has 'api' and 'write_repository' scopes.")
     return r.json()

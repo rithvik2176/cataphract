@@ -7,7 +7,8 @@ Two kinds of data are removed by age:
     day after they expire, expired prompt-injection canaries, and finished queue tasks after
     CATAPHRACT_RETENTION_TASK_DAYS (default 14; their payloads are encrypted scan inputs, which can include credentials).
   * Only when the operator sets a period (0 = keep forever, the default): scans and their reports
-    (CATAPHRACT_RETENTION_SCAN_DAYS), the audit log (_AUDIT_DAYS), the alert delivery log (_DELIVERY_DAYS) and
+    and the results of every other kind of run: cloud, dependency, image and discovery runs, attack-path validations,
+    agent runs and monitor runs (CATAPHRACT_RETENTION_SCAN_DAYS), the audit log (_AUDIT_DAYS), the alert delivery log (_DELIVERY_DAYS) and
     contact-form requests (_CONTACT_DAYS). Scans that are queued or running are never removed.
 
 Plans' `history_days` limit what a customer sees; this limits what the platform keeps. Choose periods at least as long
@@ -31,6 +32,27 @@ log = logging.getLogger("cataphract.retention")
 DAY = 86400
 
 
+# Runs that end with a result document, removed by CATAPHRACT_RETENTION_SCAN_DAYS once finished that long ago.
+RUNS = {"cloud_assessments": "cloud assessments", "dep_scans": "dependency scans", "image_scans": "image scans", "asm_runs": "discovery runs",
+        "pentests": "attack-path validations", "agent_runs": "agent runs", "monitor_runs": "monitor runs"}
+
+# Every other table an organization writes to, and why no period applies. Deleting the organization removes all of them
+# (delete_org.py). tests/test_delete_org.py fails when a new table is in neither list.
+KEPT_WHILE_IN_USE = {
+    "settings and connections": ("orgs", "memberships", "users", "credentials", "integrations", "repositories", "asset_repositories", "assets",
+                                 "monitors", "alert_channels", "ticket_integrations", "asm_domains", "api_keys", "cli_devices", "trust_pages",
+                                 "agency_clients", "model_extensions", "subscriptions"),
+    "the current state of a finding or asset, not a run": ("findings", "finding_state", "finding_links", "finding_tickets", "asm_assets",
+                                                           "evidence", "finding_assessments", "finding_reasoning", "finding_verifications",
+                                                           "attack_graphs", "intel_exposures"),
+    "the record of a code change and who approved it": ("jobs", "remediation_approvals", "apply_grants"),
+    "counters and history without content": ("usage", "credit_usage", "credit_ledger", "asset_registrations", "posture_history", "trial_claims"),
+    "accounting records": ("billing_events", "billing_payments"),
+    "removed with the row they belong to": ("agent_steps", "agent_approvals"),
+    "removed by its own sweep after 7 days": ("snapshots",),
+}
+
+
 def _rules(now: float) -> List[Tuple[str, str, str, tuple]]:
     """(label, table, WHERE clause, args)."""
     r = config.RETENTION_DAYS
@@ -46,6 +68,11 @@ def _rules(now: float) -> List[Tuple[str, str, str, tuple]]:
     if days > 0:
         out.append(("finished queue tasks", "tasks", "status IN ('done','failed','cancelled') AND COALESCE(finished, created) < ?",
                     (now - days * DAY,)))
+    for table, label in RUNS.items():
+        if r["CATAPHRACT_RETENTION_SCAN_DAYS"] > 0:
+            out.append((label, table, "finished IS NOT NULL AND finished < ?", (now - r["CATAPHRACT_RETENTION_SCAN_DAYS"] * DAY,)))
+    for child in ("agent_steps", "agent_approvals"):
+        out.append((f"{child.replace('_', ' ')} of removed runs", child, "run_id NOT IN (SELECT id FROM agent_runs)", ()))
     for key, label, table, where in (
             ("CATAPHRACT_RETENTION_SCAN_DAYS", "scans", "scans", "status NOT IN ('queued','running') AND created < ?"),
             ("CATAPHRACT_RETENTION_SCAN_DAYS", "code analyses", "code_analyses", "status NOT IN ('queued','running') AND created < ?"),

@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import base64
 import os
+import re
 import shutil
 import subprocess
+from functools import lru_cache
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -63,6 +65,26 @@ def auth_header(kind: str, token: str) -> Dict[str, str]:
     return {"http.extraHeader": "Authorization: Basic " + base64.b64encode(raw.encode()).decode()}
 
 
+def pinned(host: str, port: int, ips: List[str]) -> Dict[str, str]:
+    """Config that makes git connect to these already checked addresses only, and follow no redirect: a customer-chosen
+    server must not be able to point git (and the token it sends) at another host after the check."""
+    _require_pinning()
+    # curl rewrites other spellings (trailing dot, non-ASCII, percent-encoding) before it looks for the pinned entry. It
+    # would not find it, and would quietly resolve the name again.
+    if not re.fullmatch(r"[a-z0-9_-]+(\.[a-z0-9_-]+)*|[0-9a-f:.]+:[0-9a-f:.]*", host):
+        raise GitError("Write the git server's host name in plain form, such as gitlab.example.com")
+    addresses = ",".join(f"[{ip}]" if ":" in ip else ip for ip in ips)
+    return {"http.curloptResolve": f"{host}:{port}:{addresses}", "http.followRedirects": "false"}
+
+
+@lru_cache(maxsize=1)
+def _require_pinning():
+    """Older git ignores http.curloptResolve silently, so its absence must be an error, not an unpinned connection."""
+    m = re.search(r"(\d+)\.(\d+)", run(["--version"]).stdout)
+    if not m or (int(m[1]), int(m[2])) < (2, 37):
+        raise GitError("Self-hosted git servers need git 2.37 or newer on this node")
+
+
 def run(args: List[str], cwd: Optional[Path] = None, extra_config: Optional[Dict[str, str]] = None,
         allow_file: bool = False, timeout: int = 300, check: bool = True) -> subprocess.CompletedProcess:
     env = {k: v for k, v in os.environ.items() if k.upper() in ("PATH", "SYSTEMROOT", "TEMP", "TMP", "HOME", "USERPROFILE", "LANG")}
@@ -85,8 +107,8 @@ def run(args: List[str], cwd: Optional[Path] = None, extra_config: Optional[Dict
         raise GitError(f"git {args[0]} timed out")
     if check and cp.returncode != 0:
         msg = (cp.stderr or cp.stdout).strip()
-        for v in (extra_config or {}).values():  # never echo credentials
-            msg = msg.replace(v, "[redacted]")
+        if (extra_config or {}).get("http.extraHeader"):  # never echo credentials
+            msg = msg.replace(extra_config["http.extraHeader"], "[redacted]")
         raise GitError(f"git {args[0]} failed: {msg[-600:]}")
     return cp
 

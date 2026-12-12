@@ -285,6 +285,8 @@ applies any migrations newer than the backup). Do this monthly with a dump taken
 <p><code>CATAPHRACT_MASTER_KEY</code> encrypts stored secrets: repository and provider tokens, alert URLs, monitor configs, MFA
 secrets and queued task payloads. Rotate it yearly, when someone with access leaves, or on suspected exposure. There is no
 downtime:</p>
+<p>Customers have nothing to do: their AWS external IDs are stored, not derived from this key, so connected accounts keep
+working. (Before migration 17 they were derived from it. Upgrade to a release that has it before you rotate.)</p>
 <ol>
 <li>Take a backup and restore it with the drill.</li>
 <li>Generate a key (see <code>.env.example</code>). On every node set <code>CATAPHRACT_MASTER_KEY=&lt;new&gt;</code> and
@@ -350,7 +352,7 @@ credentials). Tenant content is kept forever unless you set a period in days:</p
 <tbody>
 <tr>
 <td><code>CATAPHRACT_RETENTION_SCAN_DAYS</code></td>
-<td>Finished scans and their reports (never queued or running ones)</td>
+<td>Finished scans and their reports, and finished cloud, dependency, image, discovery, validation, agent and monitor runs (never queued or running ones)</td>
 </tr>
 <tr>
 <td><code>CATAPHRACT_RETENTION_AUDIT_DAYS</code></td>
@@ -367,7 +369,22 @@ credentials). Tenant content is kept forever unless you set a period in days:</p
 </tbody>
 </table>
 <p>Choose periods at least as long as the longest plan's <code>history_days</code> (730 for Enterprise) and your compliance commitments.
-Backups keep removed data until they are pruned.</p>
+Backups keep removed data until they are pruned. Findings, remediation records and settings have no period: they stay
+until they are deleted in the product, or with the organization.</p>
+<h2 id="delete-an-organization">Delete an organization</h2>
+<p>On a customer's request, or when a beta participant leaves:</p>
+<pre><code>docker compose run --rm cataphract python -m app.delete_org org_1234abcd                        # counts, changes nothing
+docker compose run --rm cataphract python -m app.delete_org org_1234abcd --confirm &quot;Acme Ltd&quot;   # deletes
+</code></pre>
+<ul>
+<li>It can't be undone, except by restoring a backup.</li>
+<li>It refuses while Stripe or Razorpay still bills the organization. Cancel there first.</li>
+<li>It closes access at once. If jobs are still running it stops there (exit code 3): run it again a few minutes later.</li>
+<li>It removes every row, stored secret, clone and upload, and the accounts of people who belong to no other organization.</li>
+<li>It keeps payment records unless you add <code>--include-payments</code>, and hashed trial claims.</li>
+<li>Backups still hold the data for <code>BACKUP_KEEP_DAYS</code> (default 30). If you restore one in that time, run the command again.</li>
+<li>Ask the customer to remove their side: the GitHub App installation, GitLab, ticketing and alert tokens, and the AWS role.</li>
+</ul>
 <h2 id="monitor">Monitor</h2>
 <ul>
 <li><code>/healthz</code> is liveness and <code>/readyz</code> is readiness. Caddy blocks both externally; probe them from the orchestrator.</li>
@@ -398,7 +415,7 @@ Backups keep removed data until they are pruned.</p>
      read what was in it, so replace those secrets at their source too (repository tokens, alert URLs, MFA).</li>
 <li><strong>Abuse report against a target:</strong> look up <code>scan.start</code>, <code>agent.run_started</code> and <code>cloud.assessment_started</code> in the audit log. Each records the user, the attestation and the IP.</li>
 <li><strong>A customer can't sign in after SSO enforcement:</strong> owners keep password break-glass access by design.</li>
-</ul></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#deploy">Deploy</a><a class="l2" href="#schema-migrations">Schema migrations</a><a class="l2" href="#back-up">Back up</a><a class="l2" href="#restore">Restore</a><a class="l2" href="#scale">Scale</a><a class="l2" href="#load-test-baseline">Load-test baseline</a><a class="l2" href="#rotate-the-master-key">Rotate the master key</a><a class="l2" href="#data-retention">Data retention</a><a class="l2" href="#monitor">Monitor</a><a class="l2" href="#incidents">Incidents</a></aside></div></main>
+</ul></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#deploy">Deploy</a><a class="l2" href="#schema-migrations">Schema migrations</a><a class="l2" href="#back-up">Back up</a><a class="l2" href="#restore">Restore</a><a class="l2" href="#scale">Scale</a><a class="l2" href="#load-test-baseline">Load-test baseline</a><a class="l2" href="#rotate-the-master-key">Rotate the master key</a><a class="l2" href="#data-retention">Data retention</a><a class="l2" href="#delete-an-organization">Delete an organization</a><a class="l2" href="#monitor">Monitor</a><a class="l2" href="#incidents">Incidents</a></aside></div></main>
 <footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
 <p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
 <div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>

@@ -192,6 +192,9 @@ Measured 2026-11-30 against a single development worker (SQLite, Windows laptop)
 secrets and queued task payloads. Rotate it yearly, when someone with access leaves, or on suspected exposure. There is no
 downtime:
 
+Customers have nothing to do: their AWS external IDs are stored, not derived from this key, so connected accounts keep
+working. (Before migration 17 they were derived from it. Upgrade to a release that has it before you rotate.)
+
 1. Take a backup and restore it with the drill.
 2. Generate a key (see `.env.example`). On every node set `CATAPHRACT_MASTER_KEY=<new>` and
    `CATAPHRACT_MASTER_KEY_PREVIOUS=<old>` (comma-separated if several), then restart. Nodes encrypt with the new key and
@@ -223,13 +226,31 @@ credentials). Tenant content is kept forever unless you set a period in days:
 
 | Variable | Removes |
 |---|---|
-| `CATAPHRACT_RETENTION_SCAN_DAYS` | Finished scans and their reports (never queued or running ones) |
+| `CATAPHRACT_RETENTION_SCAN_DAYS` | Finished scans and their reports, and finished cloud, dependency, image, discovery, validation, agent and monitor runs (never queued or running ones) |
 | `CATAPHRACT_RETENTION_AUDIT_DAYS` | Audit log entries |
 | `CATAPHRACT_RETENTION_DELIVERY_DAYS` | The alert delivery log |
 | `CATAPHRACT_RETENTION_CONTACT_DAYS` | Contact-form requests |
 
 Choose periods at least as long as the longest plan's `history_days` (730 for Enterprise) and your compliance commitments.
-Backups keep removed data until they are pruned.
+Backups keep removed data until they are pruned. Findings, remediation records and settings have no period: they stay
+until they are deleted in the product, or with the organization.
+
+## Delete an organization
+
+On a customer's request, or when a beta participant leaves:
+
+```
+docker compose run --rm cataphract python -m app.delete_org org_1234abcd                        # counts, changes nothing
+docker compose run --rm cataphract python -m app.delete_org org_1234abcd --confirm "Acme Ltd"   # deletes
+```
+
+- It can't be undone, except by restoring a backup.
+- It refuses while Stripe or Razorpay still bills the organization. Cancel there first.
+- It closes access at once. If jobs are still running it stops there (exit code 3): run it again a few minutes later.
+- It removes every row, stored secret, clone and upload, and the accounts of people who belong to no other organization.
+- It keeps payment records unless you add `--include-payments`, and hashed trial claims.
+- Backups still hold the data for `BACKUP_KEEP_DAYS` (default 30). If you restore one in that time, run the command again.
+- Ask the customer to remove their side: the GitHub App installation, GitLab, ticketing and alert tokens, and the AWS role.
 
 ## Monitor
 

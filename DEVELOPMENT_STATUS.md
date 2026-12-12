@@ -755,9 +755,12 @@ An assessment after M2 listed what blocks a private beta. Fixed so far, each wit
 | Production requires a verified domain by default; each role gets only the credentials it uses | `config.py`, `deploy.py`, `docker-compose.yml` |
 | A check that failed or stopped early is reported as not completed, never as clean or fixed | `coverage.py` |
 | Every route is tested with another organization's IDs on both databases; a new route is covered automatically | `tests/test_tenant_sweep.py` |
+| A payment event takes effect exactly once, even when delivered twice at the same moment or cut off half way | `billing.py` `apply_once`, migration 16 |
+| AWS external IDs are stored, so rotating the master key no longer breaks connected accounts | `cloud/aws.py`, migration 17 |
+| Self-hosted GitLab is reached only at the address that was checked, by the API client and by git | `repos/providers.py`, `repos/gitops.py` |
+| An organization can be deleted completely by the operator; finished runs of every kind follow a retention period | `delete_org.py`, `retention.py` |
 
 - **Not verified:** container limits, per-role environments and the drain on running containers; a scan by the
   containerised worker end to end.
-- **Open before billing is switched on:** a payment event delivered twice can grant a credit pack twice.
-- **Open:** organization deletion, address pinning for self-hosted GitLab, a staging deployment, and the limits of
-  access-control testing listed in `docs/attack-simulation.md`.
+- **Open:** a staging deployment, runs against real third-party accounts, and the limits of access-control testing
+  listed in `docs/attack-simulation.md`.
