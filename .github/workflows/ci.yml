@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run it replaces. Runs on main always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   backend:
     runs-on: ubuntu-latest
@@ -90,13 +95,14 @@ jobs:
           CATAPHRACT_DATA_DIR: ${{ runner.temp }}/cataphract-data
         run: cd backend && python -m pytest -q -p no:cacheprovider tests
 
-  # The CLI runs on developers' machines: test it on every OS and supported Python. Its end-to-end tests against the
+  # The CLI runs on developers' machines: test it on every OS and supported Python. Pull requests test Linux only;
+  # Windows and macOS run on main, because their minutes cost two and ten times as much on a private repository. Its end-to-end tests against the
   # real server run in the backend jobs (backend/tests/test_cli_e2e.py).
   cli:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
         python: ["3.10", "3.13"]
     runs-on: ${{ matrix.os }}
     steps:
