@@ -110,6 +110,34 @@ def test_no_auto_migrate_refuses_when_behind(monkeypatch):
     migrations.startup()  # current: starts
 
 
+def test_an_older_release_refuses_a_newer_database(monkeypatch, capsys):
+    """4.4: after an upgrade, the release before it must not start (or migrate) on the new schema."""
+    from app import migrate
+    store.init()
+    monkeypatch.setattr(migrations, "HEAD", migrations.HEAD - 1)
+    for auto in (True, False):
+        monkeypatch.setattr(config, "AUTO_MIGRATE", auto)
+        with pytest.raises(SystemExit, match="newer than this release"):
+            migrations.startup()
+    with pytest.raises(SystemExit, match="newer than this release"):
+        migrations.upgrade()
+    assert "newer than this release" in deploy.readiness()[1]["checks"]["schema"]
+    assert migrate.main(["migrate", "status"]) == 1 and "NEWER" in capsys.readouterr().out
+    monkeypatch.undo()
+    store.init()
+    migrations.startup()
+
+
+def test_a_backup_runs_before_every_migration():
+    import yaml
+    root = Path(__file__).resolve().parents[2]
+    svc = yaml.safe_load((root / "docker-compose.yml").read_text(encoding="utf-8"))["services"]
+    assert svc["migrate"]["depends_on"]["pre-migrate-backup"]["condition"] == "service_completed_successfully"
+    pre = svc["pre-migrate-backup"]
+    assert pre["environment"]["BACKUP_ONCE"] == "1" and pre["restart"] == "no"
+    assert "BACKUP_LABEL" in (root / "deploy" / "backup.sh").read_text()
+
+
 def test_readyz_reports_schema():
     store.init()
     ok, body = deploy.readiness()

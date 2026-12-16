@@ -30,6 +30,11 @@ def main(argv) -> int:
     names = dict([(migrations.BASELINE, "baseline")] + [(v, n) for v, n, _ in migrations.MIGRATIONS])
     for v in todo:
         print(f"  {v:>3}  PENDING  {names.get(v, '')}")
+    newer = migrations.newer_than_release()
+    if newer:
+        print(f"This release: version {migrations.HEAD}. The database is at {newer}, NEWER than this release: it will "
+              "not start. Deploy the newer release or restore the backup taken before the upgrade.")
+        return 1
     print(f"This release: version {migrations.HEAD}. " + ("Up to date." if not todo else f"{len(todo)} pending."))
     return 0
 

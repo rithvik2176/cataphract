@@ -168,8 +168,9 @@ def readiness() -> tuple:
         checks["database"] = f"error: {type(e).__name__}"
     try:
         from . import migrations
-        missing = migrations.pending()
-        checks["schema"] = "ok" if not missing else f"pending migrations {missing}"
+        missing, newer = migrations.pending(), migrations.newer_than_release()
+        checks["schema"] = (f"database schema {newer} is newer than this release" if newer
+                            else f"pending migrations {missing}" if missing else "ok")
     except Exception as e:  # pragma: no cover
         checks["schema"] = f"error: {type(e).__name__}"
     if config.ROLE == "api":
