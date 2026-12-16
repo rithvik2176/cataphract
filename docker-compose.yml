@@ -5,9 +5,15 @@
 # Startup order: db -> pre-migrate-backup (one dump, so an upgrade can be rolled back) -> migrate (applies schema
 # migrations once, then exits) -> API nodes and workers, which run with
 # CATAPHRACT_AUTO_MIGRATE=0 and so refuse to start against an out-of-date schema. `backup` dumps the database daily.
-# Only Caddy publishes ports; Cataphract is reachable solely on the internal network,
-# which is why it trusts X-Forwarded-* headers. API nodes and workers share the data
-# volume (repository clones / worktrees) and the database.
+# Only Caddy publishes ports; Cataphract is reachable solely through it, which is why it trusts X-Forwarded-* headers.
+# API nodes and workers share the data volume (repository clones / worktrees) and the database.
+# Three networks (docs/OPERATIONS.md, "Network separation"):
+#   public  Caddy alone: its published ports and certificate renewal.
+#   edge    Caddy and the API nodes, internal. Workers are not on it, so a compromised worker cannot reach the API or
+#           /metrics. Attach your Prometheus here.
+#   data    the database and everything that needs it. Internal: nothing on it reaches the internet through it.
+#   egress  the only way out for API nodes and workers, on the host bridge "cata-egress". Run deploy/egress-firewall.sh
+#           on the host so nothing leaving it reaches private ranges, the host itself or cloud metadata.
 # Every service has memory, CPU and process limits, so one of them cannot take the host down. The defaults suit a host with
 # 2 CPUs and 8 GB; change them in .env (WORKER_MEMORY, WORKER_CPUS, ...). A CPU limit above the host's CPU count is refused.
 x-cataphract: &cataphract
@@ -28,7 +34,7 @@ x-cataphract: &cataphract
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   restart: unless-stopped
-  networks: [internal]
+  networks: [data]
   depends_on:
     db:
       condition: service_healthy
@@ -56,7 +62,7 @@ services:
       db:
         condition: service_healthy
     restart: "no"
-    networks: [internal]
+    networks: [data]
 
   migrate:
     <<: *cataphract
@@ -105,6 +111,7 @@ services:
     mem_limit: ${API_MEMORY:-1g}
     cpus: ${API_CPUS:-1.0}
     pids_limit: 256
+    networks: [edge, data, egress]
 
   worker:
     <<: *cataphract
@@ -132,6 +139,7 @@ services:
     shm_size: 256m   # Chromium uses /dev/shm; Docker's 64 MB default crashes tabs
     healthcheck:
       disable: true
+    networks: [data, egress]
 
   db:
     image: postgres:16.4-alpine
@@ -149,7 +157,7 @@ services:
       interval: 5s
       retries: 20
     restart: unless-stopped
-    networks: [internal]
+    networks: [data]
 
   backup:
     # Daily pg_dump to the cataphract-backups volume, checked with pg_restore --list, pruned after BACKUP_KEEP_DAYS.
@@ -172,7 +180,7 @@ services:
       migrate:  # the first dump should hold the current schema, not an empty database
         condition: service_completed_successfully
     restart: unless-stopped
-    networks: [internal]
+    networks: [data]
 
   caddy:
     image: caddy:2.8.4
@@ -192,7 +200,7 @@ services:
       - caddy-data:/data
       - caddy-config:/config
     restart: unless-stopped
-    networks: [internal]
+    networks: [public, edge]
 
 volumes:
   cataphract-data:
@@ -202,4 +210,12 @@ volumes:
   caddy-config:
 
 networks:
-  internal:
+  public:
+  edge:
+    internal: true
+  data:
+    internal: true
+  egress:
+    driver_opts:
+      com.docker.network.bridge.name: cata-egress          # deploy/egress-firewall.sh filters this interface
+      com.docker.network.bridge.enable_icc: "false"        # API nodes and workers can't talk to each other here

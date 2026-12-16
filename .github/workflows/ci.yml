@@ -177,6 +177,35 @@ jobs:
           ok=0; for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/readyz && { ok=1; break; }; sleep 2; done
           [ "$ok" = 1 ] || fail
           sleep 5; [ "$(docker inspect -f '{{.State.Running}}' smoke-worker)" = true ] || fail
+      # Roadmap 2.2: the real compose stack, its three networks and deploy/egress-firewall.sh, checked from inside each
+      # container. A listener on the runner shows the check can see a gap before the firewall goes on.
+      - name: Network separation and egress filtering
+        run: |
+          set -u
+          docker tag cataphract:ci cataphract:api && docker tag cataphract-worker:ci cataphract:worker
+          KEY=$(python3 -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())")
+          PW=$(python3 -c "import secrets;print(secrets.token_urlsafe(24))")
+          sed -e "s|^CATAPHRACT_DOMAIN=.*|CATAPHRACT_DOMAIN=ci.example.com|" -e "s|^CATAPHRACT_MASTER_KEY=.*|CATAPHRACT_MASTER_KEY=$KEY|" \
+              -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$PW|" .env.example > .env
+          C="docker compose -p netcheck"
+          fail() { $C ps -a; $C logs --tail 60; exit 1; }
+          $C up -d --no-build cataphract worker || fail
+          for i in $(seq 1 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' "$($C ps -q cataphract)")" = healthy ] && break; sleep 3; done
+          [ "$(docker inspect -f '{{.State.Health.Status}}' "$($C ps -q cataphract)")" = healthy ] || fail
+          python3 -m http.server 8765 --bind 0.0.0.0 >/dev/null 2>&1 &
+          HOST_IP=$(hostname -I | awk '{print $1}')
+          GW=$(docker network inspect netcheck_egress -f '{{(index .IPAM.Config 0).Gateway}}')
+          API_EGRESS=$(docker inspect -f '{{(index .NetworkSettings.Networks "netcheck_egress").IPAddress}}' "$($C ps -q cataphract)")
+          check() { $C exec -T "$1" python - "${@:2}" < deploy/net_check.py; }
+          echo "--- before the firewall: the worker reaches the host"; check worker reach "$HOST_IP:8765" || fail
+          sudo CATAPHRACT_EGRESS_ALLOW="" deploy/egress-firewall.sh apply
+          echo "--- worker"; check worker reach db:5432 1.1.1.1:443 \
+            blocked "$HOST_IP:8765" "$GW:8765" 169.254.169.254:80 "$API_EGRESS:8000" cataphract:8000 || fail
+          echo "--- api"; check cataphract reach db:5432 1.1.1.1:443 blocked "$HOST_IP:8765" "$GW:8765" 169.254.169.254:80 || fail
+          echo "--- db has no way out"; ! $C exec -T db wget -q -T 5 -O /dev/null http://1.1.1.1/ || fail
+          sudo deploy/egress-firewall.sh apply   # applying twice leaves one copy of each rule
+          [ "$(sudo iptables -S DOCKER-USER | grep -c CATAPHRACT-EGRESS)" = 1 ] && [ "$(sudo iptables -S INPUT | grep -c CATAPHRACT-EGRESS-HOST)" = 1 ] || fail
+          $C down -v; rm .env
       - name: Smoke test (single node on SQLite, CATAPHRACT_ROLE=all)
         run: |
           KEY=$(python3 -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())")
