@@ -94,6 +94,20 @@ jobs:
           CATAPHRACT_DATABASE_URL: postgresql://cataphract:ci-only-password@127.0.0.1:5432/cataphract
           CATAPHRACT_DATA_DIR: ${{ runner.temp }}/cataphract-data
         run: cd backend && python -m pytest -q -p no:cacheprovider tests
+      # The last release's code builds and fills a database; this release upgrades it and checks nothing was lost
+      # (deploy/upgrade_check.py). Move UPGRADE_FROM to each new server release.
+      - name: Upgrade a populated database from the last release
+        env:
+          UPGRADE_FROM: cc2f75d704d64ae450b53b41817f4e0fb07e7dc9   # until the first server release: main before migrations 16-17
+          CATAPHRACT_DATABASE_URL: postgresql://cataphract:ci-only-password@127.0.0.1:5432/upgrade_check
+          CATAPHRACT_DATA_DIR: ${{ runner.temp }}/upgrade-data
+        run: |
+          python -c "import psycopg; psycopg.connect('postgresql://cataphract:ci-only-password@127.0.0.1:5432/cataphract', autocommit=True).execute('CREATE DATABASE upgrade_check')"
+          export CATAPHRACT_MASTER_KEY=$(python -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())")
+          git fetch --no-tags --depth=1 origin "$UPGRADE_FROM"
+          git worktree add --detach "$RUNNER_TEMP/last-release" FETCH_HEAD
+          (cd "$RUNNER_TEMP/last-release/backend" && python "$GITHUB_WORKSPACE/deploy/upgrade_check.py" seed "$RUNNER_TEMP/upgrade.json")
+          (cd backend && python ../deploy/upgrade_check.py verify "$RUNNER_TEMP/upgrade.json")
 
   # The CLI runs on developers' machines: test it on every OS and supported Python. Pull requests test Linux only;
   # Windows and macOS run on main, because their minutes cost two and ten times as much on a private repository. Its end-to-end tests against the

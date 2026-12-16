@@ -12,7 +12,8 @@
 # is on the same host as the database: copy it off-host, encrypted, with your backup tool (restic, borg, rclone with
 # crypt, cloud snapshots). Prove the copies restore with deploy/restore_drill.py --from-dump.
 #
-# BACKUP_ONCE=1 takes one backup and exits (for cron, or before a key rotation or an upgrade).
+# BACKUP_ONCE=1 takes one backup and exits (for cron, or before a key rotation or an upgrade). BACKUP_LABEL adds a
+# suffix to the file name: the compose `pre-migrate-backup` service uses "pre-migrate" before every schema upgrade.
 set -eu
 : "${BACKUP_INTERVAL_HOURS:=24}"
 : "${BACKUP_KEEP_DAYS:=30}"
@@ -25,7 +26,7 @@ umask 077
 
 backup() {
   ts=$(date -u +%Y%m%dT%H%M%SZ)
-  out="$BACKUP_DIR/cataphract-$ts.dump"
+  out="$BACKUP_DIR/cataphract-$ts${BACKUP_LABEL:+-$BACKUP_LABEL}.dump"
   if ! pg_dump -Fc --no-owner -f "$out.partial"; then
     echo "backup FAILED: pg_dump exited non-zero" >&2; rm -f "$out.partial"; return 1
   fi

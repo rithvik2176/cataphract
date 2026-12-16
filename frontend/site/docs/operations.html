@@ -151,8 +151,16 @@ changes are numbered migrations in <code>backend/app/migrations.py</code>, appli
   changes.</li>
 <li><code>/readyz</code> reports <code>schema: ok</code> only when nothing is pending, and <code>/metrics</code> exposes <code>cataphract_schema_version</code> and
   <code>cataphract_schema_head</code>.</li>
-<li>Migrations only add (columns, tables, indexes), so the previous release keeps working against an upgraded database.
-  Take a backup (<code>docker compose run --rm -e BACKUP_ONCE=1 backup</code>) before every upgrade anyway.</li>
+<li>Compose takes a backup before every migration: the <code>pre-migrate-backup</code> service writes
+  <code>cataphract-&lt;timestamp&gt;-pre-migrate.dump</code> to the backups volume, and <code>migrate</code> doesn't run if that fails.</li>
+<li>A release refuses to start, or to migrate, against a database that a newer release has upgraded (<code>migrate status</code>
+  says NEWER and exits 1; <code>/readyz</code> reports it). Migrations change data as well as adding columns (16 rewrote
+  duplicate credit references, 17 stored the AWS external IDs), so an older release can't be trusted on a newer
+  schema. To go back, restore the pre-upgrade backup: see <a href="#roll-back-an-upgrade">Roll back an upgrade</a>.</li>
+<li>CI upgrades a populated database from the last release on every change (<code>deploy/upgrade_check.py</code>): the old
+  release's code creates organizations, a member, a scan, duplicate credit packs and an AWS external ID, and this
+  release must upgrade it with every row and that ID unchanged. When a server release ships, set <code>UPGRADE_FROM</code> in
+  <code>.github/workflows/ci.yml</code> to its commit.</li>
 </ul>
 <h2 id="back-up">Back up</h2>
 <p>Back up three things, all of them encrypted and off-host:</p>
@@ -203,6 +211,21 @@ changes are numbered migrations in <code>backend/app/migrations.py</code>, appli
 <code>python deploy/restore_drill.py --from-dump cataphract-&lt;timestamp&gt;.dump</code>. It checks the dump against its <code>.sha256</code> file,
 restores it into a scratch database, decrypts every stored secret and initialises the app against it (which also
 applies any migrations newer than the backup). Do this monthly with a dump taken from the off-host copy. Development result (2026-11-30): 44 tables and 4,171 rows restored in 4 s, PASS. The same database with a wrong master key: FAIL, as intended.</p>
+<h2 id="roll-back-an-upgrade">Roll back an upgrade</h2>
+<p>Use this when a release misbehaves after its migrations ran. Data written since the upgrade is lost, so first decide
+whether fixing forward with a patch release is better.</p>
+<ol>
+<li>Stop the nodes: <code>docker compose stop cataphract worker</code>.</li>
+<li>Find the backup taken just before the upgrade: the newest <code>cataphract-*-pre-migrate.dump</code> in the backups volume
+   (<code>docker compose run --rm --entrypoint ls backup -lt /backups</code>). Check it against its <code>.sha256</code> file.</li>
+<li>Restore it as in <a href="#restore">Restore</a>, step 2.</li>
+<li>Set the image tags in <code>docker-compose.yml</code> or <code>.env</code> back to the previous release and <code>docker compose up -d</code>.
+   <code>python -m app.migrate status</code> must show nothing pending and nothing newer.</li>
+<li>Check <code>/readyz</code>, then sign in and confirm the organization count and a recent scan.</li>
+<li>Record what happened and how long each step took.</li>
+</ol>
+<p>Rehearse this on staging before the first upgrade that matters (roadmap 4.4): upgrade a copy, roll it back, and
+time it.</p>
 <h2 id="scale">Scale</h2>
 <ul>
 <li><strong>Web nodes</strong> (<code>CATAPHRACT_ROLE=api</code>) are stateless:</li>
@@ -415,7 +438,7 @@ docker compose run --rm cataphract python -m app.delete_org org_1234abcd --confi
      read what was in it, so replace those secrets at their source too (repository tokens, alert URLs, MFA).</li>
 <li><strong>Abuse report against a target:</strong> look up <code>scan.start</code>, <code>agent.run_started</code> and <code>cloud.assessment_started</code> in the audit log. Each records the user, the attestation and the IP.</li>
 <li><strong>A customer can't sign in after SSO enforcement:</strong> owners keep password break-glass access by design.</li>
-</ul></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#deploy">Deploy</a><a class="l2" href="#schema-migrations">Schema migrations</a><a class="l2" href="#back-up">Back up</a><a class="l2" href="#restore">Restore</a><a class="l2" href="#scale">Scale</a><a class="l2" href="#load-test-baseline">Load-test baseline</a><a class="l2" href="#rotate-the-master-key">Rotate the master key</a><a class="l2" href="#data-retention">Data retention</a><a class="l2" href="#delete-an-organization">Delete an organization</a><a class="l2" href="#monitor">Monitor</a><a class="l2" href="#incidents">Incidents</a></aside></div></main>
+</ul></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#deploy">Deploy</a><a class="l2" href="#schema-migrations">Schema migrations</a><a class="l2" href="#back-up">Back up</a><a class="l2" href="#restore">Restore</a><a class="l2" href="#roll-back-an-upgrade">Roll back an upgrade</a><a class="l2" href="#scale">Scale</a><a class="l2" href="#load-test-baseline">Load-test baseline</a><a class="l2" href="#rotate-the-master-key">Rotate the master key</a><a class="l2" href="#data-retention">Data retention</a><a class="l2" href="#delete-an-organization">Delete an organization</a><a class="l2" href="#monitor">Monitor</a><a class="l2" href="#incidents">Incidents</a></aside></div></main>
 <footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
 <p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
 <div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>

@@ -271,13 +271,29 @@ def upgrade() -> List[int]:
     from . import store
     d = db.database()
     with schema_lock(d):
+        newer = newer_than_release(d)
+        if newer:
+            raise SystemExit(f"Refusing to migrate: the database is at schema version {newer}, newer than this release "
+                             f"({HEAD}).")
         before = set(applied(d))
         store.init()  # idempotent baseline; ends with apply_versioned()
         return sorted(set(applied(d)) - before)
 
 
+def newer_than_release(d: Optional[db.Database] = None) -> Optional[int]:
+    """The database's schema version when a newer release has upgraded it past this one, else None."""
+    top = max(applied(d) or [0])
+    return top if top > HEAD else None
+
+
 def startup():
     """Called by every node before it serves or works."""
+    newer = newer_than_release()
+    if newer:
+        # An older release on a newer schema can misread or damage data. To go back after an upgrade, restore the
+        # backup taken before it (docs/OPERATIONS.md, "Roll back an upgrade").
+        raise SystemExit(f"Refusing to start: the database is at schema version {newer}, newer than this release "
+                         f"({HEAD}). Deploy the newer release, or restore the backup taken before the upgrade.")
     if config.AUTO_MIGRATE:
         ran = upgrade()
         if ran:

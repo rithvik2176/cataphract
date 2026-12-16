@@ -86,8 +86,16 @@ changes are numbered migrations in `backend/app/migrations.py`, applied once eac
   changes.
 - `/readyz` reports `schema: ok` only when nothing is pending, and `/metrics` exposes `cataphract_schema_version` and
   `cataphract_schema_head`.
-- Migrations only add (columns, tables, indexes), so the previous release keeps working against an upgraded database.
-  Take a backup (`docker compose run --rm -e BACKUP_ONCE=1 backup`) before every upgrade anyway.
+- Compose takes a backup before every migration: the `pre-migrate-backup` service writes
+  `cataphract-<timestamp>-pre-migrate.dump` to the backups volume, and `migrate` doesn't run if that fails.
+- A release refuses to start, or to migrate, against a database that a newer release has upgraded (`migrate status`
+  says NEWER and exits 1; `/readyz` reports it). Migrations change data as well as adding columns (16 rewrote
+  duplicate credit references, 17 stored the AWS external IDs), so an older release can't be trusted on a newer
+  schema. To go back, restore the pre-upgrade backup: see [Roll back an upgrade](#roll-back-an-upgrade).
+- CI upgrades a populated database from the last release on every change (`deploy/upgrade_check.py`): the old
+  release's code creates organizations, a member, a scan, duplicate credit packs and an AWS external ID, and this
+  release must upgrade it with every row and that ID unchanged. When a server release ships, set `UPGRADE_FROM` in
+  `.github/workflows/ci.yml` to its commit.
 
 ## Back up
 
@@ -123,6 +131,23 @@ To prove the *scheduled backups* restore, not just a fresh dump, pass one of the
 `python deploy/restore_drill.py --from-dump cataphract-<timestamp>.dump`. It checks the dump against its `.sha256` file,
 restores it into a scratch database, decrypts every stored secret and initialises the app against it (which also
 applies any migrations newer than the backup). Do this monthly with a dump taken from the off-host copy. Development result (2026-11-30): 44 tables and 4,171 rows restored in 4 s, PASS. The same database with a wrong master key: FAIL, as intended.
+
+## Roll back an upgrade
+
+Use this when a release misbehaves after its migrations ran. Data written since the upgrade is lost, so first decide
+whether fixing forward with a patch release is better.
+
+1. Stop the nodes: `docker compose stop cataphract worker`.
+2. Find the backup taken just before the upgrade: the newest `cataphract-*-pre-migrate.dump` in the backups volume
+   (`docker compose run --rm --entrypoint ls backup -lt /backups`). Check it against its `.sha256` file.
+3. Restore it as in [Restore](#restore), step 2.
+4. Set the image tags in `docker-compose.yml` or `.env` back to the previous release and `docker compose up -d`.
+   `python -m app.migrate status` must show nothing pending and nothing newer.
+5. Check `/readyz`, then sign in and confirm the organization count and a recent scan.
+6. Record what happened and how long each step took.
+
+Rehearse this on staging before the first upgrade that matters (roadmap 4.4): upgrade a copy, roll it back, and
+time it.
 
 ## Scale
 
