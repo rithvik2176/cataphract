@@ -1,5 +1,5 @@
 # Hashed lock for requirements-ci.in (the backend CI jobs install this with pip --require-hashes).
-# Regenerate after changing it, requirements.txt, requirements-dev.txt or cli/requirements.in, after requirements.lock:
+# Regenerate after changing it, requirements.txt, requirements-dev.txt or cli/requirements-base.in, after requirements.lock:
 #   uv pip compile requirements-ci.in -o requirements-ci.lock --generate-hashes --python-version 3.12 #     --python-platform x86_64-manylinux_2_28 --exclude-newer <date two weeks ago> --no-header --allow-unsafe
 annotated-doc==0.0.7 \
     --hash=sha256:0a30ef8f5322a4173720ae6712dc9a5e58f5a19868f3f167b4b5778db066c2b5 \
@@ -343,7 +343,7 @@ click==8.5.1 \
     --hash=sha256:9bbfada76703fd1d784b83eea012e3e8c6a001a876543ef104fa56aaaeb072b4
     # via
     #   -c requirements.lock
-    #   -r cli/requirements.in
+    #   -r cli/requirements-base.in
     #   uvicorn
 cryptography==50.0.2 \
     --hash=sha256:0ddc924c04591c2811ca024d62ecad4f7f6f08af8939c211438f48a16bd23602 \
@@ -663,7 +663,7 @@ httpx==0.28.1 \
     --hash=sha256:d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad
     # via
     #   -c requirements.lock
-    #   -r cli/requirements.in
+    #   -r cli/requirements-base.in
     #   -r requirements.txt
 httpx2==2.16.2 \
     --hash=sha256:748b615678f07d8e3b183efe81ad13b655ca88bfc56ce4589219b2d442860574 \
@@ -821,7 +821,7 @@ jmespath==1.1.0 \
 keyring==25.7.0 \
     --hash=sha256:be4a0b195f149690c166e850609a477c532ddbfbaed96a404d4e43f8d5e2689f \
     --hash=sha256:fe01bd85eb3f8fb3dd0405defdeac9a5b4f6f0439edbb3149577f244a2e8245b
-    # via -r cli/requirements.in
+    # via -r cli/requirements-base.in
 markdown==3.11.3 \
     --hash=sha256:81eb91631dc97ad1efbc76019ef0f80fe90ca49ddf81546752d79989c3bfff3e \
     --hash=sha256:e1a31a112232504d753e5c01bb8c2de90d3f0ba986b063e10770cf7695b09e73
@@ -1412,7 +1412,7 @@ pyyaml==6.0.4 \
     --hash=sha256:f617e4e5c619fef5284335b24e3af3a77ce08dc5c389ff4b25033bb2749032b7
     # via
     #   -c requirements.lock
-    #   -r cli/requirements.in
+    #   -r cli/requirements-base.in
     #   moto
     #   responses
     #   uvicorn

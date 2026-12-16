@@ -1,0 +1,7 @@
+# The CLI's dependencies other than the JavaScript parser. requirements-ci.in reads this file too, so CI tests the
+# server's parser version (requirements.lock) while the CLI ships its own (requirements.in).
+click>=8.1,<9
+httpx>=0.27,<1
+keyring>=25,<26
+tomli>=2; python_version < "3.11"
+PyYAML>=6

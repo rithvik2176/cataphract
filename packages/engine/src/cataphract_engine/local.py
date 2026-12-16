@@ -36,10 +36,14 @@ def scan(root: Path, custom_rules: Optional[List[Dict]] = None, only: Optional[L
     except Exception as e:  # IaC parsing never breaks the scan (same rule as the server)
         iac_result = {"findings": [], "error": type(e).__name__}
         errors.append(f"iac: {type(e).__name__}")
-    index, taint = None, []
+    index, taint, not_checked, js = None, [], [], False
     if assess:
+        from . import jsindex
+        js = jsindex.available()
+        if not js and any(jsindex._js_file(f) for f in texts):
+            not_checked.append("JavaScript/TypeScript data flow: the parser is not installed (pip install "
+                               "tree-sitter-language-pack); rules and secrets still ran on those files")
         try:
-            from . import jsindex
             from .pyindex import PyIndex
             index = PyIndex(texts)
             taint = code_findings.from_taint(index.trace_all() + jsindex.trace_all(texts))
@@ -61,6 +65,6 @@ def scan(root: Path, custom_rules: Optional[List[Dict]] = None, only: Optional[L
         except Exception as e:  # assessment never breaks the scan
             errors.append(f"assessment: {type(e).__name__}")
     return {"findings": findings, "summary": code_findings.summarize(findings),
-            "engines": {"rules": len(sast.RULES) + len(rules), "secrets": True, "iac": True, "taint": bool(index), "semgrep": False,
+            "engines": {"rules": len(sast.RULES) + len(rules), "secrets": True, "iac": True, "taint": bool(index), "javascript_taint": js, "semgrep": False,
                         "secrets_history": False, "assessment": bool(assess)},
-            "errors": errors, "duration_s": round(time.time() - t0, 2)}
+            "errors": errors, "not_checked": not_checked, "duration_s": round(time.time() - t0, 2)}

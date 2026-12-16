@@ -19,7 +19,9 @@ dependencies = [
 [project.optional-dependencies]
 # Local scanning (scan --local, the pre-commit hook): the same engine the server runs. PyYAML so the YAML-based IaC
 # checks run locally as they do on the server.
-local = ["cataphract-engine>=0.1,<0.2", "PyYAML>=6"]
+# The parser gives JavaScript/TypeScript data flow. 1.23 installs on every supported Python, macOS 10.12+, Windows and
+# Linux with glibc 2.34+; it finds what the server's 1.25 finds (the benchmark gate passes with both).
+local = ["cataphract-engine>=0.1,<0.2", "PyYAML>=6", "tree-sitter-language-pack>=1.23,<1.24", "tree-sitter>=0.26,<0.27"]
 test = ["pytest>=8"]
 
 [project.scripts]

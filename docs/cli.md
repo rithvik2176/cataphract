@@ -51,11 +51,16 @@ A file in the repository can never grant or widen consent. Untracked files are n
 | `cataphract hook install` | A git pre-commit hook running the local scan |
 
 `--format sarif --output results.sarif` feeds code-scanning dashboards. The local scan uses the same engine as the
-server, so a finding has the same fingerprint in both places. It traces Python data flow (and JavaScript/TypeScript
-route handlers for Express, Koa and Next.js, when `tree-sitter-language-pack` is installed) and assesses each finding
+server, so a finding has the same fingerprint in both places. It traces Python and JavaScript/TypeScript data flow
+(route handlers for Express, Koa and Next.js) and assesses each finding
 (the table shows its exploitability) over the files it scans; a `--full` scan sees the whole repository, so only it can
 conclude that nothing calls a function. SARIF results carry `exploitability`, `reachability` and, from the server,
 `priorityScore` and `tier`. The server adds Semgrep rules, git-history secrets and dependency advisories.
+
+JavaScript tracing needs the parser that `[local]` installs, which has builds for Windows, macOS 10.12 or newer and
+Linux with glibc 2.34 or newer (Ubuntu 22.04, Debian 12, RHEL 9 and later). On older Linux, install the CLI and engine
+without it (`pip install cataphract cataphract-engine PyYAML`): the scan then prints `not checked: JavaScript/TypeScript
+data flow`, and the JSON output lists it under `not_checked`, so a missing check never looks like a clean result.
 
 ## Findings, investigation, fixes and verification
 

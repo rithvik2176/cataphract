@@ -168,6 +168,10 @@ def _local(c, mode, base, fail_on, fmt, output, org_sanitizers=False):
                    + (f" Applied {len(res['model_extensions'])} accepted sanitizer(s)." if res.get("model_extensions") else ""))
         for f in findings:
             click.echo(finding_line(f))
+        for part in res.get("not_checked") or []:                 # a part that did not run is not a clean result
+            click.echo(f"  not checked: {part}", err=True)
+        for e in res.get("errors") or []:
+            click.echo(f"  failed: {e}", err=True)
     if fail_on != "none":
         bad = [f for f in findings if RANK.get(f.get("severity"), 9) <= RANK[fail_on]]
         if bad:

@@ -2,7 +2,7 @@
 # the linter and type checker the remediation tests call, and what builds the local packages. Locked in
 # requirements-ci.lock; versions follow requirements.lock, so CI tests what the image ships.
 -r requirements-dev.txt
--r cli/requirements.in
+-r cli/requirements-base.in
 -c requirements.lock
 ruff
 mypy==1.13.0
