@@ -291,9 +291,17 @@ docker compose run --rm cataphract python -m app.delete_org org_1234abcd --confi
 - **Metrics:** `GET /metrics` (Prometheus text format) on each API node: request counts and latency histograms by route
   template, requests in flight, unhandled errors, queue tasks by status, active scans, schema version, database up.
   Caddy answers `/metrics` with 404 from outside. Scrape it on the internal network; with `CATAPHRACT_METRICS_TOKEN`
-  set, the scraper must send `Authorization: Bearer <token>`. Suggested alerts: `cataphract_database_up == 0`,
-  `cataphract_schema_version < cataphract_schema_head`, a rising `cataphract_unhandled_errors_total`, 5xx rate, p95
-  latency, `cataphract_tasks{status="queued"}` growing for 15 minutes (workers down or saturated).
+  set, the scraper must send `Authorization: Bearer <token>`. Also exposed: `cataphract_workers_live` (every worker
+  announces itself every 10 s, busy or idle), `cataphract_task_oldest_queued_seconds`, `cataphract_tasks_stuck`,
+  `cataphract_backup_last_success_timestamp` (written by the backup service after each good dump) and
+  `cataphract_data_disk_free_ratio`.
+- **Alerts:** load `deploy/alerts/cataphract.rules.yml` into Prometheus, with the API nodes scraped as job
+  `cataphract`, and route them with Alertmanager to e-mail or chat. It alerts on: an API node down, the database down,
+  no live worker, a task waiting over 15 minutes, stuck tasks, more than 5% server errors, a burst of unhandled
+  errors, no good backup for 26 hours, less than 10% free disk, and a schema that doesn't match the release. CI checks
+  each rule fires on a bad series and stays quiet on a healthy one (`cataphract.test.yml`). Watch the database host's
+  own disk with your host monitoring (for example node_exporter): the app can only see its data volume. On staging,
+  trigger each alert once and confirm the message arrives (roadmap 4.3).
 - **Errors:** set `CATAPHRACT_SENTRY_DSN` (Sentry or a compatible service such as GlitchTip) to report unhandled
   exceptions with their request ID. Cookies, authorization headers, request bodies, query strings and user details are
   removed before sending; no performance tracing is sent.

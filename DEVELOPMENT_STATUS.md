@@ -764,6 +764,7 @@ An assessment after M2 listed what blocks a private beta. Fixed so far, each wit
 | `cataphract[local]` traces JavaScript; without the parser a local scan says so instead of implying a clean result | `cli/pyproject.toml`, engine `local.py` |
 | The CLI and engine share one version (0.1.6), checked in CI; release tags and PyPI environments are protected | `test_production_readiness.py`, repository rules |
 | A backup is taken before every migration; an older release refuses a newer database; CI upgrades a populated database from the last release | `migrations.py`, `docker-compose.yml`, `deploy/upgrade_check.py` |
+| Metrics and tested alert rules for the database, workers, queue age, stuck tasks, errors, backups, disk and schema | `observability.py`, `deploy/alerts/` |
 
 - **Not verified:** container limits, per-role environments and the drain on running containers; a scan by the
   containerised worker end to end.

@@ -35,6 +35,9 @@ backup() {
   fi
   mv "$out.partial" "$out"
   (cd "$BACKUP_DIR" && sha256sum "$(basename "$out")" > "$(basename "$out").sha256")
+  # For /metrics and the "backup older than 26 hours" alert. Not fatal: the dump is good even if this fails.
+  psql -q -v ON_ERROR_STOP=1 -c "INSERT INTO ops_events (name, ts, detail) VALUES ('backup', extract(epoch from now()), '$(basename "$out")')
+    ON CONFLICT (name) DO UPDATE SET ts=excluded.ts, detail=excluded.detail" >/dev/null 2>&1 || echo "could not record the backup for monitoring" >&2
   newest=$(ls -1t "$BACKUP_DIR"/cataphract-*.dump | head -n 1)
   find "$BACKUP_DIR" -name 'cataphract-*.dump' -mtime +"$BACKUP_KEEP_DAYS" ! -path "$newest" -print | while read -r old; do
     rm -f "$old" "$old.sha256"

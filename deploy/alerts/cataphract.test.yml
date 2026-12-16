@@ -1,0 +1,88 @@
+# promtool test rules cataphract.test.yml: each alert fires on a bad series and stays quiet on a healthy one.
+rule_files: [cataphract.rules.yml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - {series: 'up{job="cataphract",instance="api-1"}', values: "1x5 0x10"}
+      - {series: 'cataphract_database_up{instance="api-1"}', values: "1x5 0x10"}
+      - {series: 'cataphract_workers_live{instance="api-1"}', values: "2x5 0x10"}
+      - {series: 'cataphract_task_oldest_queued_seconds{instance="api-1"}', values: "0x5 1000x10"}
+      - {series: 'cataphract_tasks_stuck{instance="api-1"}', values: "0x2 1x14"}
+      - {series: 'cataphract_data_disk_free_ratio{instance="api-1"}', values: "0.5x2 0.05x14"}
+      - {series: 'cataphract_schema_version{instance="api-1"}', values: "18x15"}
+      - {series: 'cataphract_schema_head{instance="api-1"}', values: "18x15"}
+    alert_rule_test:
+      - {eval_time: 4m, alertname: CataphractApiDown, exp_alerts: []}
+      - {eval_time: 4m, alertname: CataphractDatabaseDown, exp_alerts: []}
+      - {eval_time: 4m, alertname: CataphractNoLiveWorker, exp_alerts: []}
+      - eval_time: 10m
+        alertname: CataphractApiDown
+        exp_alerts: [{exp_labels: {severity: page, job: cataphract, instance: api-1},
+                      exp_annotations: {summary: "API node api-1 is not answering /metrics."}}]
+      - eval_time: 10m
+        alertname: CataphractDatabaseDown
+        exp_alerts: [{exp_labels: {severity: page}, exp_annotations: {summary: "The API cannot reach the database."}}]
+      - eval_time: 10m
+        alertname: CataphractNoLiveWorker
+        exp_alerts: [{exp_labels: {severity: page},
+                      exp_annotations: {summary: "No worker has announced itself for 3 minutes: scans and other jobs will not run."}}]
+      - eval_time: 12m
+        alertname: CataphractQueueBacklog
+        exp_alerts: [{exp_labels: {severity: warn},
+                      exp_annotations: {summary: "A task has waited more than 15 minutes for a worker (16m 40s)."}}]
+      - eval_time: 14m
+        alertname: CataphractStuckTasks
+        exp_alerts: [{exp_labels: {severity: warn},
+                      exp_annotations: {summary: "1 running task(s) have no heartbeat or are past the scan time limit."}}]
+      - eval_time: 14m
+        alertname: CataphractDiskAlmostFull
+        exp_alerts: [{exp_labels: {severity: page}, exp_annotations: {summary: "Less than 10% free on the data volume."}}]
+      - {eval_time: 14m, alertname: CataphractSchemaMismatch, exp_alerts: []}
+
+  - interval: 1m       # error rate: 10 requests/s, then a quarter of them 500s
+    input_series:
+      - {series: 'cataphract_http_requests_total{method="GET",route="/api/x",status="200"}', values: "0+600x30"}
+      - {series: 'cataphract_http_requests_total{method="GET",route="/api/x",status="500"}', values: "0x10 0+200x20"}
+      - {series: 'cataphract_unhandled_errors_total', values: "0x10 0+2x20"}
+    alert_rule_test:
+      - {eval_time: 10m, alertname: CataphractHighErrorRate, exp_alerts: []}
+      - {eval_time: 10m, alertname: CataphractUnhandledErrors, exp_alerts: []}
+      - eval_time: 28m
+        alertname: CataphractHighErrorRate
+        exp_alerts: [{exp_labels: {severity: page},
+                      exp_annotations: {summary: "More than 5% of API requests are failing with a server error."}}]
+      - eval_time: 28m
+        alertname: CataphractUnhandledErrors
+        exp_alerts: [{exp_labels: {severity: warn}, exp_annotations: {summary: "More than 5 requests raised an unhandled exception in 15 minutes."}}]
+
+  - interval: 1h        # backups: daily, then they stop
+    input_series:
+      - {series: 'cataphract_database_up{instance="api-1"}', values: "1x60"}
+      - {series: 'cataphract_backup_last_success_timestamp{instance="api-1"}', values: "0 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600"}
+    alert_rule_test:
+      - {eval_time: 20h, alertname: CataphractBackupStale, exp_alerts: []}
+      - {eval_time: 20h, alertname: CataphractBackupNeverRecorded, exp_alerts: []}
+      - eval_time: 28h
+        alertname: CataphractBackupStale
+        exp_alerts: [{exp_labels: {severity: page}, exp_annotations: {summary: "The last good backup is older than 26 hours."}}]
+
+  - interval: 1h        # no backup ever recorded
+    input_series:
+      - {series: 'cataphract_database_up{instance="api-1"}', values: "1x40"}
+    alert_rule_test:
+      - {eval_time: 20h, alertname: CataphractBackupNeverRecorded, exp_alerts: []}
+      - eval_time: 30h
+        alertname: CataphractBackupNeverRecorded
+        exp_alerts: [{exp_labels: {severity: page}, exp_annotations: {summary: "No backup has been recorded since monitoring started."}}]
+
+  - interval: 1m        # a release running against a database it does not match
+    input_series:
+      - {series: 'cataphract_schema_version{instance="api-1"}', values: "18x20"}
+      - {series: 'cataphract_schema_head{instance="api-1"}', values: "18x5 19x15"}
+    alert_rule_test:
+      - {eval_time: 5m, alertname: CataphractSchemaMismatch, exp_alerts: []}
+      - eval_time: 18m
+        alertname: CataphractSchemaMismatch
+        exp_alerts: [{exp_labels: {severity: warn},
+                      exp_annotations: {summary: "The database schema and the running release disagree: run migrate, or a rollback is half done."}}]

@@ -160,6 +160,44 @@ def test_request_id_and_metrics():
     assert "cataphract_schema_version" in m.text and "cataphract_database_up 1" in m.text
 
 
+def test_metrics_report_what_the_alerts_watch(monkeypatch):
+    """4.3: live workers, the oldest queued task, stuck tasks, the last backup and free disk."""
+    from app import taskqueue
+    store.init()
+    d = db.database()
+    d.execute("DELETE FROM leases WHERE name LIKE 'worker:%'")
+    gauge = lambda name: float(next(ln.split()[-1] for ln in observability.METRICS.render().splitlines() if ln.startswith(name + " ")))  # noqa: E731
+    assert gauge("cataphract_workers_live") == 0
+    taskqueue.worker_alive()
+    assert gauge("cataphract_workers_live") == 1
+    taskqueue.worker_gone()
+    assert gauge("cataphract_workers_live") == 0
+    now = time.time()
+    t_old, t_stuck = store.new_id("tk"), store.new_id("tk")
+    store.x("INSERT INTO tasks (id, kind, ref_id, org_id, payload, status, attempts, created) VALUES (?,?,?,?,?,?,?,?)",
+            (t_old, "scan", "s", "org_m", "{}", "queued", 0, now - 1200))
+    store.x("""INSERT INTO tasks (id, kind, ref_id, org_id, payload, status, attempts, created, started, heartbeat, worker_id)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?)""", (t_stuck, "scan", "s2", "org_m", "{}", "running", 1, now - 900, now - 900, now - 600, "w#1"))
+    try:
+        assert gauge("cataphract_task_oldest_queued_seconds") >= 1200 and gauge("cataphract_tasks_stuck") >= 1
+    finally:
+        store.x("DELETE FROM tasks WHERE id IN (?,?)", (t_old, t_stuck))
+    d.execute("DELETE FROM ops_events WHERE name='backup'")
+    assert "cataphract_backup_last_success_timestamp" not in observability.METRICS.render()
+    store.x("INSERT INTO ops_events (name, ts, detail) VALUES ('backup', ?, 'x.dump')", (now,))
+    assert abs(gauge("cataphract_backup_last_success_timestamp") - now) < 2
+    assert 0 < gauge("cataphract_data_disk_free_ratio") <= 1
+
+
+def test_every_alert_has_a_test():
+    import yaml
+    root = Path(__file__).resolve().parents[2] / "deploy" / "alerts"
+    rules = {r["alert"] for g in yaml.safe_load((root / "cataphract.rules.yml").read_text())["groups"] for r in g["rules"]}
+    tested = {c["alertname"] for t in yaml.safe_load((root / "cataphract.test.yml").read_text())["tests"]
+              for c in t["alert_rule_test"] if c.get("exp_alerts")}
+    assert rules == tested, f"alerts with no firing test: {sorted(rules - tested)}"
+
+
 def test_metrics_closed_to_proxied_requests_and_wrong_tokens(monkeypatch):
     tc = TestClient(app)
     assert tc.get("/metrics", headers={"X-Forwarded-For": "203.0.113.9"}).status_code == 404
