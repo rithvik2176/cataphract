@@ -761,6 +761,8 @@ An assessment after M2 listed what blocks a private beta. Fixed so far, each wit
 | An organization can be deleted completely by the operator; finished runs of every kind follow a retention period | `delete_org.py`, `retention.py` |
 | Reads from outside services are retried within limits, writes never; an unreachable service gives a clear message | `retry.py` |
 | CI installs hashed, locked versions, the same ones the image ships, and every workflow action is pinned to a commit | `requirements-ci.lock`, `.github/workflows` |
+| `cataphract[local]` traces JavaScript; without the parser a local scan says so instead of implying a clean result | `cli/pyproject.toml`, engine `local.py` |
+| The CLI and engine share one version (0.1.6), checked in CI; release tags and PyPI environments are protected | `test_production_readiness.py`, repository rules |
 
 - **Not verified:** container limits, per-role environments and the drain on running containers; a scan by the
   containerised worker end to end.

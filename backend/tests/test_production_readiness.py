@@ -363,7 +363,8 @@ def test_signup_without_verification_policy_is_unchanged(monkeypatch):
 # ------------------------------------------------------------------ lock files
 @pytest.mark.parametrize("src,lock", [("requirements.txt", "requirements.lock"), ("requirements-tools.txt", "requirements-tools.lock"),
                                       ("requirements-ci.in", "requirements-ci.lock"), ("requirements.txt", "requirements-ci.lock"),
-                                      ("requirements-dev.txt", "requirements-ci.lock"), ("cli/requirements.in", "requirements-ci.lock")])
+                                      ("requirements-dev.txt", "requirements-ci.lock"), ("cli/requirements-base.in", "requirements-ci.lock"), ("cli/requirements-base.in", "cli/requirements.lock"),
+                                      ("cli/requirements.in", "cli/requirements.lock")])
 def test_lock_file_covers_every_direct_dependency_with_hashes(src, lock):
     import re
     root = Path(__file__).resolve().parents[2]
@@ -394,3 +395,16 @@ def test_every_workflow_action_is_pinned_to_a_commit():
     root = Path(__file__).resolve().parents[2] / ".github" / "workflows"
     used = [(f.name, u) for f in root.glob("*.yml") for u in re.findall(r"uses:\s*(\S+)", f.read_text(encoding="utf-8"))]
     assert used and [x for x in used if not re.search(r"@[0-9a-f]{40}$", x[1])] == []
+
+
+def test_cli_and_engine_release_together():
+    """D8: the release workflow publishes both from one `cli-v<version>` tag and refuses differing versions. Catch a
+    mismatch here rather than on release day, along with a CLI that would not accept its own engine."""
+    import re
+    root = Path(__file__).resolve().parents[2]
+    ver = lambda p: re.search(r'__version__ = "([^"]+)"', (root / p).read_text()).group(1)  # noqa: E731
+    cli, eng = ver("cli/src/cataphract_cli/__init__.py"), ver("packages/engine/src/cataphract_engine/__init__.py")
+    assert cli == eng, f"bump both: cli {cli}, engine {eng}"
+    lo, hi = re.search(r'"cataphract-engine>=([\d.]+),<([\d.]+)"', (root / "cli/pyproject.toml").read_text()).groups()
+    key = lambda v: tuple(int(x) for x in v.split("."))  # noqa: E731
+    assert key(lo) <= key(eng) < key(hi), f"cli/pyproject.toml's engine pin >={lo},<{hi} excludes engine {eng}"

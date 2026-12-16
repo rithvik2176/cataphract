@@ -99,11 +99,15 @@ shows exactly what will be uploaded and records your organization's consent on t
 </tbody>
 </table>
 <p><code>--format sarif --output results.sarif</code> feeds code-scanning dashboards. The local scan uses the same engine as the
-server, so a finding has the same fingerprint in both places. It traces Python data flow (and JavaScript/TypeScript
-route handlers for Express, Koa and Next.js, when <code>tree-sitter-language-pack</code> is installed) and assesses each finding
+server, so a finding has the same fingerprint in both places. It traces Python and JavaScript/TypeScript data flow
+(route handlers for Express, Koa and Next.js) and assesses each finding
 (the table shows its exploitability) over the files it scans; a <code>--full</code> scan sees the whole repository, so only it can
 conclude that nothing calls a function. SARIF results carry <code>exploitability</code>, <code>reachability</code> and, from the server,
 <code>priorityScore</code> and <code>tier</code>. The server adds Semgrep rules, git-history secrets and dependency advisories.</p>
+<p>JavaScript tracing needs the parser that <code>[local]</code> installs, which has builds for Windows, macOS 10.12 or newer and
+Linux with glibc 2.34 or newer (Ubuntu 22.04, Debian 12, RHEL 9 and later). On older Linux, install the CLI and engine
+without it (<code>pip install cataphract cataphract-engine PyYAML</code>): the scan then prints <code>not checked: JavaScript/TypeScript
+data flow</code>, and the JSON output lists it under <code>not_checked</code>, so a missing check never looks like a clean result.</p>
 <h2 id="findings-investigation-fixes-and-verification">Findings, investigation, fixes and verification</h2>
 <pre><code>cataphract findings                      # this project's open findings, most severe first
 cataphract finding fnd_3f2a9c            # detail; a unique prefix is enough

@@ -137,3 +137,35 @@ def test_org_sanitizers_are_opt_in_and_applied_like_the_server(repo, monkeypatch
     assert applied["model_extensions"] == [{"language": "python", "class": "sqli", "function": "clean_input"}]
     r = run("scan", "--staged", "--org-sanitizers")
     assert r.exit_code == 2 and "--local" in r.output
+
+
+EXPRESS = b'''const express = require("express");
+const { exec } = require("child_process");
+const app = express();
+app.post("/ping", (req, res) => { exec("ping -c1 " + req.body.host); res.send("ok"); });
+'''
+
+
+def test_javascript_data_flow_is_traced_or_said_to_be_missing(repo, monkeypatch):
+    """D10: a local scan said `taint: True` while it never traced JavaScript."""
+    from cataphract_engine import jsindex
+    (repo / "server.js").write_bytes(EXPRESS)
+    git(repo, "add", "server.js")
+    if jsindex.available():                                   # cataphract[local] installs the parser
+        data = json.loads(run("scan", "--staged", "--local", "--fail-on", "none", "--format", "json").output)
+        assert data["engines"]["javascript_taint"] and not data["not_checked"]
+        assert any(f.get("file") == "server.js" and "cmdi" in json.dumps(f).lower() for f in data["findings"]), data["findings"]
+    monkeypatch.setattr(jsindex, "available", lambda: False)
+    r = run("scan", "--staged", "--local", "--fail-on", "none")   # Click 8.2+ keeps stderr apart and also in .output
+    assert "not checked: JavaScript/TypeScript data flow" in r.output
+    data = json.loads(run("scan", "--staged", "--local", "--fail-on", "none", "--format", "json").output)
+    assert data["engines"]["javascript_taint"] is False and data["not_checked"]
+
+
+def test_python_only_projects_are_not_told_javascript_was_skipped(repo, monkeypatch):
+    from cataphract_engine import jsindex
+    monkeypatch.setattr(jsindex, "available", lambda: False)
+    (repo / "b.py").write_bytes(b"x = 1\n")
+    git(repo, "add", "b.py")
+    data = json.loads(run("scan", "--staged", "--local", "--fail-on", "none", "--format", "json").output)
+    assert data["not_checked"] == []

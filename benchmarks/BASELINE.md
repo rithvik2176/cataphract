@@ -1,6 +1,6 @@
 # Security-intelligence benchmark baseline
 
-Engine 0.1.5, model si-0.1, Semgrep off. Corpus: 73 source trees (36 twin cases plus the testlab apps), 1441 lines of Python, labels {'true': 68, 'ambiguous': 3, 'absent': 4}.
+Engine 0.1.6, model si-0.1, Semgrep off. Corpus: 73 source trees (36 twin cases plus the testlab apps), 1441 lines of Python, labels {'true': 68, 'ambiguous': 3, 'absent': 4}.
 
 | Metric | Value |
 |---|---|
@@ -13,7 +13,7 @@ Engine 0.1.5, model si-0.1, Semgrep off. Corpus: 73 source trees (36 twin cases 
 | False-positive traps triggered | 1 of 4 |
 | Demotion error | 0 |
 | Deterministic over 2 runs | yes |
-| Time (last run) | 1.49 s, 1.03 s per kLOC |
+| Time (last run) | 0.57 s, 0.4 s per kLOC |
 
 ## By weakness class
 
@@ -60,7 +60,7 @@ Computed at every expected-weakness label, whether or not a finding fired there.
 | Verdict equals the label | 100.0% of 57 | |
 | Verdicts with a witness | 100.0% | 100% |
 | Call sites resolved | 99.8% of 849 | >= 90% |
-| Time | 0.73 s | |
+| Time | 0.19 s | |
 
 Verdicts: {'reachable_authenticated': 8, 'reachable_public': 45, 'test_only': 1, 'unknown': 13, 'unreachable': 1}. Unresolved call reasons: {'higher-order call (a parameter or local variable)': 2}.
 
@@ -75,7 +75,7 @@ Exploitability is scored at every labelled weakness some finding covers (the bes
 | Assessments with verified evidence | 100.0% of 57 | 100% |
 | Detection-confidence ECE | 0.0741 | |
 | Deciles within 10 points (of those with 5+ findings) | 3 of 3 | all |
-| Time | 0.74 s | |
+| Time | 0.21 s | |
 
 Verdicts: {'likely': 39, 'possible': 10, 'theoretical': 2}.
 

@@ -11,15 +11,19 @@ stay private, publish to a private index instead (for example a GitHub Packages 
 the publish jobs' `repository-url`, and tell users to add `--index-url`. Also review `license = "Proprietary"` in both
 `pyproject.toml` files before anything goes public.
 
+Build attestations and required reviewers on environments work only on a **public** repository (or on GitHub
+Enterprise Cloud). If the repository is private again at release time, remove the attestation step and the reviewer
+requirement, or move to Enterprise, before tagging; otherwise the release stops at attestation.
+
 ## 1. One-time setup
 
 - [ ] Check the names are free on PyPI and TestPyPI: `cataphract`, `cataphract-engine`.
 - [ ] **Trusted publishers** (no tokens anywhere), on both pypi.org and test.pypi.org, for both projects ("pending
       publisher" before the first upload): owner and repository of this repo, workflow `release.yml`, environment
       `pypi` (on test.pypi.org: `testpypi`).
-- [ ] GitHub → Settings → Environments: create `pypi` and `testpypi`; require a reviewer on `pypi`; allow only
-      `cli-v*` tags to deploy to `pypi`.
-- [ ] Protect `cli-v*` tags (Settings → Rules) so only maintainers can create them.
+- [x] GitHub → Settings → Environments: `pypi` and `testpypi` exist and require the owner's review; `pypi` deploys
+      only from `cli-v*` tags, `testpypi` from those tags or `main` (2026-12-16).
+- [x] `cli-v*` tags are protected (ruleset "Protect release tags"): only admins create, move or delete them.
 
 ## 2. Rehearsal on TestPyPI
 
