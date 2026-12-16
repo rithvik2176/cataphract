@@ -72,6 +72,42 @@ Sessions last `CATAPHRACT_SESSION_HOURS` (default 12) and end sooner after `CATA
 
 Behind Caddy, compose sets `CATAPHRACT_TRUST_PROXY=1` and `CATAPHRACT_PROXY_HOPS=1`, so per-IP limits see real client addresses. If you add a load balancer in front of Caddy, set `CATAPHRACT_PROXY_HOPS=2`. Never enable proxy trust when clients can reach the app directly.
 
+## Network separation
+
+Compose puts the services on four networks:
+
+| Network | Who is on it | Reaches the internet |
+|---|---|---|
+| `public` | Caddy | yes: its published ports and certificate renewal |
+| `edge` | Caddy, API nodes (and your Prometheus) | no |
+| `data` | the database, `migrate`, both backup services, API nodes, workers | no |
+| `egress` (bridge `cata-egress`) | API nodes, workers | yes, through the egress filter |
+
+So a worker, which handles untrusted repositories, pages and scanner output, cannot reach the API nodes or their
+`/metrics`, and the database has no route out at all.
+
+The app already refuses private and metadata addresses for every request it makes (`app/net.py`). The egress filter is
+the second layer, for anything that doesn't go through that code (Chromium, git, Nuclei, a bug). Run it on the Docker
+host after Docker starts, and again after every reboot:
+
+```
+sudo CATAPHRACT_EGRESS_ALLOW="10.0.5.7/32" deploy/egress-firewall.sh apply
+```
+
+- It rejects traffic from `cata-egress` to private, loopback, link-local (cloud metadata), carrier-grade NAT,
+  documentation and multicast ranges, and to the host's own addresses. The host's DNS resolvers are allowed on port 53.
+- `CATAPHRACT_EGRESS_ALLOW` lists what may be reached anyway: the sandbox runner, a self-hosted GitLab. Keep it short.
+- Applying it twice is safe; `deploy/egress-firewall.sh remove` takes it out.
+- To keep it across reboots, run `apply` from a systemd unit with `After=docker.service` and `Requires=docker.service`
+  (`Type=oneshot`, `RemainAfterExit=yes`), or from your configuration management.
+- IPv4 only: the compose networks have no IPv6. If you enable IPv6 on them, add the matching `ip6tables` rules first.
+- Check it from inside the containers with `deploy/net_check.py`, for example:
+  `docker compose exec -T worker python - reach db:5432 1.1.1.1:443 blocked 169.254.169.254:80 < deploy/net_check.py`.
+  CI runs the same checks against the compose stack on every change, with a control showing the check catches an open
+  path.
+- On a cloud host, also turn off metadata access you don't need (on AWS, require IMDSv2 with a hop limit of 1), so a
+  mistake in these rules isn't the only protection.
+
 ## Schema migrations
 
 The schema has a version (`schema_migrations`). Version 1 is the baseline, the tables earlier releases created; later

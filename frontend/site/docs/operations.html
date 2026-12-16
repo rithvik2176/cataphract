@@ -138,6 +138,61 @@ warning at startup when it holds a credential it doesn't need.</p>
 <p>Sessions last <code>CATAPHRACT_SESSION_HOURS</code> (default 12) and end sooner after <code>CATAPHRACT_SESSION_IDLE_MINUTES</code> (default
 120) without use; set it to 0 to turn the idle limit off.</p>
 <p>Behind Caddy, compose sets <code>CATAPHRACT_TRUST_PROXY=1</code> and <code>CATAPHRACT_PROXY_HOPS=1</code>, so per-IP limits see real client addresses. If you add a load balancer in front of Caddy, set <code>CATAPHRACT_PROXY_HOPS=2</code>. Never enable proxy trust when clients can reach the app directly.</p>
+<h2 id="network-separation">Network separation</h2>
+<p>Compose puts the services on four networks:</p>
+<table>
+<thead>
+<tr>
+<th>Network</th>
+<th>Who is on it</th>
+<th>Reaches the internet</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>public</code></td>
+<td>Caddy</td>
+<td>yes: its published ports and certificate renewal</td>
+</tr>
+<tr>
+<td><code>edge</code></td>
+<td>Caddy, API nodes (and your Prometheus)</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>data</code></td>
+<td>the database, <code>migrate</code>, both backup services, API nodes, workers</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>egress</code> (bridge <code>cata-egress</code>)</td>
+<td>API nodes, workers</td>
+<td>yes, through the egress filter</td>
+</tr>
+</tbody>
+</table>
+<p>So a worker, which handles untrusted repositories, pages and scanner output, cannot reach the API nodes or their
+<code>/metrics</code>, and the database has no route out at all.</p>
+<p>The app already refuses private and metadata addresses for every request it makes (<code>app/net.py</code>). The egress filter is
+the second layer, for anything that doesn't go through that code (Chromium, git, Nuclei, a bug). Run it on the Docker
+host after Docker starts, and again after every reboot:</p>
+<pre><code>sudo CATAPHRACT_EGRESS_ALLOW=&quot;10.0.5.7/32&quot; deploy/egress-firewall.sh apply
+</code></pre>
+<ul>
+<li>It rejects traffic from <code>cata-egress</code> to private, loopback, link-local (cloud metadata), carrier-grade NAT,
+  documentation and multicast ranges, and to the host's own addresses. The host's DNS resolvers are allowed on port 53.</li>
+<li><code>CATAPHRACT_EGRESS_ALLOW</code> lists what may be reached anyway: the sandbox runner, a self-hosted GitLab. Keep it short.</li>
+<li>Applying it twice is safe; <code>deploy/egress-firewall.sh remove</code> takes it out.</li>
+<li>To keep it across reboots, run <code>apply</code> from a systemd unit with <code>After=docker.service</code> and <code>Requires=docker.service</code>
+  (<code>Type=oneshot</code>, <code>RemainAfterExit=yes</code>), or from your configuration management.</li>
+<li>IPv4 only: the compose networks have no IPv6. If you enable IPv6 on them, add the matching <code>ip6tables</code> rules first.</li>
+<li>Check it from inside the containers with <code>deploy/net_check.py</code>, for example:
+  <code>docker compose exec -T worker python - reach db:5432 1.1.1.1:443 blocked 169.254.169.254:80 &lt; deploy/net_check.py</code>.
+  CI runs the same checks against the compose stack on every change, with a control showing the check catches an open
+  path.</li>
+<li>On a cloud host, also turn off metadata access you don't need (on AWS, require IMDSv2 with a hop limit of 1), so a
+  mistake in these rules isn't the only protection.</li>
+</ul>
 <h2 id="schema-migrations">Schema migrations</h2>
 <p>The schema has a version (<code>schema_migrations</code>). Version 1 is the baseline, the tables earlier releases created; later
 changes are numbered migrations in <code>backend/app/migrations.py</code>, applied once each, in order.</p>
@@ -446,7 +501,7 @@ docker compose run --rm cataphract python -m app.delete_org org_1234abcd --confi
      read what was in it, so replace those secrets at their source too (repository tokens, alert URLs, MFA).</li>
 <li><strong>Abuse report against a target:</strong> look up <code>scan.start</code>, <code>agent.run_started</code> and <code>cloud.assessment_started</code> in the audit log. Each records the user, the attestation and the IP.</li>
 <li><strong>A customer can't sign in after SSO enforcement:</strong> owners keep password break-glass access by design.</li>
-</ul></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#deploy">Deploy</a><a class="l2" href="#schema-migrations">Schema migrations</a><a class="l2" href="#back-up">Back up</a><a class="l2" href="#restore">Restore</a><a class="l2" href="#roll-back-an-upgrade">Roll back an upgrade</a><a class="l2" href="#scale">Scale</a><a class="l2" href="#load-test-baseline">Load-test baseline</a><a class="l2" href="#rotate-the-master-key">Rotate the master key</a><a class="l2" href="#data-retention">Data retention</a><a class="l2" href="#delete-an-organization">Delete an organization</a><a class="l2" href="#monitor">Monitor</a><a class="l2" href="#incidents">Incidents</a></aside></div></main>
+</ul></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#deploy">Deploy</a><a class="l2" href="#network-separation">Network separation</a><a class="l2" href="#schema-migrations">Schema migrations</a><a class="l2" href="#back-up">Back up</a><a class="l2" href="#restore">Restore</a><a class="l2" href="#roll-back-an-upgrade">Roll back an upgrade</a><a class="l2" href="#scale">Scale</a><a class="l2" href="#load-test-baseline">Load-test baseline</a><a class="l2" href="#rotate-the-master-key">Rotate the master key</a><a class="l2" href="#data-retention">Data retention</a><a class="l2" href="#delete-an-organization">Delete an organization</a><a class="l2" href="#monitor">Monitor</a><a class="l2" href="#incidents">Incidents</a></aside></div></main>
 <footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
 <p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
 <div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>

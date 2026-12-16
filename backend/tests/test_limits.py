@@ -89,3 +89,22 @@ def test_every_compose_service_has_limits():
     for s in services:
         for key in ("mem_limit", "cpus", "pids_limit"):
             assert re.search(rf"^    {key}: ", s, re.M), f"{s.split(':')[0]} has no {key}"
+
+
+def test_compose_networks_keep_workers_and_the_database_apart():
+    """Roadmap 2.2: only Caddy has an unfiltered way out; workers can't reach the API; the database can't reach out."""
+    import yaml
+    c = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
+    nets = {name: set(s.get("networks", [])) for name, s in c["services"].items()}
+    assert nets["db"] == {"data"} and nets["backup"] == {"data"} and nets["migrate"] == {"data"}
+    assert nets["worker"] == {"data", "egress"} and nets["cataphract"] == {"edge", "data", "egress"}
+    assert nets["caddy"] == {"public", "edge"}
+    assert [n for n, s in nets.items() if "public" in s] == ["caddy"]
+    n = c["networks"]
+    assert n["data"]["internal"] and n["edge"]["internal"] and not (n["egress"] or {}).get("internal")
+    opts = n["egress"]["driver_opts"]
+    assert opts["com.docker.network.bridge.enable_icc"] == "false"
+    script = (ROOT / "deploy" / "egress-firewall.sh").read_text()
+    assert f'IF=${{CATAPHRACT_EGRESS_IF:-{opts["com.docker.network.bridge.name"]}}}' in script
+    for blocked in ("10.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "127.0.0.0/8"):
+        assert blocked in script
