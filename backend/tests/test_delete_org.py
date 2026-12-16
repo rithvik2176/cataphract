@@ -11,7 +11,7 @@ from app import config, db, delete_org, retention, store  # noqa: E402
 from tests.test_tenant_sweep import add, rows_of, seed, web_node  # noqa: E402,F401  (web_node: autouse, cleans up after itself)
 
 GLOBAL = {"scans": "its own rule", "code_analyses": "its own rule", "schema_migrations": "", "catalog": "", "contact_requests": "its own rule",
-          "leases": "", "license_cache": "", "nvd_cache": "", "rate_counters": "", "intel_epss": "", "intel_feeds": "", "intel_kev": "", "intel_osv": ""}
+          "leases": "", "ops_events": "", "license_cache": "", "nvd_cache": "", "rate_counters": "", "intel_epss": "", "intel_feeds": "", "intel_kev": "", "intel_osv": ""}
 
 
 def ready(mark):

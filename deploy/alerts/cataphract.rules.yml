@@ -1,0 +1,72 @@
+# Prometheus alert rules for Cataphract (roadmap 4.3). Scrape every API node's /metrics as job "cataphract" (see
+# docs/OPERATIONS.md, "Monitor"). Every API node reports the same database-wide gauges, so the rules take the max or min.
+# CI checks each rule fires and stays quiet with `promtool test rules cataphract.test.yml`.
+groups:
+  - name: cataphract
+    rules:
+      - alert: CataphractApiDown
+        expr: up{job="cataphract"} == 0
+        for: 2m
+        labels: {severity: page}
+        annotations: {summary: "API node {{ $labels.instance }} is not answering /metrics."}
+
+      - alert: CataphractDatabaseDown
+        expr: min(cataphract_database_up) == 0
+        for: 2m
+        labels: {severity: page}
+        annotations: {summary: "The API cannot reach the database."}
+
+      - alert: CataphractNoLiveWorker
+        expr: max(cataphract_workers_live) == 0
+        for: 3m
+        labels: {severity: page}
+        annotations: {summary: "No worker has announced itself for 3 minutes: scans and other jobs will not run."}
+
+      - alert: CataphractQueueBacklog
+        expr: max(cataphract_task_oldest_queued_seconds) > 900
+        for: 5m
+        labels: {severity: warn}
+        annotations: {summary: "A task has waited more than 15 minutes for a worker ({{ $value | humanizeDuration }})."}
+
+      - alert: CataphractStuckTasks
+        expr: max(cataphract_tasks_stuck) > 0
+        for: 10m
+        labels: {severity: warn}
+        annotations: {summary: "{{ $value }} running task(s) have no heartbeat or are past the scan time limit."}
+
+      - alert: CataphractHighErrorRate
+        expr: |
+          sum(rate(cataphract_http_requests_total{status=~"5.."}[5m]))
+            / sum(rate(cataphract_http_requests_total[5m])) > 0.05
+          and sum(rate(cataphract_http_requests_total[5m])) > 0.1
+        for: 10m
+        labels: {severity: page}
+        annotations: {summary: "More than 5% of API requests are failing with a server error."}
+
+      - alert: CataphractUnhandledErrors
+        expr: sum(increase(cataphract_unhandled_errors_total[15m])) > 5
+        labels: {severity: warn}
+        annotations: {summary: "More than 5 requests raised an unhandled exception in 15 minutes."}
+
+      - alert: CataphractBackupStale
+        expr: time() - max(cataphract_backup_last_success_timestamp) > 26 * 3600
+        labels: {severity: page}
+        annotations: {summary: "The last good backup is older than 26 hours."}
+
+      - alert: CataphractBackupNeverRecorded
+        expr: absent(cataphract_backup_last_success_timestamp) and on() max(cataphract_database_up) == 1
+        for: 26h
+        labels: {severity: page}
+        annotations: {summary: "No backup has been recorded since monitoring started."}
+
+      - alert: CataphractDiskAlmostFull
+        expr: min(cataphract_data_disk_free_ratio) < 0.10
+        for: 10m
+        labels: {severity: page}
+        annotations: {summary: "Less than 10% free on the data volume."}
+
+      - alert: CataphractSchemaMismatch
+        expr: max(cataphract_schema_version) != max(cataphract_schema_head)
+        for: 10m
+        labels: {severity: warn}
+        annotations: {summary: "The database schema and the running release disagree: run migrate, or a rollback is half done."}

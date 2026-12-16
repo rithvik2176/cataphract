@@ -184,10 +184,42 @@ def _db_gauges():
         out += ["# HELP cataphract_schema_version Highest applied schema migration.", "# TYPE cataphract_schema_version gauge",
                 f"cataphract_schema_version {v}", "# HELP cataphract_schema_head Schema version this release expects.",
                 "# TYPE cataphract_schema_head gauge", f"cataphract_schema_head {migrations.HEAD}"]
+        out += _ops_gauges(d)
         out += ["# HELP cataphract_database_up 1 when the database answered this scrape.", "# TYPE cataphract_database_up gauge",
                 "cataphract_database_up 1"]
     except Exception:
         out += ["# TYPE cataphract_database_up gauge", "cataphract_database_up 0"]
+    return out
+
+
+def _ops_gauges(d) -> list:
+    """What the alert rules in deploy/alerts/ watch: workers, queue age, stuck tasks, backups and disk."""
+    import shutil
+    import time as _t
+    from . import taskqueue
+    now = _t.time()
+    oldest = d.query("SELECT MIN(created) AS t FROM tasks WHERE status='queued'")[0]["t"]
+    stuck = d.query("SELECT COUNT(*) AS n FROM tasks WHERE status='running' AND (heartbeat < ? OR started < ?)",
+                    (now - 5 * taskqueue.STALE_S, now - (config.MAX_SCAN_MINUTES + 30) * 60))[0]["n"]
+    out = ["# HELP cataphract_workers_live Workers that announced themselves in the last 45 seconds.",
+           "# TYPE cataphract_workers_live gauge", f"cataphract_workers_live {taskqueue.live_workers()}",
+           "# HELP cataphract_task_oldest_queued_seconds Age of the oldest task waiting for a worker (0 when none).",
+           "# TYPE cataphract_task_oldest_queued_seconds gauge", f"cataphract_task_oldest_queued_seconds {max(0.0, now - oldest) if oldest else 0:.0f}",
+           "# HELP cataphract_tasks_stuck Running tasks with no heartbeat for 5 minutes, or past the scan time limit.",
+           "# TYPE cataphract_tasks_stuck gauge", f"cataphract_tasks_stuck {stuck}"]
+    try:
+        r = d.query("SELECT ts FROM ops_events WHERE name='backup'")
+        if r:
+            out += ["# HELP cataphract_backup_last_success_timestamp When the backup service last wrote a dump it could read.",
+                    "# TYPE cataphract_backup_last_success_timestamp gauge", f"cataphract_backup_last_success_timestamp {r[0]['ts']:.0f}"]
+    except Exception:   # before migration 18
+        pass
+    try:
+        u = shutil.disk_usage(config.DATA_DIR)
+        out += ["# HELP cataphract_data_disk_free_ratio Free space on the data volume (repository clones, uploads).",
+                "# TYPE cataphract_data_disk_free_ratio gauge", f"cataphract_data_disk_free_ratio {u.free / u.total:.4f}"]
+    except OSError:
+        pass
     return out
 
 

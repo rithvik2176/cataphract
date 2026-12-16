@@ -11,6 +11,7 @@ import asyncio
 import logging
 import os
 import signal
+import time
 import traceback
 
 os.environ.setdefault("CATAPHRACT_ROLE", "worker")
@@ -169,7 +170,14 @@ async def main():
     # The event loop keeps only weak references to tasks: hold every running task here so a scan
     # can't be garbage-collected mid-run.
     running: dict = {}
+    announced = 0.0
     while not stopping.is_set():
+        if time.monotonic() - announced > taskqueue.HEARTBEAT_S:
+            try:
+                await asyncio.to_thread(taskqueue.worker_alive)
+                announced = time.monotonic()
+            except Exception:
+                log.exception("worker heartbeat failed")
         if len(running) >= config.WORKER_CONCURRENCY:
             await asyncio.wait(list(running), timeout=1.0, return_when=asyncio.FIRST_COMPLETED)
             continue
@@ -184,6 +192,10 @@ async def main():
         running[task] = t
         task.add_done_callback(lambda done: running.pop(done, None))
     get_scheduler().stop()
+    try:
+        await asyncio.to_thread(taskqueue.worker_gone)
+    except Exception:
+        log.exception("could not sign the worker off")
     if await drain(running, config.DRAIN_SECONDS):
         # What is left is blocked in threads that cannot be interrupted. Its tasks already belong to other workers.
         logging.shutdown()

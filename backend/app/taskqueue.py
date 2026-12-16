@@ -174,6 +174,25 @@ def acquire_lease(name: str, ttl: float = 45.0) -> bool:
                    (WORKER_ID, now + ttl, name, WORKER_ID, now)) > 0
 
 
+WORKER_TTL_S = 45.0
+
+
+def worker_alive():
+    """Every worker announces itself, busy or idle, so monitoring can tell "no work" from "no workers"."""
+    now = time.time()
+    store.x("INSERT INTO leases (name, holder, expires) VALUES (?,?,?) ON CONFLICT (name) DO UPDATE SET expires=excluded.expires",
+            (f"worker:{WORKER_ID}", WORKER_ID, now + WORKER_TTL_S))
+    store.x("DELETE FROM leases WHERE name LIKE 'worker:%' AND expires < ?", (now - 86400,))   # long-gone workers
+
+
+def worker_gone():
+    store.x("DELETE FROM leases WHERE name=?", (f"worker:{WORKER_ID}",))
+
+
+def live_workers() -> int:
+    return store.q("SELECT COUNT(*) AS n FROM leases WHERE name LIKE 'worker:%' AND expires > ?", (time.time(),), one=True)["n"]
+
+
 def release_lease(name: str):
     """Give the lease up at once, so another worker takes over without waiting for it to expire."""
     store.x("DELETE FROM leases WHERE name=? AND holder=?", (name, WORKER_ID))

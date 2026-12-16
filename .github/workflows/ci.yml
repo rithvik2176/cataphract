@@ -152,6 +152,9 @@ jobs:
     needs: [backend, backend-postgres, frontend]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      # Every alert in deploy/alerts fires on a bad series and stays quiet on a healthy one.
+      - name: Alert rules
+        run: docker run --rm -v "$PWD/deploy/alerts:/alerts:ro" --entrypoint promtool prom/prometheus:v2.55.1 test rules /alerts/cataphract.test.yml
       - name: Build production images (api, worker with Chromium)
         run: |
           docker build --target api -t cataphract:ci .
