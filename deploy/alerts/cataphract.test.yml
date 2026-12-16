@@ -67,12 +67,12 @@ tests:
         alertname: CataphractBackupStale
         exp_alerts: [{exp_labels: {severity: page}, exp_annotations: {summary: "The last good backup is older than 26 hours."}}]
 
-  - interval: 1h        # no backup ever recorded
+  - interval: 1m        # no backup ever recorded (scraped every minute: a sample is stale after 5)
     input_series:
-      - {series: 'cataphract_database_up{instance="api-1"}', values: "1x40"}
+      - {series: 'cataphract_database_up{instance="api-1"}', values: "1x1800"}
     alert_rule_test:
       - {eval_time: 20h, alertname: CataphractBackupNeverRecorded, exp_alerts: []}
-      - eval_time: 30h
+      - eval_time: 27h
         alertname: CataphractBackupNeverRecorded
         exp_alerts: [{exp_labels: {severity: page}, exp_annotations: {summary: "No backup has been recorded since monitoring started."}}]
 
