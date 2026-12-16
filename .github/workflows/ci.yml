@@ -206,6 +206,25 @@ jobs:
           sudo deploy/egress-firewall.sh apply   # applying twice leaves one copy of each rule
           [ "$(sudo iptables -S DOCKER-USER | grep -c CATAPHRACT-EGRESS)" = 1 ] && [ "$(sudo iptables -S INPUT | grep -c CATAPHRACT-EGRESS-HOST)" = 1 ] || fail
           $C down -v; rm .env
+      # Roadmap 4.2: deploy/offsite.sh against a local restic repository. The copy restores byte for byte, the wrong
+      # password reads nothing, and a corrupted copy is rejected.
+      - name: Off-host backup copy (restic)
+        run: |
+          set -u
+          W=$RUNNER_TEMP/offsite; mkdir -p "$W/backups" "$W/repo" "$W/restore"
+          D=cataphract-20260101T000000Z.dump
+          head -c 3000000 /dev/urandom > "$W/backups/$D"; (cd "$W/backups" && sha256sum "$D" > "$D.sha256")
+          touch "$W/backups/cataphract-20260102T000000Z.dump.partial"
+          IMG=restic/restic:0.17.3
+          V="-v $W/backups:/backups -v $W/repo:/repo -v $W/restore:/restore -e RESTIC_REPOSITORY=/repo"
+          docker run --rm $V -e RESTIC_PASSWORD=ci-only-pass -e OFFSITE_ONCE=1 -v "$PWD/deploy/offsite.sh:/offsite.sh:ro" --entrypoint sh $IMG /offsite.sh
+          grep -qE '^[0-9]+$' "$W/backups/.offsite-ok"
+          docker run --rm $V -e RESTIC_PASSWORD=ci-only-pass $IMG restore latest --target /restore
+          sudo sh -c "cd '$W/restore/backups' && sha256sum -c '$D.sha256' && test ! -e '$D.partial' && test ! -e .offsite-ok" || exit 1
+          ! docker run --rm $V -e RESTIC_PASSWORD=wrong $IMG snapshots
+          docker run --rm $V -e RESTIC_PASSWORD=ci-only-pass $IMG check --read-data
+          sudo sh -c "f=\$(find '$W/repo/data' -type f -size +100k | head -n 1); printf 'XXXXXXXX' | dd of=\"\$f\" bs=1 seek=4096 conv=notrunc status=none"
+          ! docker run --rm $V -e RESTIC_PASSWORD=ci-only-pass $IMG check --read-data
       - name: Smoke test (single node on SQLite, CATAPHRACT_ROLE=all)
         run: |
           KEY=$(python3 -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())")

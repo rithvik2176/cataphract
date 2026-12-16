@@ -186,6 +186,10 @@ def test_metrics_report_what_the_alerts_watch(monkeypatch):
     assert "cataphract_backup_last_success_timestamp" not in observability.METRICS.render()
     store.x("INSERT INTO ops_events (name, ts, detail) VALUES ('backup', ?, 'x.dump')", (now,))
     assert abs(gauge("cataphract_backup_last_success_timestamp") - now) < 2
+    assert "cataphract_offsite_last_success_timestamp" not in observability.METRICS.render()   # optional: no series
+    store.x("INSERT INTO ops_events (name, ts, detail) VALUES ('offsite', ?, 'restic') ON CONFLICT (name) DO UPDATE SET ts=excluded.ts",
+            (now - 60,))
+    assert abs(gauge("cataphract_offsite_last_success_timestamp") - (now - 60)) < 2
     assert 0 < gauge("cataphract_data_disk_free_ratio") <= 1
 
 

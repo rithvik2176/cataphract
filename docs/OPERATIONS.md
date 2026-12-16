@@ -139,9 +139,48 @@ Back up three things, all of them encrypted and off-host:
 
 | What | How | Why |
 |---|---|---|
-| PostgreSQL | The `backup` service (`deploy/backup.sh`): a daily `pg_dump`, checked with `pg_restore --list`, written with a SHA-256 file to the `cataphract-backups` volume and pruned after `BACKUP_KEEP_DAYS` (default 30; the newest dump is never pruned). One-off: `docker compose run --rm -e BACKUP_ONCE=1 backup`. **Copy the volume off-host, encrypted** (restic, borg, rclone crypt, cloud snapshots): dumps hold tenant data in clear. | All tenants' data, the subscriptions and the audit log |
+| PostgreSQL | The `backup` service (`deploy/backup.sh`): a daily `pg_dump`, checked with `pg_restore --list`, written with a SHA-256 file to the `cataphract-backups` volume and pruned after `BACKUP_KEEP_DAYS` (default 30; the newest dump is never pruned). One-off: `docker compose run --rm -e BACKUP_ONCE=1 backup`. **Copy the volume off-host, encrypted**, with the `offsite` service below: dumps hold tenant data in clear. | All tenants' data, the subscriptions and the audit log |
 | Master key | Copy `CATAPHRACT_MASTER_KEY` into your secret manager once | Without it, stored repository tokens, alert URLs, test sessions and ticketing tokens can't be decrypted. Losing it can't be undone. |
 | `/data` volume | Snapshot the `cataphract-data` volume | Repository clones and worktrees. These can be rebuilt by reconnecting repositories, so this is optional. |
+
+### Off-host copy
+
+The optional `offsite` service (`deploy/offsite.sh`) copies the backups volume to storage you choose with
+[restic](https://restic.net): S3 or any S3-compatible store, Backblaze B2, SFTP and others. restic encrypts and
+authenticates everything on this host, so the provider holds only ciphertext. Set it up in `.env`:
+
+```
+COMPOSE_PROFILES=offsite
+RESTIC_REPOSITORY=s3:https://s3.eu-west-1.amazonaws.com/your-bucket/cataphract
+RESTIC_PASSWORD=<long random value: keep a copy in your secret manager>
+OFFSITE_AWS_ACCESS_KEY_ID=...        # write access to that bucket only, not the app's AWS key
+OFFSITE_AWS_SECRET_ACCESS_KEY=...
+```
+
+- Every 6 hours (`OFFSITE_INTERVAL_HOURS`) it uploads what is new, keeps 30 days of snapshots (`OFFSITE_KEEP_DAYS`),
+  prunes the rest and reads back a random 5% of the stored data, which fails on any pack that doesn't decrypt or
+  match its hash.
+- Losing `RESTIC_PASSWORD` makes the copy unreadable. Losing the host must not lose it, so store it elsewhere too.
+- For a store on a private address (a NAS, a self-hosted MinIO), add it to `CATAPHRACT_EGRESS_ALLOW` (see
+  [Network separation](#network-separation)).
+- With a bucket that has object lock or versioning, a compromised host can't delete old copies. Turn it on if your
+  provider offers it.
+- `/metrics` reports `cataphract_offsite_last_success_timestamp` once the service has run, and the
+  `CataphractOffsiteCopyStale` alert fires after 50 hours without a good copy. The time is recorded by the daily backup
+  run, hence the margin.
+- CI runs the script against a local restic repository on every change: the copy restores byte for byte, the wrong
+  password reads nothing, and a corrupted copy fails the check.
+
+To restore from the off-host copy on a new host (with the same `.env`):
+
+1. `docker compose run --rm -v "$PWD/restore:/restore" --entrypoint restic offsite snapshots`, then
+   `... --entrypoint restic offsite restore latest --target /restore`.
+2. Check the dump: `cd restore/backups && sha256sum -c cataphract-<timestamp>.dump.sha256`.
+3. Restore it as in [Restore](#restore) step 2, or rehearse with `deploy/restore_drill.py --from-dump`.
+
+**Targets to agree before the beta** (proposed, not yet agreed): at most 24 hours of data lost (daily dumps, copied
+off-host within 6 hours), and service back within 4 hours of deciding to restore. Time the first restore from the
+off-host copy on staging and record it here (roadmap 4.2).
 
 ## Restore
 
