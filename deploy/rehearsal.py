@@ -80,9 +80,10 @@ def worker_loss(a: argparse.Namespace, base: str, key: str, dc: list) -> None:
     compose(dc, "up", "-d", "--no-deps", a.worker_service)
     took = wait_for(lambda: gate(base, key, sid).get("done", False), a.wait, 3)
     g = gate(base, key, sid)
-    if check("scan finished after the worker was lost", took is not None, f"still {g.get('status')} after {a.wait}s"):
-        check("scan completed on the replacement worker", g.get("status") == "completed",
-              f"{g.get('status')}: {smoke.fetch(f'{base}/api/scans/{sid}', key)[2][:300].decode('utf-8', 'replace')}")
+    if check("scan finished after the worker was lost", took is not None, "" if took is not None else f"still {g.get('status')} after {a.wait}s"):
+        ok = g.get("status") == "completed"
+        check("scan completed on the replacement worker", ok,
+              "" if ok else f"{g.get('status')}: {smoke.fetch(f'{base}/api/scans/{sid}', key)[2][:300].decode('utf-8', 'replace')}")
         print(f"     recovered and finished {time.time() - killed:.0f}s after the kill", flush=True)
 
 
@@ -100,12 +101,13 @@ def db_outage(a: argparse.Namespace, base: str, key: str, dc: list) -> None:
     compose(dc, "start", a.db_service)
     back = time.time()
     took = wait_for(lambda: smoke.fetch(base + "/api/auth/state")[0] == 200, 180)
-    if check("API recovered without a restart", took is not None, "not back after 180s"):
+    if check("API recovered without a restart", took is not None, "" if took is not None else "not back after 180s"):
         print(f"     API answering {took:.0f}s after the database came back", flush=True)
     sid = start_scan(base, key, a.target, a.profile)
     took = wait_for(lambda: gate(base, key, sid).get("done", False), a.wait, 3)
     g = gate(base, key, sid)
-    check("a new scan completes after the outage", took is not None and g.get("status") == "completed", f"{g.get('status')}")
+    ok = took is not None and g.get("status") == "completed"
+    check("a new scan completes after the outage", ok, "" if ok else f"{g.get('status')}")
     print(f"     scan {sid} finished {time.time() - back:.0f}s after the database came back", flush=True)
 
 

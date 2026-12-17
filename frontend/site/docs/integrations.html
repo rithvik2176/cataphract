@@ -31,9 +31,14 @@ integration marked <strong>not yet</strong> as beta: try it on a test account be
 <td>Not yet</td>
 </tr>
 <tr>
-<td>GitHub Action, GitLab CI template</td>
-<td>The same HTTP calls, against a running server</td>
-<td>Not yet in a real pipeline</td>
+<td>GitHub Action</td>
+<td>Run on a GitHub-hosted runner in this repository's CI, against the production compose stack: passed, blocked, timed out, cancelled, and a network outage mid-scan</td>
+<td>Yes, except pull-request comments</td>
+</tr>
+<tr>
+<td>GitLab CI template</td>
+<td>Its script in the Alpine image it names, on that same runner and stack</td>
+<td>Not yet on a GitLab runner</td>
 </tr>
 <tr>
 <td>AWS accounts</td>
@@ -142,6 +147,10 @@ reported earlier are not closed as fixed.</p>
 <li><code>done</code> is true once the scan finished (completed, failed or cancelled). Poll until then.</li>
 <li><code>passed</code> is true only if the scan <strong>completed</strong> and no confirmed or potential finding is at or above <code>fail_on</code>. A
   failed or cancelled scan never passes.</li>
+<li>The GitHub Action and the GitLab template ride out a brief outage. Reads are retried, and the job fails only after
+  Cataphract has been unreachable for about five minutes, or when the scan runs past its time limit. Starting a scan
+  is retried only when the request can't have reached Cataphract (no connection, or the proxy answering 502, 503 or
+  504), so a retry never starts a second scan.</li>
 </ul>
 <h3 id="github-actions">GitHub Actions</h3>
 <p>Copy <code>integrations/github-action/</code> into your repository (or reference it from a repository you control), store the key
