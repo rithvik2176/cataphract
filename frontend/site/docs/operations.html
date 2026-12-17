@@ -394,6 +394,50 @@ time it.</p>
 </tbody>
 </table>
 <p><code>/api/catalog</code> and <code>/api/auth/state</code> returned 429 after the anonymous limit of 120 per minute per IP, as designed. This is a development baseline, not a capacity plan. Repeat the test on production hardware with PostgreSQL before sizing.</p>
+<h2 id="load-and-fairness">Load and fairness</h2>
+<p><code>benchmarks/load/queue_fairness.py</code> floods the task queue from one organization while five others each submit one task,
+and drains it with simulated workers through the real claim and finish code. It fails if another organization waits
+longer than three task durations plus a second, or if the flooding organization ever has more than
+<code>CATAPHRACT_MAX_TASKS_PER_ORG</code> tasks running. CI runs it on PostgreSQL on every change.</p>
+<p>Development result (2026-12-17, local PostgreSQL 16, 8 workers, 200 tasks of 200 ms, cap 2):</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Most tasks of the flooding organization running at once</td>
+<td>8 (every worker)</td>
+<td>2</td>
+</tr>
+<tr>
+<td>Longest wait for another organization</td>
+<td>0.03 s</td>
+<td>0.01 s</td>
+</tr>
+<tr>
+<td>Throughput of the flooding organization</td>
+<td>16.8 tasks/s</td>
+<td>9.0 tasks/s (the cap allows 10)</td>
+</tr>
+<tr>
+<td>Claim time p50 / p95</td>
+<td>3.5 / 19.3 ms</td>
+<td>12.7 / 29.7 ms</td>
+</tr>
+</tbody>
+</table>
+<p>"Before" is the claim code up to PR 36: simultaneous claims each counted the running tasks before the others had
+committed, so the cap didn't hold. With 200 ms tasks the others still started at once, but with real scans that run
+for tens of minutes, one organization could fill every worker and make everyone else wait a whole scan. Claims now
+take turns under an advisory lock, which costs a few milliseconds per claim.</p>
+<p>This measures the queue, not scans. A scan's cost is Chromium, the target and the scanners: measure simultaneous scans
+per worker size on staging (<code>CATAPHRACT_WORKER_CONCURRENCY</code>, <code>WORKER_MEMORY</code>, <code>WORKER_CPUS</code>) and record the limits
+here (roadmap 4.5).</p>
 <h2 id="rotate-the-master-key">Rotate the master key</h2>
 <p><code>CATAPHRACT_MASTER_KEY</code> encrypts stored secrets: repository and provider tokens, alert URLs, monitor configs, MFA
 secrets and queued task payloads. Rotate it yearly, when someone with access leaves, or on suspected exposure. There is no
@@ -536,7 +580,7 @@ docker compose run --rm cataphract python -m app.delete_org org_1234abcd --confi
      read what was in it, so replace those secrets at their source too (repository tokens, alert URLs, MFA).</li>
 <li><strong>Abuse report against a target:</strong> look up <code>scan.start</code>, <code>agent.run_started</code> and <code>cloud.assessment_started</code> in the audit log. Each records the user, the attestation and the IP.</li>
 <li><strong>A customer can't sign in after SSO enforcement:</strong> owners keep password break-glass access by design.</li>
-</ul></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#deploy">Deploy</a><a class="l2" href="#network-separation">Network separation</a><a class="l2" href="#schema-migrations">Schema migrations</a><a class="l2" href="#back-up">Back up</a><a class="l2" href="#restore">Restore</a><a class="l2" href="#roll-back-an-upgrade">Roll back an upgrade</a><a class="l2" href="#scale">Scale</a><a class="l2" href="#load-test-baseline">Load-test baseline</a><a class="l2" href="#rotate-the-master-key">Rotate the master key</a><a class="l2" href="#data-retention">Data retention</a><a class="l2" href="#delete-an-organization">Delete an organization</a><a class="l2" href="#monitor">Monitor</a><a class="l2" href="#incidents">Incidents</a></aside></div></main>
+</ul></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#deploy">Deploy</a><a class="l2" href="#network-separation">Network separation</a><a class="l2" href="#schema-migrations">Schema migrations</a><a class="l2" href="#back-up">Back up</a><a class="l2" href="#restore">Restore</a><a class="l2" href="#roll-back-an-upgrade">Roll back an upgrade</a><a class="l2" href="#scale">Scale</a><a class="l2" href="#load-test-baseline">Load-test baseline</a><a class="l2" href="#load-and-fairness">Load and fairness</a><a class="l2" href="#rotate-the-master-key">Rotate the master key</a><a class="l2" href="#data-retention">Data retention</a><a class="l2" href="#delete-an-organization">Delete an organization</a><a class="l2" href="#monitor">Monitor</a><a class="l2" href="#incidents">Incidents</a></aside></div></main>
 <footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
 <p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
 <div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>

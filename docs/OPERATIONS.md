@@ -286,6 +286,31 @@ Measured 2026-11-30 against a single development worker (SQLite, Windows laptop)
 
 `/api/catalog` and `/api/auth/state` returned 429 after the anonymous limit of 120 per minute per IP, as designed. This is a development baseline, not a capacity plan. Repeat the test on production hardware with PostgreSQL before sizing.
 
+## Load and fairness
+
+`benchmarks/load/queue_fairness.py` floods the task queue from one organization while five others each submit one task,
+and drains it with simulated workers through the real claim and finish code. It fails if another organization waits
+longer than three task durations plus a second, or if the flooding organization ever has more than
+`CATAPHRACT_MAX_TASKS_PER_ORG` tasks running. CI runs it on PostgreSQL on every change.
+
+Development result (2026-12-17, local PostgreSQL 16, 8 workers, 200 tasks of 200 ms, cap 2):
+
+| | Before | After |
+|---|---|---|
+| Most tasks of the flooding organization running at once | 8 (every worker) | 2 |
+| Longest wait for another organization | 0.03 s | 0.01 s |
+| Throughput of the flooding organization | 16.8 tasks/s | 9.0 tasks/s (the cap allows 10) |
+| Claim time p50 / p95 | 3.5 / 19.3 ms | 12.7 / 29.7 ms |
+
+"Before" is the claim code up to PR 36: simultaneous claims each counted the running tasks before the others had
+committed, so the cap didn't hold. With 200 ms tasks the others still started at once, but with real scans that run
+for tens of minutes, one organization could fill every worker and make everyone else wait a whole scan. Claims now
+take turns under an advisory lock, which costs a few milliseconds per claim.
+
+This measures the queue, not scans. A scan's cost is Chromium, the target and the scanners: measure simultaneous scans
+per worker size on staging (`CATAPHRACT_WORKER_CONCURRENCY`, `WORKER_MEMORY`, `WORKER_CPUS`) and record the limits
+here (roadmap 4.5).
+
 ## Rotate the master key
 
 `CATAPHRACT_MASTER_KEY` encrypts stored secrets: repository and provider tokens, alert URLs, monitor configs, MFA

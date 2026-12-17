@@ -193,6 +193,47 @@ def test_claim_skips_organizations_at_their_cap_and_prefers_the_idle_one(monkeyp
     store.x("UPDATE tasks SET status='done' WHERE status IN ('queued','running')")
 
 
+def test_simultaneous_claims_respect_the_cap(monkeypatch):
+    """Eight workers claiming at the same moment must not put more than the cap of one organization's tasks into
+    "running" (they did on PostgreSQL before claims took turns: all eight)."""
+    import threading
+    monkeypatch.setattr(config, "MAX_TASKS_PER_ORG", 2)
+    store.init()
+    taskqueue.init()
+    store.x("UPDATE tasks SET status='done' WHERE status IN ('queued','running')")
+    org = new_org()
+    for i in range(40):
+        taskqueue.enqueue("noop", org, f"r{i}", {})
+    go, lock, state = threading.Barrier(8), threading.Lock(), {"now": 0, "peak": 0, "done": 0}
+
+    def worker():   # claim, work briefly, finish: claims overlap as running tasks finish, which is what broke the count
+        go.wait()
+        deadline = time.time() + 60
+        while state["done"] < 40 and time.time() < deadline:
+            t = taskqueue.claim()
+            if not t:
+                time.sleep(0.005)
+                continue
+            with lock:
+                state["now"] += 1
+                state["peak"] = max(state["peak"], state["now"])
+            time.sleep(0.02)
+            with lock:
+                state["now"] -= 1
+                state["done"] += 1
+            taskqueue.finish(t, "done")
+    threads = [threading.Thread(target=worker) for _ in range(8)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    try:
+        assert state["peak"] <= 2, f"{state['peak']} tasks of one organization ran at once; the cap is 2"
+        assert state["done"] == 40
+    finally:
+        store.x("UPDATE tasks SET status='done' WHERE status IN ('queued','running')")
+
+
 # ------------------------------------------------------------------ integration clients connect only to checked addresses
 def test_pinned_transport_refuses_internal_addresses():
     async def main():

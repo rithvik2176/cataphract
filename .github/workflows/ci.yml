@@ -108,6 +108,12 @@ jobs:
           git worktree add --detach "$RUNNER_TEMP/last-release" FETCH_HEAD
           (cd "$RUNNER_TEMP/last-release/backend" && python "$GITHUB_WORKSPACE/deploy/upgrade_check.py" seed "$RUNNER_TEMP/upgrade.json")
           (cd backend && python ../deploy/upgrade_check.py verify "$RUNNER_TEMP/upgrade.json")
+      # Roadmap 4.5: one organization floods the queue; the cap per organization must hold and the others must not wait.
+      - name: Queue load and fairness
+        env:
+          CATAPHRACT_DATABASE_URL: postgresql://cataphract:ci-only-password@127.0.0.1:5432/cataphract
+          CATAPHRACT_DATA_DIR: ${{ runner.temp }}/load-data
+        run: cd backend && python ../benchmarks/load/queue_fairness.py --workers 8 --burst 120 --task-ms 100
 
   # The CLI runs on developers' machines: test it on every OS and supported Python. Pull requests test Linux only;
   # Windows and macOS run on main, because their minutes cost two and ten times as much on a private repository. Its end-to-end tests against the
