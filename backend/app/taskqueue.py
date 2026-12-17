@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS leases (
   name TEXT PRIMARY KEY, holder TEXT NOT NULL, expires {FLOAT} NOT NULL)
 """
 HEARTBEAT_S = 10
+CLAIM_LOCK_ID = 0x43415451  # "CATQ": claims take turns under this advisory lock
 STALE_S = 60
 MAX_ATTEMPTS = 2
 WORKER_ID = f"{socket.gethostname()}:{os.getpid()}"
@@ -74,14 +75,19 @@ def claim(kinds=None) -> Optional[Dict]:
     d = db.database()
     me = f"{WORKER_ID}#{secrets.token_hex(4)}"
     # Fair queuing: skip organizations already at their running-task cap, and prefer the organization with the fewest
-    # running tasks, then the oldest task. (Two workers claiming at the same instant can exceed the cap by one.)
+    # running tasks, then the oldest task. The count is only true if no other claim is half done, so claims take turns:
+    # on PostgreSQL under a transaction-scoped advisory lock (each statement then sees every earlier claim), on SQLite
+    # because the single UPDATE is atomic. Without the lock, eight idle workers put eight tasks of one organization
+    # into "running" at once (benchmarks/load/queue_fairness.py).
     pick = f"""SELECT q.id FROM tasks q WHERE q.status='queued'
                AND (q.org_id IS NULL OR (SELECT COUNT(*) FROM tasks r WHERE r.status='running' AND r.org_id=q.org_id) < {int(config.MAX_TASKS_PER_ORG)})
                ORDER BY (SELECT COUNT(*) FROM tasks r WHERE r.status='running' AND r.org_id=q.org_id), q.created LIMIT 1"""
     if d.dialect == "postgres":
-        rows = d.query(f"""UPDATE tasks SET status='running', worker_id=?, started=?, heartbeat=?, attempts=attempts+1
-                          WHERE id = ({pick} FOR UPDATE SKIP LOCKED)
-                          RETURNING *""", (me, now, now))
+        with d.transaction():
+            d.query("SELECT pg_advisory_xact_lock(?)", (CLAIM_LOCK_ID,))
+            rows = d.query(f"""UPDATE tasks SET status='running', worker_id=?, started=?, heartbeat=?, attempts=attempts+1
+                              WHERE id = ({pick} FOR UPDATE SKIP LOCKED)
+                              RETURNING *""", (me, now, now))
     else:
         rows = d.query(f"""UPDATE tasks SET status='running', worker_id=?, started=?, heartbeat=?, attempts=attempts+1
                           WHERE id = ({pick}) AND status='queued'
