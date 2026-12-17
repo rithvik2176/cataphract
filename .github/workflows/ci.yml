@@ -299,13 +299,14 @@ jobs:
                fail-on: info, timeout-minutes: "10", sarif-file: fail.sarif, pr-comment: "false"}
       - name: "Gate: a network outage mid-scan doesn't fail the build"
         run: |
-          # Refuse connections from this runner to Caddy on localhost:18443 for 40 seconds, from 10 seconds after the scan below
-          # starts. Docker rewrites the destination to Caddy's container, so the rule matches the original destination.
-          # A request made during the window proves the block took effect.
-          R="-p tcp -m conntrack --ctorigdst 127.0.0.1 --ctorigdstport 18443 -j REJECT --reject-with tcp-reset"
-          ( sleep 10; sudo iptables -I OUTPUT $R; date -u +"outage from %T"
+          # Refuse connections from this runner to Caddy on localhost:18443, over IPv4 and IPv6 (localhost is ::1 first), for
+          # 40 seconds from 10 seconds after the scan below starts. The rules match the original destination, which Docker
+          # may rewrite. A request made during the window proves the block took effect.
+          R4="-p tcp -m conntrack --ctorigdst 127.0.0.1 --ctorigdstport 18443 -j REJECT --reject-with tcp-reset"
+          R6="-p tcp -m conntrack --ctorigdst ::1 --ctorigdstport 18443 -j REJECT --reject-with tcp-reset"
+          ( sleep 10; sudo iptables -I OUTPUT $R4; sudo ip6tables -I OUTPUT $R6; date -u +"outage from %T"
             sleep 5; rc=0; curl -s -o /dev/null --max-time 5 https://localhost:18443/ || rc=$?; echo "curl exit $rc"; [ "$rc" = 7 ] && echo "blocked: yes"
-            sleep 35; sudo iptables -D OUTPUT $R; date -u +"outage until %T" ) > "$RUNNER_TEMP/outage.log" 2>&1 &
+            sleep 35; sudo iptables -D OUTPUT $R4; sudo ip6tables -D OUTPUT $R6; date -u +"outage until %T" ) > "$RUNNER_TEMP/outage.log" 2>&1 &
       - name: "Gate: (run during the outage)"
         id: gate_outage
         uses: ./integrations/github-action
