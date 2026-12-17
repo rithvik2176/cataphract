@@ -41,7 +41,43 @@ master key, database password and test-mode provider keys); never point staging 
 5. Webhooks to register with providers:
    - Stripe: <code>https://&lt;domain&gt;/api/billing/stripe/webhook</code>;
    - Razorpay: <code>https://&lt;domain&gt;/api/billing/razorpay/webhook</code>.</p>
-<p>Events and plan IDs are listed in <code>PRODUCT_CATALOG.md</code> and <code>billing_razorpay.py</code>.</p>
+<p>Events and plan IDs are listed in <code>PRODUCT_CATALOG.md</code> and <code>billing_razorpay.py</code>.
+6. Create the operator account in the console straight away: until it exists, the first visitor to sign up becomes
+   the operator. Then check the deployment as described in <a href="#check-a-deployment">Check a deployment</a>.</p>
+<h2 id="check-a-deployment">Check a deployment</h2>
+<p>Run both halves after every deployment and upgrade. Each check prints <code>ok</code> or <code>FAIL</code>, and the exit code is 0 only if
+all passed. Create an organization API key under <strong>Settings → API keys</strong> and put it in <code>CATAPHRACT_SMOKE_KEY</code> in your
+shell (not on the command line). Without it, the API key and scan checks are skipped.</p>
+<ul>
+<li>From your own machine, through Caddy:
+  <code>python deploy/smoke.py --url https://&lt;domain&gt; --target https://&lt;a site you own&gt;/</code>.
+  It checks:</li>
+<li>HTTPS with a valid certificate, and plain HTTP redirecting to it;</li>
+<li>HSTS and the console's security headers;</li>
+<li>the health probes and <code>/metrics</code> answering 404 from outside;</li>
+<li>sign-up closed;</li>
+<li>the key works, and is refused outside the CI allow-list.</li>
+</ul>
+<p>With <code>--target</code>, it also runs one passive scan, which must complete and give JSON and SARIF reports. A passive scan
+  needs no domain verification.
+- On the host, from inside an API container:
+  <code>docker compose exec -T -e CATAPHRACT_SMOKE_KEY cataphract python - --internal --url http://127.0.0.1:8000 &lt; deploy/smoke.py</code>.
+  It checks that <code>/healthz</code> and <code>/readyz</code> report every check ok, that <code>/metrics</code> is refused to proxied requests, and
+  that at least one worker is live.</p>
+<h3 id="rehearse-failures-on-staging">Rehearse failures on staging</h3>
+<p><code>deploy/rehearsal.py</code> breaks the deployment on purpose and checks that it recovers. Run it on the staging host, next
+to <code>docker-compose.yml</code>, with the same key, and never against production:</p>
+<p><code>python deploy/rehearsal.py --url https://&lt;staging domain&gt; --target https://&lt;a site you own&gt;/</code></p>
+<ol>
+<li><strong>Worker lost mid-scan.</strong> It starts a scan, kills the worker container while the scan runs (as a crash or an
+   out-of-memory kill would), then starts it again. The scan must be picked up again after about a minute and
+   complete. The target needs enough pages that a scan lasts over a minute.</li>
+<li><strong>Database outage.</strong> It stops PostgreSQL for 20 seconds (<code>--outage</code>). The API must answer with an error rather
+   than hang, recover by itself once the database is back, and a new scan must complete.</li>
+</ol>
+<p>It prints how long each recovery took. Record the staging times here. CI runs both scripts on every change, against
+the compose stack behind Caddy with its local certificate authority (<code>--ca-file</code>) and a deliberately slow test site.
+Staging has not been rehearsed yet (roadmap 4.1).</p>
 <h3 id="which-node-holds-which-credentials">Which node holds which credentials</h3>
 <p><code>.env</code> is read by every node, so <code>docker-compose.yml</code> blanks what a role never uses. A node started another way logs a
 warning at startup when it holds a credential it doesn't need.</p>
@@ -580,7 +616,7 @@ docker compose run --rm cataphract python -m app.delete_org org_1234abcd --confi
      read what was in it, so replace those secrets at their source too (repository tokens, alert URLs, MFA).</li>
 <li><strong>Abuse report against a target:</strong> look up <code>scan.start</code>, <code>agent.run_started</code> and <code>cloud.assessment_started</code> in the audit log. Each records the user, the attestation and the IP.</li>
 <li><strong>A customer can't sign in after SSO enforcement:</strong> owners keep password break-glass access by design.</li>
-</ul></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#deploy">Deploy</a><a class="l2" href="#network-separation">Network separation</a><a class="l2" href="#schema-migrations">Schema migrations</a><a class="l2" href="#back-up">Back up</a><a class="l2" href="#restore">Restore</a><a class="l2" href="#roll-back-an-upgrade">Roll back an upgrade</a><a class="l2" href="#scale">Scale</a><a class="l2" href="#load-test-baseline">Load-test baseline</a><a class="l2" href="#load-and-fairness">Load and fairness</a><a class="l2" href="#rotate-the-master-key">Rotate the master key</a><a class="l2" href="#data-retention">Data retention</a><a class="l2" href="#delete-an-organization">Delete an organization</a><a class="l2" href="#monitor">Monitor</a><a class="l2" href="#incidents">Incidents</a></aside></div></main>
+</ul></article><aside class="doc-toc" aria-label="On this page"><p class="doc-label">On this page</p><a class="l2" href="#deploy">Deploy</a><a class="l2" href="#check-a-deployment">Check a deployment</a><a class="l2" href="#network-separation">Network separation</a><a class="l2" href="#schema-migrations">Schema migrations</a><a class="l2" href="#back-up">Back up</a><a class="l2" href="#restore">Restore</a><a class="l2" href="#roll-back-an-upgrade">Roll back an upgrade</a><a class="l2" href="#scale">Scale</a><a class="l2" href="#load-test-baseline">Load-test baseline</a><a class="l2" href="#load-and-fairness">Load and fairness</a><a class="l2" href="#rotate-the-master-key">Rotate the master key</a><a class="l2" href="#data-retention">Data retention</a><a class="l2" href="#delete-an-organization">Delete an organization</a><a class="l2" href="#monitor">Monitor</a><a class="l2" href="#incidents">Incidents</a></aside></div></main>
 <footer><div class="wrap"><div><a class="brand" href="/home" style="display:inline-flex"><img src="/static/brand/mark.svg" alt="">CATAPHRACT</a>
 <p style="margin-top:10px;max-width:320px">Discover vulnerabilities. Understand attack paths. Fix security issues. Verify remediation. Stay protected.</p></div>
 <div><h4>Product</h4><a href="/web-security">Web security</a><a href="/cloud-security">Cloud security</a><a href="/ai-security">AI security</a><a href="/pricing">Pricing</a></div>
