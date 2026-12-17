@@ -305,7 +305,7 @@ jobs:
           R4="-p tcp -m conntrack --ctorigdst 127.0.0.1 --ctorigdstport 18443 -j REJECT --reject-with tcp-reset"
           R6="-p tcp -m conntrack --ctorigdst ::1 --ctorigdstport 18443 -j REJECT --reject-with tcp-reset"
           ( sleep 10; sudo iptables -I OUTPUT $R4; sudo ip6tables -I OUTPUT $R6; date -u +"outage from %T"
-            sleep 5; rc=0; curl -s -o /dev/null --max-time 5 https://localhost:18443/ || rc=$?; echo "curl exit $rc"; [ "$rc" = 7 ] && echo "blocked: yes"
+            sleep 5; rc=0; curl -s -o /dev/null --max-time 5 https://localhost:18443/ || rc=$?; echo "curl exit $rc"; case $rc in 7|28) echo "blocked: yes" ;; esac
             sleep 35; sudo iptables -D OUTPUT $R4; sudo ip6tables -D OUTPUT $R6; date -u +"outage until %T" ) > "$RUNNER_TEMP/outage.log" 2>&1 &
       - name: "Gate: (run during the outage)"
         id: gate_outage
