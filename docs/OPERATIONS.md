@@ -456,3 +456,30 @@ docker compose run --rm cataphract python -m app.delete_org org_1234abcd --confi
      read what was in it, so replace those secrets at their source too (repository tokens, alert URLs, MFA).
 - **Abuse report against a target:** look up `scan.start`, `agent.run_started` and `cloud.assessment_started` in the audit log. Each records the user, the attestation and the IP.
 - **A customer can't sign in after SSO enforcement:** owners keep password break-glass access by design.
+- **Jobs wait and nothing runs** (`CataphractNoLiveWorker`, `CataphractQueueBacklog`):
+  1. `docker compose ps worker` and `docker compose logs --tail 100 worker`. A worker that keeps restarting prints the
+     setting it is missing at startup, or was killed for memory:
+     `docker inspect -f '{{.State.OOMKilled}}' $(docker compose ps -q worker)`.
+  2. Count the live workers and see the queue:
+     - `docker compose exec -T cataphract python - --internal --url http://127.0.0.1:8000 < deploy/smoke.py`;
+     - `docker compose exec db psql -U cataphract -d cataphract -c "SELECT kind, status, count(*), to_timestamp(min(created)) FROM tasks WHERE status IN ('queued', 'running') GROUP BY 1, 2"`.
+  3. Workers running but none live: they can't reach the database. Check the `data` network and `docker compose logs db`.
+  4. Workers live but busy: add more within the host's limits, with `docker compose up -d --scale worker=N`. One
+     organization waiting at its running-task cap while others run is the fairness rule working, not a fault.
+- **Tasks stuck running** (`CataphractStuckTasks`): a task whose worker stops heartbeating for 60 seconds is taken back
+  automatically, then run again once if its type allows. After that it fails as "worker lost" and its credits are
+  refunded. A scan past its time limit ends as timed out. If the alert lasts, no worker is alive to take the task
+  back: see the item above. If the same task keeps killing its worker, it fails after its second attempt. Then check
+  its target and the worker memory limit (`WORKER_MEMORY`).
+- **Database lost:**
+  1. `docker compose stop cataphract worker`, so that nothing writes while you decide.
+  2. If the data volume survived, find out why PostgreSQL won't start: `docker compose logs db`, then check the disk
+     (`CataphractDiskAlmostFull`).
+  3. Otherwise [restore](#restore) the newest dump from the `cataphract-backups` volume. If the host is gone too,
+     restore from the [off-host copy](#off-host-copy) onto a new host.
+  4. Work out the data lost: from the dump's timestamp to the failure. Tell the affected customers. Runs that were in
+     flight show as failed, and users start them again.
+  5. Run both halves of [Check a deployment](#check-a-deployment).
+
+None of these has been rehearsed on staging yet (roadmap 6.3). Practise each once, timed, starting from the alert, and
+record the times here.
