@@ -16,17 +16,38 @@ cataphract_gate:
     - |
       set -eu
       AUTH="Authorization: Bearer ${CATAPHRACT_API_KEY}"
+      # Reads are retried through brief network errors and restarts. Starting a scan is retried only when the request
+      # cannot have reached Cataphract: no connection, or the proxy answering 502/503/504.
+      GET="curl -fsS --max-time 30 --retry 4 --retry-all-errors --retry-delay 5"
       BODY=$(jq -n --arg t "$CATAPHRACT_TARGET" --arg p "$CATAPHRACT_PROFILE" '{target:$t, authorized:true, profile:$p}')
-      SCAN=$(curl -fsS -H "$AUTH" -H "Content-Type: application/json" -X POST "${CATAPHRACT_URL%/}/api/scans" -d "$BODY" | jq -r .id)
+      TRY=0
+      while :; do
+        TRY=$((TRY + 1)); RC=0
+        CODE=$(curl -sS --max-time 60 -o start.json -w '%{http_code}' -H "$AUTH" -H "Content-Type: application/json" \
+          -X POST "${CATAPHRACT_URL%/}/api/scans" -d "$BODY") || RC=$?
+        case "$RC:$CODE" in
+          0:201) break ;;
+          6:*|7:*|0:502|0:503|0:504) [ "$TRY" -ge 4 ] && { echo "Cataphract stayed unreachable; no scan was started"; exit 1; }
+                                     echo "Cataphract unreachable (curl $RC, HTTP $CODE), retrying"; sleep $((TRY * 10)) ;;
+          *) echo "Could not start the scan (curl $RC, HTTP $CODE): $(head -c 300 start.json 2>/dev/null)"; exit 1 ;;
+        esac
+      done
+      SCAN=$(jq -r .id start.json)
       echo "Cataphract scan $SCAN started for $CATAPHRACT_TARGET"
       END=$(( $(date +%s) + CATAPHRACT_TIMEOUT_MIN * 60 ))
+      MISSES=0
       while :; do
-        GATE=$(curl -fsS -H "$AUTH" "${CATAPHRACT_URL%/}/api/ci/scans/${SCAN}/gate?fail_on=${CATAPHRACT_FAIL_ON}")
-        [ "$(echo "$GATE" | jq -r .done)" = "true" ] && break
+        if GATE=$($GET -H "$AUTH" "${CATAPHRACT_URL%/}/api/ci/scans/${SCAN}/gate?fail_on=${CATAPHRACT_FAIL_ON}"); then
+          MISSES=0
+          [ "$(echo "$GATE" | jq -r .done)" = "true" ] && break
+        else
+          MISSES=$((MISSES + 1)); echo "Could not read the scan's progress ($MISSES in a row); still waiting"
+          [ "$MISSES" -ge 8 ] && { echo "Cataphract unreachable for over 5 minutes"; exit 1; }
+        fi
         [ "$(date +%s)" -ge "$END" ] && { echo "Scan did not finish in time"; exit 1; }
         sleep 15
       done
-      curl -fsS -H "$AUTH" "${CATAPHRACT_URL%/}/api/scans/${SCAN}/report.sarif" -o cataphract.sarif || true
+      $GET -H "$AUTH" "${CATAPHRACT_URL%/}/api/scans/${SCAN}/report.sarif" -o cataphract.sarif || true
       echo "$GATE" | jq -r '.blocking[] | "\(.severity): \(.title) \(.url // "")"'
       echo "$GATE" | jq -r '(.incomplete // [])[] | "Not completed: \(.part): \(.reason)"'
       [ "$(echo "$GATE" | jq -r .passed)" = "true" ]

@@ -9,7 +9,8 @@ integration marked **not yet** as beta: try it on a test account before you depe
 |---|---|---|
 | GitHub and GitLab repositories (clone, branches, pull requests) | Local git repositories and simulated APIs | Not yet |
 | GitHub Issues, Jira, Linear tickets | Simulated APIs | Not yet |
-| GitHub Action, GitLab CI template | The same HTTP calls, against a running server | Not yet in a real pipeline |
+| GitHub Action | Run on a GitHub-hosted runner in this repository's CI, against the production compose stack: passed, blocked, timed out, cancelled, and a network outage mid-scan | Yes, except pull-request comments |
+| GitLab CI template | Its script in the Alpine image it names, on that same runner and stack | Not yet on a GitLab runner |
 | AWS accounts | A simulated AWS (moto) | Not yet |
 | Slack, Discord, Teams and signed webhooks | Message format and delivery tests | Not yet |
 | E-mail (SMTP) | A local test mail server | Not yet with an e-mail provider |
@@ -64,6 +65,10 @@ Organization API keys let pipelines use Cataphract without a browser session. Cr
 - `done` is true once the scan finished (completed, failed or cancelled). Poll until then.
 - `passed` is true only if the scan **completed** and no confirmed or potential finding is at or above `fail_on`. A
   failed or cancelled scan never passes.
+- The GitHub Action and the GitLab template ride out a brief outage. Reads are retried, and the job fails only after
+  Cataphract has been unreachable for about five minutes, or when the scan runs past its time limit. Starting a scan
+  is retried only when the request can't have reached Cataphract (no connection, or the proxy answering 502, 503 or
+  504), so a retry never starts a second scan.
 
 ### GitHub Actions
 

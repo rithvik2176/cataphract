@@ -93,7 +93,7 @@ def as_json(body: bytes):
 
 
 # ------------------------------------------------------------------ outside, through the proxy
-def public_checks(base: str) -> None:
+def public_checks(base: str, http_url: str = "") -> None:
     parts = urlsplit(base)
 
     def tls():
@@ -104,7 +104,7 @@ def public_checks(base: str) -> None:
         check("HTTPS with a valid certificate", status == 200, f"GET / returned {status}")
 
     def redirect():
-        status, h, _ = fetch(f"http://{parts.netloc}/")
+        status, h, _ = fetch(http_url or f"http://{parts.hostname}/")
         loc = h.get("location", "")
         check("plain HTTP redirects to HTTPS", status in (301, 302, 307, 308) and loc.startswith("https://"),
               f"{status} {loc[:80]}")
@@ -227,6 +227,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--fail-on", default="critical", help="gate threshold reported for the scan (default critical)")
     ap.add_argument("--wait", type=int, default=900, help="seconds to wait for the scan (default 900)")
     ap.add_argument("--ca-file", default="", help="CA bundle to verify HTTPS with, for a private CA (default: system store)")
+    ap.add_argument("--http-url", default="", help="plain-HTTP address for the redirect check (default: port 80 of --url's host)")
     a = ap.parse_args(argv)
     if a.ca_file:
         trust(a.ca_file)
@@ -234,7 +235,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     key = os.environ.get("CATAPHRACT_SMOKE_KEY", "").strip()
     if a.target and not key:
         ap.error("--target needs an organization API key in CATAPHRACT_SMOKE_KEY")
-    (internal_checks if a.internal else public_checks)(base)
+    if a.internal:
+        internal_checks(base)
+    else:
+        public_checks(base, a.http_url)
     if key:
         key_checks(base, key, a.target, a.profile, a.wait, a.fail_on)
     else:
