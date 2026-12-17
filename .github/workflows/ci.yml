@@ -297,9 +297,13 @@ jobs:
                fail-on: info, timeout-minutes: "10", sarif-file: fail.sarif, pr-comment: "false"}
       - name: "Gate: a network outage mid-scan doesn't fail the build"
         run: |
-          # Refuse every connection to Caddy (on loopback only) for 40 seconds, starting once the scan below has started.
-          ( sleep 20; sudo iptables -I OUTPUT -o lo -p tcp --dport 443 -j REJECT --reject-with tcp-reset; sleep 40
-            sudo iptables -D OUTPUT -o lo -p tcp --dport 443 -j REJECT --reject-with tcp-reset ) > "$RUNNER_TEMP/outage.log" 2>&1 &
+          # Refuse connections from this runner to Caddy on localhost:443 for 40 seconds, from 10 seconds after the scan below
+          # starts. Docker rewrites the destination to Caddy's container, so the rule matches the original destination.
+          # A request made during the window proves the block took effect.
+          R="-p tcp -m conntrack --ctorigdst 127.0.0.1 --ctorigdstport 443 -j REJECT --reject-with tcp-reset"
+          ( sleep 10; sudo iptables -I OUTPUT $R; date -u +"outage from %T"
+            sleep 5; rc=0; curl -s -o /dev/null --max-time 5 https://localhost/ || rc=$?; echo "curl exit $rc"; [ "$rc" = 7 ] && echo "blocked: yes"
+            sleep 35; sudo iptables -D OUTPUT $R; date -u +"outage until %T" ) > "$RUNNER_TEMP/outage.log" 2>&1 &
       - name: "Gate: (run during the outage)"
         id: gate_outage
         uses: ./integrations/github-action
@@ -351,6 +355,7 @@ jobs:
           [ "$PASS" = success/true ] || { echo "::error::the passing gate didn't pass"; ok=0; }
           [ "$FAIL" = failure/false ] || { echo "::error::findings at the threshold didn't fail the gate"; ok=0; }
           [ "$OUTAGE" = success/true ] || { echo "::error::a network outage failed the gate"; ok=0; }
+          grep -q "blocked: yes" "$RUNNER_TEMP/outage.log" || { echo "::error::the outage never blocked anything"; ok=0; }
           [ "$TIMEOUT" = failure/ ] || { echo "::error::the timeout didn't fail the gate"; ok=0; }
           [ "$CANCEL" = failure/false ] && grep -q "cancel $CANCEL_ID True" "$RUNNER_TEMP/cancel.log" || { echo "::error::the cancelled scan didn't fail the gate"; ok=0; }
           for f in pass fail outage; do jq -e '.runs' "$f.sarif" > /dev/null || { echo "::error::$f.sarif is not SARIF"; ok=0; }; done
