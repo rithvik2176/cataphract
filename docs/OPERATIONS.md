@@ -36,6 +36,47 @@ master key, database password and test-mode provider keys); never point staging 
    - Razorpay: `https://<domain>/api/billing/razorpay/webhook`.
 
    Events and plan IDs are listed in `PRODUCT_CATALOG.md` and `billing_razorpay.py`.
+6. Create the operator account in the console straight away: until it exists, the first visitor to sign up becomes
+   the operator. Then check the deployment as described in [Check a deployment](#check-a-deployment).
+
+## Check a deployment
+
+Run both halves after every deployment and upgrade. Each check prints `ok` or `FAIL`, and the exit code is 0 only if
+all passed. Create an organization API key under **Settings → API keys** and put it in `CATAPHRACT_SMOKE_KEY` in your
+shell (not on the command line). Without it, the API key and scan checks are skipped.
+
+- From your own machine, through Caddy:
+  `python deploy/smoke.py --url https://<domain> --target https://<a site you own>/`.
+  It checks:
+  - HTTPS with a valid certificate, and plain HTTP redirecting to it;
+  - HSTS and the console's security headers;
+  - the health probes and `/metrics` answering 404 from outside;
+  - sign-up closed;
+  - the key works, and is refused outside the CI allow-list.
+
+  With `--target`, it also runs one passive scan, which must complete and give JSON and SARIF reports. A passive scan
+  needs no domain verification.
+- On the host, from inside an API container:
+  `docker compose exec -T -e CATAPHRACT_SMOKE_KEY cataphract python - --internal --url http://127.0.0.1:8000 < deploy/smoke.py`.
+  It checks that `/healthz` and `/readyz` report every check ok, that `/metrics` is refused to proxied requests, and
+  that at least one worker is live.
+
+### Rehearse failures on staging
+
+`deploy/rehearsal.py` breaks the deployment on purpose and checks that it recovers. Run it on the staging host, next
+to `docker-compose.yml`, with the same key, and never against production:
+
+`python deploy/rehearsal.py --url https://<staging domain> --target https://<a site you own>/`
+
+1. **Worker lost mid-scan.** It starts a scan, kills the worker container while the scan runs (as a crash or an
+   out-of-memory kill would), then starts it again. The scan must be picked up again after about a minute and
+   complete. The target needs enough pages that a scan lasts over a minute.
+2. **Database outage.** It stops PostgreSQL for 20 seconds (`--outage`). The API must answer with an error rather
+   than hang, recover by itself once the database is back, and a new scan must complete.
+
+It prints how long each recovery took. Record the staging times here. CI runs both scripts on every change, against
+the compose stack behind Caddy with its local certificate authority (`--ca-file`) and a deliberately slow test site.
+Staging has not been rehearsed yet (roadmap 4.1).
 
 ### Which node holds which credentials
 

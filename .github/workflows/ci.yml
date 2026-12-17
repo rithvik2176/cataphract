@@ -212,6 +212,50 @@ jobs:
           sudo deploy/egress-firewall.sh apply   # applying twice leaves one copy of each rule
           [ "$(sudo iptables -S DOCKER-USER | grep -c CATAPHRACT-EGRESS)" = 1 ] && [ "$(sudo iptables -S INPUT | grep -c CATAPHRACT-EGRESS-HOST)" = 1 ] || fail
           $C down -v; rm .env
+      # Roadmap 4.1: the compose stack behind Caddy (its own local CA for https://localhost), checked the way staging will
+      # be: deploy/smoke.py from outside and from inside an API container, then deploy/rehearsal.py kills the worker
+      # mid-scan and stops the database. The override is for CI only: development mode and private targets, so the worker
+      # may scan a slow site on its own network. Production refuses both.
+      - name: Staging rehearsal (smoke check, worker lost mid-scan, database outage)
+        run: |
+          set -u
+          sudo deploy/egress-firewall.sh remove   # left on by the previous step; this step tests the app, not the filter
+          KEY=$(python3 -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())")
+          PW=$(python3 -c "import secrets;print(secrets.token_urlsafe(24))")
+          sed -e "s|^CATAPHRACT_DOMAIN=.*|CATAPHRACT_DOMAIN=localhost|" -e "s|^CATAPHRACT_MASTER_KEY=.*|CATAPHRACT_MASTER_KEY=$KEY|" \
+              -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$PW|" .env.example > .env
+          O=$RUNNER_TEMP/rehearsal.yml
+          cat > "$O" <<EOF
+          services:
+            cataphract:
+              environment: {CATAPHRACT_ENV: development, CATAPHRACT_ALLOW_PRIVATE: "1"}
+              networks: [edge, data, egress, lab]
+            worker:
+              environment: {CATAPHRACT_ENV: development, CATAPHRACT_ALLOW_PRIVATE: "1"}
+              networks: [data, egress, lab]
+            lab:
+              image: cataphract:api
+              entrypoint: [python, /slow_site.py, --port, "8080", --pages, "40", --delay, "1.5"]
+              volumes: ["$GITHUB_WORKSPACE/benchmarks/load/slow_site.py:/slow_site.py:ro"]
+              networks: [lab]
+          networks:
+            lab: {}
+          EOF
+          C="docker compose -p rehearsal -f docker-compose.yml -f $O"
+          fail() { $C ps -a; $C logs --tail 80; exit 1; }
+          $C up -d --no-build caddy cataphract worker lab || fail
+          CA=$RUNNER_TEMP/caddy-root.crt
+          for i in $(seq 1 30); do curl -sk -o /dev/null https://localhost/ && $C cp caddy:/data/caddy/pki/authorities/local/root.crt "$CA" 2>/dev/null && break; sleep 2; done
+          [ -s "$CA" ] || fail
+          SMOKE_KEY=$($C exec -T cataphract python - < deploy/ci_bootstrap.py) || fail
+          echo "::add-mask::$SMOKE_KEY"
+          export CATAPHRACT_SMOKE_KEY=$SMOKE_KEY
+          echo "--- smoke check from outside, through Caddy"
+          python3 deploy/smoke.py --url https://localhost --ca-file "$CA" --target http://lab:8080/ --wait 600 || fail
+          echo "--- smoke check from inside the API container"
+          $C exec -T -e CATAPHRACT_SMOKE_KEY cataphract python - --internal --url http://127.0.0.1:8000 < deploy/smoke.py || fail
+          python3 deploy/rehearsal.py --url https://localhost --ca-file "$CA" --target http://lab:8080/ --compose "$C" || fail
+          $C down -v; rm .env
       # Roadmap 4.2: deploy/offsite.sh against a local restic repository. The copy restores byte for byte, the wrong
       # password reads nothing, and a corrupted copy is rejected.
       - name: Off-host backup copy (restic)
