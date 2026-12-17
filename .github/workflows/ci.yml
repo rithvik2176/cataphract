@@ -136,7 +136,7 @@ jobs:
         run: |
           pip install --require-hashes -r cli/requirements.lock
           pip install --no-deps ./packages/engine ./cli
-          pip install pytest==8.4.2
+          pip install pytest==9.2.0
           pip check
       - name: Engine and CLI unit tests (local scans, pre-commit hook, git hardening)
         run: python -m pytest -q -p no:cacheprovider packages/engine/tests cli/tests
