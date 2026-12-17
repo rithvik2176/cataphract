@@ -464,7 +464,8 @@ def test_every_workflow_action_is_pinned_to_a_commit():
     import re
     root = Path(__file__).resolve().parents[2] / ".github" / "workflows"
     used = [(f.name, u) for f in root.glob("*.yml") for u in re.findall(r"uses:\s*(\S+)", f.read_text(encoding="utf-8"))]
-    assert used and [x for x in used if not re.search(r"@[0-9a-f]{40}$", x[1])] == []
+    # ./path is an action in this repository: it always runs from the commit being tested, so there is nothing to pin.
+    assert used and [x for x in used if not x[1].startswith("./") and not re.search(r"@[0-9a-f]{40}$", x[1])] == []
 
 
 def test_cli_and_engine_release_together():
