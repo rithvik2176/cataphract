@@ -230,7 +230,7 @@ changes are numbered migrations in <code>backend/app/migrations.py</code>, appli
 <tbody>
 <tr>
 <td>PostgreSQL</td>
-<td>The <code>backup</code> service (<code>deploy/backup.sh</code>): a daily <code>pg_dump</code>, checked with <code>pg_restore --list</code>, written with a SHA-256 file to the <code>cataphract-backups</code> volume and pruned after <code>BACKUP_KEEP_DAYS</code> (default 30; the newest dump is never pruned). One-off: <code>docker compose run --rm -e BACKUP_ONCE=1 backup</code>. <strong>Copy the volume off-host, encrypted</strong> (restic, borg, rclone crypt, cloud snapshots): dumps hold tenant data in clear.</td>
+<td>The <code>backup</code> service (<code>deploy/backup.sh</code>): a daily <code>pg_dump</code>, checked with <code>pg_restore --list</code>, written with a SHA-256 file to the <code>cataphract-backups</code> volume and pruned after <code>BACKUP_KEEP_DAYS</code> (default 30; the newest dump is never pruned). One-off: <code>docker compose run --rm -e BACKUP_ONCE=1 backup</code>. <strong>Copy the volume off-host, encrypted</strong>, with the <code>offsite</code> service below: dumps hold tenant data in clear.</td>
 <td>All tenants' data, the subscriptions and the audit log</td>
 </tr>
 <tr>
@@ -245,6 +245,41 @@ changes are numbered migrations in <code>backend/app/migrations.py</code>, appli
 </tr>
 </tbody>
 </table>
+<h3 id="off-host-copy">Off-host copy</h3>
+<p>The optional <code>offsite</code> service (<code>deploy/offsite.sh</code>) copies the backups volume to storage you choose with
+<a href="https://restic.net">restic</a>: S3 or any S3-compatible store, Backblaze B2, SFTP and others. restic encrypts and
+authenticates everything on this host, so the provider holds only ciphertext. Set it up in <code>.env</code>:</p>
+<pre><code>COMPOSE_PROFILES=offsite
+RESTIC_REPOSITORY=s3:https://s3.eu-west-1.amazonaws.com/your-bucket/cataphract
+RESTIC_PASSWORD=&lt;long random value: keep a copy in your secret manager&gt;
+OFFSITE_AWS_ACCESS_KEY_ID=...        # write access to that bucket only, not the app's AWS key
+OFFSITE_AWS_SECRET_ACCESS_KEY=...
+</code></pre>
+<ul>
+<li>Every 6 hours (<code>OFFSITE_INTERVAL_HOURS</code>) it uploads what is new, keeps 30 days of snapshots (<code>OFFSITE_KEEP_DAYS</code>),
+  prunes the rest and reads back a random 5% of the stored data, which fails on any pack that doesn't decrypt or
+  match its hash.</li>
+<li>Losing <code>RESTIC_PASSWORD</code> makes the copy unreadable. Losing the host must not lose it, so store it elsewhere too.</li>
+<li>For a store on a private address (a NAS, a self-hosted MinIO), add it to <code>CATAPHRACT_EGRESS_ALLOW</code> (see
+  <a href="#network-separation">Network separation</a>).</li>
+<li>With a bucket that has object lock or versioning, a compromised host can't delete old copies. Turn it on if your
+  provider offers it.</li>
+<li><code>/metrics</code> reports <code>cataphract_offsite_last_success_timestamp</code> once the service has run, and the
+  <code>CataphractOffsiteCopyStale</code> alert fires after 50 hours without a good copy. The time is recorded by the daily backup
+  run, hence the margin.</li>
+<li>CI runs the script against a local restic repository on every change: the copy restores byte for byte, the wrong
+  password reads nothing, and a corrupted copy fails the check.</li>
+</ul>
+<p>To restore from the off-host copy on a new host (with the same <code>.env</code>):</p>
+<ol>
+<li><code>docker compose run --rm -v "$PWD/restore:/restore" --entrypoint restic offsite snapshots</code>, then
+   <code>... --entrypoint restic offsite restore latest --target /restore</code>.</li>
+<li>Check the dump: <code>cd restore/backups &amp;&amp; sha256sum -c cataphract-&lt;timestamp&gt;.dump.sha256</code>.</li>
+<li>Restore it as in <a href="#restore">Restore</a> step 2, or rehearse with <code>deploy/restore_drill.py --from-dump</code>.</li>
+</ol>
+<p><strong>Targets to agree before the beta</strong> (proposed, not yet agreed): at most 24 hours of data lost (daily dumps, copied
+off-host within 6 hours), and service back within 4 hours of deciding to restore. Time the first restore from the
+off-host copy on staging and record it here (roadmap 4.2).</p>
 <h2 id="restore">Restore</h2>
 <ol>
 <li>Provision the same version with the <strong>same</strong> <code>CATAPHRACT_MASTER_KEY</code>.</li>

@@ -182,6 +182,29 @@ services:
     restart: unless-stopped
     networks: [data]
 
+  offsite:
+    # Optional (COMPOSE_PROFILES=offsite): an encrypted copy of the backups volume in storage you choose, made with
+    # restic (deploy/offsite.sh). It reads the dumps, never the database.
+    image: restic/restic:0.17.3
+    profiles: [offsite]
+    entrypoint: ["sh", "/offsite.sh"]
+    mem_limit: ${OFFSITE_MEMORY:-512m}
+    cpus: ${OFFSITE_CPUS:-0.5}
+    pids_limit: 64
+    environment:
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-}
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
+      # Separate from the app's AWS credentials: give these write access to the backup bucket only.
+      AWS_ACCESS_KEY_ID: ${OFFSITE_AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${OFFSITE_AWS_SECRET_ACCESS_KEY:-}
+      OFFSITE_INTERVAL_HOURS: ${OFFSITE_INTERVAL_HOURS:-6}
+      OFFSITE_KEEP_DAYS: ${OFFSITE_KEEP_DAYS:-30}
+    volumes:
+      - ./deploy/offsite.sh:/offsite.sh:ro
+      - cataphract-backups:/backups
+    restart: unless-stopped
+    networks: [egress]
+
   caddy:
     image: caddy:2.8.4
     mem_limit: ${CADDY_MEMORY:-256m}

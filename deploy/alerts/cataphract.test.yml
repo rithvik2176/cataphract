@@ -59,8 +59,13 @@ tests:
   - interval: 1h        # backups: daily, then they stop
     input_series:
       - {series: 'cataphract_database_up{instance="api-1"}', values: "1x60"}
+      - {series: 'cataphract_offsite_last_success_timestamp{instance="api-1"}', values: "0x60"}
       - {series: 'cataphract_backup_last_success_timestamp{instance="api-1"}', values: "0 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600 3600"}
     alert_rule_test:
+      - {eval_time: 40h, alertname: CataphractOffsiteCopyStale, exp_alerts: []}
+      - eval_time: 52h
+        alertname: CataphractOffsiteCopyStale
+        exp_alerts: [{exp_labels: {severity: page}, exp_annotations: {summary: "No good off-host copy of the backups for more than 50 hours."}}]
       - {eval_time: 20h, alertname: CataphractBackupStale, exp_alerts: []}
       - {eval_time: 20h, alertname: CataphractBackupNeverRecorded, exp_alerts: []}
       - eval_time: 28h

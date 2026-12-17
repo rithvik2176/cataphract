@@ -59,6 +59,13 @@ groups:
         labels: {severity: page}
         annotations: {summary: "No backup has been recorded since monitoring started."}
 
+      # Recorded by the backup service once a day, so allow a day on top of the copy's own 26 hours. Only when the
+      # optional offsite service has ever run.
+      - alert: CataphractOffsiteCopyStale
+        expr: time() - max(cataphract_offsite_last_success_timestamp) > 50 * 3600
+        labels: {severity: page}
+        annotations: {summary: "No good off-host copy of the backups for more than 50 hours."}
+
       - alert: CataphractDiskAlmostFull
         expr: min(cataphract_data_disk_free_ratio) < 0.10
         for: 10m

@@ -85,7 +85,7 @@ def test_a_quick_scan_completes():
 def test_every_compose_service_has_limits():
     text = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     services = re.split(r"\n  (?=\w[\w-]*:\n)", text.split("\nservices:")[1].split("\nvolumes:")[0])[1:]
-    assert len(services) == 7   # migrate, pre-migrate-backup, cataphract, worker, db, backup, caddy
+    assert len(services) == 8   # migrate, pre-migrate-backup, cataphract, worker, db, backup, offsite, caddy
     for s in services:
         for key in ("mem_limit", "cpus", "pids_limit"):
             assert re.search(rf"^    {key}: ", s, re.M), f"{s.split(':')[0]} has no {key}"
@@ -99,6 +99,7 @@ def test_compose_networks_keep_workers_and_the_database_apart():
     assert nets["db"] == {"data"} and nets["backup"] == {"data"} and nets["migrate"] == {"data"}
     assert nets["worker"] == {"data", "egress"} and nets["cataphract"] == {"edge", "data", "egress"}
     assert nets["caddy"] == {"public", "edge"}
+    assert nets["offsite"] == {"egress"} and c["services"]["offsite"]["profiles"] == ["offsite"]   # never the database
     assert [n for n, s in nets.items() if "public" in s] == ["caddy"]
     n = c["networks"]
     assert n["data"]["internal"] and n["edge"]["internal"] and not (n["egress"] or {}).get("internal")

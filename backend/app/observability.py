@@ -208,12 +208,14 @@ def _ops_gauges(d) -> list:
            "# HELP cataphract_tasks_stuck Running tasks with no heartbeat for 5 minutes, or past the scan time limit.",
            "# TYPE cataphract_tasks_stuck gauge", f"cataphract_tasks_stuck {stuck}"]
     try:
-        r = d.query("SELECT ts FROM ops_events WHERE name='backup'")
-        if r:
-            out += ["# HELP cataphract_backup_last_success_timestamp When the backup service last wrote a dump it could read.",
-                    "# TYPE cataphract_backup_last_success_timestamp gauge", f"cataphract_backup_last_success_timestamp {r[0]['ts']:.0f}"]
+        seen = {r["name"]: r["ts"] for r in d.query("SELECT name, ts FROM ops_events WHERE name IN ('backup', 'offsite')")}
     except Exception:   # before migration 18
-        pass
+        seen = {}
+    for name, what in (("backup", "the backup service last wrote a dump it could read"),
+                       ("offsite", "the offsite service last copied the backups off the host and read a sample back")):
+        if name in seen:
+            out += [f"# HELP cataphract_{name}_last_success_timestamp When {what}.",
+                    f"# TYPE cataphract_{name}_last_success_timestamp gauge", f"cataphract_{name}_last_success_timestamp {seen[name]:.0f}"]
     try:
         u = shutil.disk_usage(config.DATA_DIR)
         out += ["# HELP cataphract_data_disk_free_ratio Free space on the data volume (repository clones, uploads).",
