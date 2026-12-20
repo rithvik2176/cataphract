@@ -45,6 +45,7 @@ def retest_config(doc: Dict, finding: Dict):
     from .models import ScanConfig
     cfg = dict(doc.get("config") or {})
     cfg.pop("custom_headers", None)
+    cfg.pop("login", None)   # its password is redacted in stored configs
     # Stored configs are redacted: identity headers read "[redacted]". Never replay them.
     cfg.pop("identities", None)
     if str(finding.get("check_id", "")).startswith("SIM-"):

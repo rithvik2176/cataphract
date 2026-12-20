@@ -14,6 +14,7 @@ SSRF defences
 from __future__ import annotations
 
 import asyncio
+import http.cookiejar
 import ipaddress
 import socket
 import time
@@ -297,14 +298,20 @@ class SafeClient:
         self.max = cfg.max_requests
         self._dns: Dict[Tuple[str, int], List[str]] = {}
         self.cookies: Dict[str, str] = {}
+        # Session headers set by a recorded sign-in (login.Session), e.g. a bearer token; sent like custom_headers.
+        self.auth_headers: Dict[str, str] = {}
+        self.session = None   # login.Session: signs in again when a response shows the session ended
         self.cookie_log: List[Tuple[str, str]] = []
         self.on_response = on_response
         self._next = 0.0
         self._lock = asyncio.Lock()
+        # httpx keeps a cookie jar of its own and resends what it stored, even on requests that ask for no cookies (checks
+        # comparing with and without the session). self.cookies is the only jar: httpx's stores nothing.
         self.http = httpx.AsyncClient(
             verify=False, timeout=cfg.timeout_s, follow_redirects=False,
             limits=httpx.Limits(max_connections=cfg.concurrency * 2, max_keepalive_connections=cfg.concurrency),
         )
+        self.http.cookies.jar.set_policy(http.cookiejar.DefaultCookiePolicy(allowed_domains=[]))
 
     async def close(self):
         await self.http.aclose()
@@ -348,7 +355,24 @@ class SafeClient:
     async def request(self, method: str, url: str, *, headers: Optional[Dict[str, str]] = None,
                       content: Optional[bytes | str] = None, follow_redirects: bool = True,
                       max_redirects: int = 5, max_body: int = 2_000_000,
-                      send_cookies: bool = True) -> Resp:
+                      send_cookies: bool = True, _login: bool = False) -> Resp:
+        """One request (following redirects). With a recorded sign-in attached, a response that shows the session ended
+        signs the client in again and the request is sent once more; `_login` marks the sign-in's own requests."""
+        s = self.session
+        seen = s.generation if s else 0
+        kw = dict(headers=headers, content=content, follow_redirects=follow_redirects, max_redirects=max_redirects,
+                  max_body=max_body, send_cookies=send_cookies)
+        resp = await self._request(method, url, **kw)
+        if s is not None and not _login and s.carries_session(headers, send_cookies):
+            why = s.signed_out(resp)
+            if why and await s.recover(seen, resp.url, why):
+                resp = await self._request(method, url, **kw)
+        return resp
+
+    async def _request(self, method: str, url: str, *, headers: Optional[Dict[str, str]] = None,
+                       content: Optional[bytes | str] = None, follow_redirects: bool = True,
+                       max_redirects: int = 5, max_body: int = 2_000_000,
+                       send_cookies: bool = True) -> Resp:
         history: List[Tuple[int, str]] = []
         cur, m, body = url, method.upper(), content
         if isinstance(body, str):
@@ -377,6 +401,7 @@ class SafeClient:
             own = self.credentialed(scheme, host, port)
             if own:  # the customer's session and the caller's headers stay on the scanned origin
                 h.update(self.cfg.custom_headers)
+                h.update(self.auth_headers)
                 if headers:
                     h.update(headers)
                     # None removes a header (e.g. the session header, to compare a request without credentials)

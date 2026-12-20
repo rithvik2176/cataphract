@@ -296,6 +296,20 @@ Access: `member` or above · **API key** allowed · Success: 201
 | `config.identities[].name` | `str` | **required** |
 | `config.identities[].role` | `str` | `'user'` |
 | `config.identities[].headers` | `Dict[str, str]` | `{}` |
+| `config.login` | `Optional[LoginRecipe]` | `None` |
+| `config.login[].mode` | `str` | `'form'` |
+| `config.login[].url` | `str` | **required** |
+| `config.login[].username` | `str` | **required** |
+| `config.login[].password` | `str` | **required** |
+| `config.login[].username_field` | `Optional[str]` | `None` |
+| `config.login[].password_field` | `Optional[str]` | `None` |
+| `config.login[].extra_fields` | `Dict[str, str]` | `{}` |
+| `config.login[].check_text` | `str` | **required** |
+| `config.login[].check_url` | `Optional[str]` | `None` |
+| `config.login[].logged_out_text` | `Optional[str]` | `None` |
+| `config.login[].token_path` | `Optional[str]` | `None` |
+| `config.login[].token_header` | `str` | `'Authorization'` |
+| `config.login[].token_prefix` | `str` | `'Bearer '` |
 | `config.api` | `Optional[ApiOptions]` | `None` |
 | `config.api[].spec_url` | `Optional[str]` | `None` |
 | `config.api[].spec_text` | `Optional[str]` | `None` |
@@ -901,6 +915,20 @@ Access: `admin` or above · Success: 201
 | `config.identities[].name` | `str` | **required** |
 | `config.identities[].role` | `str` | `'user'` |
 | `config.identities[].headers` | `Dict[str, str]` | `{}` |
+| `config.login` | `Optional[LoginRecipe]` | `None` |
+| `config.login[].mode` | `str` | `'form'` |
+| `config.login[].url` | `str` | **required** |
+| `config.login[].username` | `str` | **required** |
+| `config.login[].password` | `str` | **required** |
+| `config.login[].username_field` | `Optional[str]` | `None` |
+| `config.login[].password_field` | `Optional[str]` | `None` |
+| `config.login[].extra_fields` | `Dict[str, str]` | `{}` |
+| `config.login[].check_text` | `str` | **required** |
+| `config.login[].check_url` | `Optional[str]` | `None` |
+| `config.login[].logged_out_text` | `Optional[str]` | `None` |
+| `config.login[].token_path` | `Optional[str]` | `None` |
+| `config.login[].token_header` | `str` | `'Authorization'` |
+| `config.login[].token_prefix` | `str` | `'Bearer '` |
 | `config.api` | `Optional[ApiOptions]` | `None` |
 | `config.api[].spec_url` | `Optional[str]` | `None` |
 | `config.api[].spec_text` | `Optional[str]` | `None` |

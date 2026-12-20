@@ -115,7 +115,7 @@ class Simulation:
             ctx.log("Attack simulation skipped: the scan's request budget is spent; built the surface model only.", "warn")
         else:
             from .recon import discover_ownership
-            cfg_headers = dict(getattr(ctx.cfg, "custom_headers", {}) or {})
+            cfg_headers = ctx.session_headers() if hasattr(ctx, "session_headers") else dict(getattr(ctx.cfg, "custom_headers", {}) or {})
             planner = None
             try:
                 used = await discover_ownership(ctx, model, cfg_headers, budget // 3)

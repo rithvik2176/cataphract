@@ -199,9 +199,22 @@ class ScanContext:
                 return True
         return False
 
-    async def probe(self, path: str, validator: Optional[Callable[[Resp], bool]] = None) -> Tuple[str, Optional[Resp]]:
-        """Return (state, resp) where state is confirmed|likely|protected|absent."""
-        r = await self.get(self.url(path), follow_redirects=False, max_body=300_000)
+    def session_headers(self) -> Dict[str, str]:
+        """The scan's session headers: pasted ones (custom_headers) plus a recorded sign-in's token (login.py)."""
+        return {**(getattr(self.cfg, "custom_headers", None) or {}), **(getattr(self.client, "auth_headers", None) or {})}
+
+    def anonymous(self) -> Dict:
+        """Request options that leave the scan's session out (pasted headers, a recorded sign-in's token and cookies),
+        for checks that report something as reachable "without authentication". Empty for scans without a session."""
+        keys = self.session_headers()
+        if not keys and not getattr(self.cfg, "login", None):
+            return {}
+        return {"send_cookies": False, "headers": {k: None for k in keys}}
+
+    async def probe(self, path: str, validator: Optional[Callable[[Resp], bool]] = None,
+                    anonymous: bool = False) -> Tuple[str, Optional[Resp]]:
+        """Return (state, resp) where state is confirmed|likely|protected|absent. `anonymous` sends no session."""
+        r = await self.get(self.url(path), follow_redirects=False, max_body=300_000, **(self.anonymous() if anonymous else {}))
         if r is None:
             return "absent", None
         if r.status in (401, 403):

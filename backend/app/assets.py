@@ -214,16 +214,17 @@ def web_profile(cfg, requested: Optional[str], org_id: str) -> str:
     if requested and requested not in ("basic", "advanced", "authenticated"):
         raise HTTPException(400, "profile must be basic, advanced or authenticated (autonomous runs from a finished scan)")
     if requested is None:
-        if cfg.custom_headers:
+        if cfg.has_session:
             requested = "authenticated"
         else:
             # Free includes Advanced only as an opt-in (its credits cover about one a month), so it defaults to Basic.
             ent = entitlements.entitlements(org_id)
             requested = ("advanced" if "web.active_scan" in ent["capabilities"] and ent["divisions"]["web"]["tier"] != "free"
                          else "basic")
-    if requested == "authenticated" and not cfg.custom_headers:
-        raise HTTPException(400, "The authenticated profile needs a test session (cookie or authorization header)")
-    if requested != "authenticated" and cfg.custom_headers:
+    if requested == "authenticated" and not cfg.has_session:
+        raise HTTPException(400, "The authenticated profile needs a test session (cookie or authorization header) "
+                                 "or sign-in details (config.login)")
+    if requested != "authenticated" and cfg.has_session:
         requested = "authenticated"  # credentials supplied means an authenticated assessment, whatever was asked
     if requested == "basic":
         object.__setattr__(cfg, "modules", [m for m in cfg.modules if m in PASSIVE_MODULES] or list(PASSIVE_MODULES))

@@ -85,6 +85,13 @@ def rsa_jwk_to_pem(jwk: Dict) -> Optional[bytes]:
         return None
 
 
+def session_headers(ctx) -> Dict[str, str]:
+    """The scan's session headers: pasted ones, plus a token from a recorded sign-in (login.py)."""
+    if hasattr(ctx, "session_headers"):
+        return ctx.session_headers()
+    return dict(getattr(ctx.cfg, "custom_headers", None) or {})
+
+
 def session_token(headers: Dict[str, str]) -> Optional[Tuple[str, str, str]]:
     """(header name, full header value, token) of the first JWT in the supplied session headers."""
     for k, v in (headers or {}).items():
@@ -100,7 +107,7 @@ class Verdict:
 
 async def run(ctx, weak_secret: Optional[str] = None) -> Optional[Dict]:
     """Returns the control record stored in ctx.shared['controls']['jwt'] (also when not testable)."""
-    found = session_token(ctx.cfg.custom_headers)
+    found = session_token(session_headers(ctx))
     if not found:
         return None
     hname, hval, token = found

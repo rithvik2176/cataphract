@@ -182,7 +182,7 @@ class A07(Check):
     async def jwt_session(self, ctx):
         """Authenticated scans: does the server actually verify the supplied session JWT? (see jwt_validation.py)"""
         from . import jwt_validation
-        st = jwt_validation.session_token(ctx.cfg.custom_headers)
+        st = jwt_validation.session_token(jwt_validation.session_headers(ctx))
         if not st:
             return
         hdr = jwt_validation.parse(st[2])[0]

@@ -25,7 +25,7 @@ class Planner:
         self.model = model
         self.budget = budget                  # max requests this simulation may send
         self.code_findings = code_findings
-        self.cfg_headers = dict(getattr(ctx.cfg, "custom_headers", {}) or {})
+        self.cfg_headers = ctx.session_headers() if hasattr(ctx, "session_headers") else dict(getattr(ctx.cfg, "custom_headers", {}) or {})
         self._by_name = {i.name: i for i in model.identities}
         self.used = 0
 

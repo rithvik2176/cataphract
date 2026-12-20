@@ -42,7 +42,7 @@ def _params_of(rec: Dict) -> Dict[str, str]:
 
 async def replay(ctx, recipes: List[Dict], identities: List, cfg_headers: Optional[Dict] = None) -> Dict:
     """Re-run each recipe. Returns {regressions, fixed, inconclusive, results}."""
-    cfg_headers = cfg_headers if cfg_headers is not None else dict(getattr(ctx.cfg, "custom_headers", {}) or {})
+    cfg_headers = cfg_headers if cfg_headers is not None else (ctx.session_headers() if hasattr(ctx, "session_headers") else dict(getattr(ctx.cfg, "custom_headers", {}) or {}))
     by_name = {getattr(i, "name", None): i for i in identities}
     results: List[Dict] = []
     for r in recipes:

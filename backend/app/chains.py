@@ -63,7 +63,7 @@ class Index:
         return [f for f in (self.site.get("forms") or []) if isinstance(f, dict)]
 
     def authenticated(self) -> bool:
-        return bool((self.cfg or {}).get("custom_headers"))
+        return bool((self.cfg or {}).get("custom_headers") or (self.cfg or {}).get("login"))
 
 
 def step(title: str, detail: str, finding: Optional[Dict] = None, role: str = "pivot") -> Dict:

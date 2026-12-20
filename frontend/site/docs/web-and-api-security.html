@@ -154,6 +154,12 @@ your plan includes each.</p>
 <td>Look up fingerprinted components on OSV.dev</td>
 </tr>
 <tr>
+<td><code>login</code></td>
+<td>none</td>
+<td></td>
+<td>Recorded sign-in for authenticated scans: see <a href="#recorded-sign-in">Recorded sign-in</a></td>
+</tr>
+<tr>
 <td><code>custom_headers</code></td>
 <td>{}</td>
 <td></td>
@@ -475,6 +481,80 @@ end to end, the chain says so.</p>
 <p>Give the scanner a session for a <strong>test account</strong>: a cookie (<code>"custom_headers": {"Cookie": "session=..."}</code>) or a token
 (<code>{"Authorization": "Bearer ..."}</code>). Use a dedicated low-privilege account and test data, not a real user's session.
 Header values are redacted from everything stored and displayed.</p>
+<h3 id="recorded-sign-in">Recorded sign-in</h3>
+<p>A pasted session often expires part-way through a scan, and everything after that is quietly tested signed out. Give
+the scanner the account's sign-in details instead (<strong>Sign in for me</strong> in the console, or <code>config.login</code> in the API) and
+it signs in at the start, checks that it worked, and signs in again whenever the session ends.</p>
+<pre><code class="language-json">{&quot;target&quot;: &quot;https://app.example.com/dashboard&quot;, &quot;authorized&quot;: true,
+ &quot;config&quot;: {&quot;login&quot;: {&quot;url&quot;: &quot;https://app.example.com/login&quot;, &quot;username&quot;: &quot;scanner@example.com&quot;,
+                      &quot;password&quot;: &quot;...&quot;, &quot;check_text&quot;: &quot;Sign out&quot;}}}
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mode</code></td>
+<td><code>form</code></td>
+<td><code>form</code>: fetch the sign-in page and submit its password form, keeping hidden fields such as CSRF tokens. <code>json</code>: POST <code>{"username": ..., "password": ...}</code> as JSON to <code>url</code></td>
+</tr>
+<tr>
+<td><code>url</code></td>
+<td>required</td>
+<td>The sign-in page (<code>form</code>) or endpoint (<code>json</code>). Must be on the scanned site</td>
+</tr>
+<tr>
+<td><code>username</code>, <code>password</code></td>
+<td>required</td>
+<td>The test account. The password is redacted from everything stored and displayed, and is not reused by retests</td>
+</tr>
+<tr>
+<td><code>check_text</code></td>
+<td>required</td>
+<td>Text that appears only when signed in, e.g. <code>Sign out</code> or the account's name</td>
+</tr>
+<tr>
+<td><code>check_url</code></td>
+<td>the target</td>
+<td>The page <code>check_text</code> is looked for on</td>
+</tr>
+<tr>
+<td><code>username_field</code>, <code>password_field</code></td>
+<td>found automatically</td>
+<td>Field names, when the form has more than one text field before the password (<code>form</code>), or the endpoint expects other names (<code>json</code>)</td>
+</tr>
+<tr>
+<td><code>extra_fields</code></td>
+<td>{}</td>
+<td>Other fields to send, up to 10, e.g. a tenant or a "remember me" box. Values are redacted like the password</td>
+</tr>
+<tr>
+<td><code>logged_out_text</code></td>
+<td>none</td>
+<td>Text that appears only when signed out, for sites that show a sign-in prompt in place of a redirect</td>
+</tr>
+<tr>
+<td><code>token_path</code></td>
+<td>none</td>
+<td><code>json</code> only: where the reply holds a token, as a dot path such as <code>data.token</code>. The token is then sent as <code>token_header: token_prefix + token</code> (default <code>Authorization: Bearer ...</code>); without it the session is the cookie the reply sets</td>
+</tr>
+</tbody>
+</table>
+<p>Signed in means <code>check_url</code> answers below HTTP 400, is not the sign-in page, and shows <code>check_text</code>. The session counts
+as ended when a request that carried it is redirected to the sign-in page, shows <code>logged_out_text</code>, or (with a token)
+answers 401. The scanner then signs in again and repeats that request once. A scan signs in at most 10 times; if a
+sign-in fails part-way, the scan says so in its coverage notes, because the rest was tested signed out. The number of
+sign-ins is in the scan's <code>extra.login</code>.</p>
+<p>If the first sign-in fails, the scan fails with the reason (for example, the signed-in text did not appear) and its
+credits are returned. Checks that report something as reachable "without authentication" send those probes without the
+session, so a page open to the test account is not reported as public. Logout links are never followed while crawling.</p>
+<p>Not supported: sign-in pages on another site (single sign-on, OAuth), multi-factor sign-in, CAPTCHAs, and sign-in
+forms built entirely by JavaScript (use <code>json</code> with the endpoint the page posts to).</p>
 <h2 id="api-scans">API scans</h2>
 <p>Add an <code>api</code> object to the scan config. The target is the API's base URL.</p>
 <table>
