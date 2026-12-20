@@ -227,6 +227,20 @@
           </div>
           <div style="margin-top:16px"><label class="lbl">Custom headers for authenticated scanning (one per line, <span class="mono">Name: value</span>)</label>
             <textarea class="inp" id="c-headers" rows="3" placeholder="Cookie: session=...&#10;Authorization: Bearer ...">${hdrText(cfg.custom_headers)}</textarea></div>
+          <details class="adv" id="login-box" style="margin-top:16px" ${cfg.login ? "open" : ""}><summary>${I.chev}Sign in for me <span class="dim">(instead of pasting a cookie that may expire mid-scan)</span></summary>
+            <div class="hint" style="margin:0 0 8px">Cataphract signs in with a test account at the start, checks it worked, and signs in again whenever the session ends. Sign-in pages on another site (single sign-on), multi-factor sign-in and CAPTCHAs are not supported. The password is never shown in scan results.</div>
+            <div class="adv-grid" style="grid-template-columns:140px 1fr">
+              <div><label class="lbl">Kind</label><select class="inp" id="lg-mode"><option value="form" ${cfg.login?.mode === "json" ? "" : "selected"}>Sign-in page</option><option value="json" ${cfg.login?.mode === "json" ? "selected" : ""}>JSON endpoint</option></select></div>
+              <div><label class="lbl">Sign-in URL (same site)</label><input class="inp mono" id="lg-url" value="${esc(cfg.login?.url || "")}" placeholder="https://app.example.com/login"></div>
+            </div>
+            <div class="grid g-2" style="margin-top:10px">
+              <div><label class="lbl">Username or email</label><input class="inp" id="lg-user" autocomplete="off" value="${esc(cfg.login?.username || "")}"></div>
+              <div><label class="lbl">Password</label><input class="inp" id="lg-pass" type="password" autocomplete="new-password"></div>
+              <div><label class="lbl">Text shown only when signed in</label><input class="inp" id="lg-check" value="${esc(cfg.login?.check_text || "")}" placeholder="Sign out"></div>
+              <div><label class="lbl">Page to check it on <span class="dim">(optional, default the target)</span></label><input class="inp mono" id="lg-check-url" value="${esc(cfg.login?.check_url || "")}" placeholder="https://app.example.com/account"></div>
+              <div><label class="lbl">Username field <span class="dim">(optional, found automatically)</span></label><input class="inp mono" id="lg-ufield" value="${esc(cfg.login?.username_field || "")}"></div>
+              <div><label class="lbl">Token in the reply <span class="dim">(JSON only, dot path)</span></label><input class="inp mono" id="lg-token" value="${esc(cfg.login?.token_path || "")}" placeholder="data.token"></div>
+            </div></details>
           <div style="margin-top:16px"><label class="lbl">Test identities for attack simulation <span class="dim">(optional; needs the Attack simulation capability)</span></label>
             <div class="hint" style="margin:0 0 6px">Add test accounts you control, for example two users and an administrator. Cataphract then confirms IDOR and privilege escalation with read-only probes. Header values are never stored in scan results.</div>
             <div id="idents">${(cfg.identities || []).map((i, n) => identRow(i, n, hdrText)).join("")}</div>
@@ -305,6 +319,14 @@
       Object.assign(config, { max_depth: +$("#c-depth").value, max_pages: +$("#c-pages").value, max_injection_points: +$("#c-points").value,
         submit_forms: $("#c-forms").checked, check_vuln_db: $("#c-osv").checked, respect_robots: $("#c-robots").checked,
         custom_headers: parseHeaders($("#c-headers").value) });
+      const lurl = $("#lg-url").value.trim();
+      if (lurl) {
+        const pw = $("#lg-pass").value, check = $("#lg-check").value.trim();
+        if (!pw || !check || !$("#lg-user").value.trim()) { $("#vmsg").className = "validate-msg err"; $("#vmsg").textContent = "✕ Sign in for me needs a username, a password and the text shown when signed in."; return; }
+        config.login = { mode: $("#lg-mode").value, url: lurl, username: $("#lg-user").value.trim(), password: pw, check_text: check,
+          check_url: $("#lg-check-url").value.trim() || null, username_field: $("#lg-ufield").value.trim() || null,
+          token_path: $("#lg-token").value.trim() || null };
+      }
       const identities = readIdents();
       if (identities.length) config.identities = identities;
     }

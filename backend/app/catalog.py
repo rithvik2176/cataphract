@@ -71,7 +71,7 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
                                      "Beta: not yet tried with a live model.",
                            "implemented": True},
     "web.authenticated_scan": {"division": "web", "label": "Authenticated testing",
-                               "detail": "Crawl and test behind login with a customer-supplied test session (cookie or bearer token).",
+                               "detail": "Crawl and test behind login with a customer-supplied test session (cookie or bearer token), or sign in with a test account and sign in again when the session ends.",
                                "implemented": True},
     "web.api_basic": {"division": "web", "label": "API security testing",
                       "detail": "OpenAPI/Swagger import and OWASP API Top 10 checks with a single identity: auth enforcement, "

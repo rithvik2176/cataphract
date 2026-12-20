@@ -61,6 +61,7 @@ The `config` object of `POST /api/scans` (all fields optional):
 | `submit_forms` | false | | Opt-in: submit POST forms. Enables stored-XSS, file-upload and brute-force-protection tests, which may create data on the target |
 | `respect_robots` | false | | Skip paths disallowed by robots.txt |
 | `check_vuln_db` | true | | Look up fingerprinted components on OSV.dev |
+| `login` | none | | Recorded sign-in for authenticated scans: see [Recorded sign-in](#recorded-sign-in) |
 | `custom_headers` | {} | | Headers sent on every request to the scanned origin, e.g. `Cookie` or `Authorization` for authenticated scans. They are never sent to another host, port or scheme, including when the target redirects elsewhere (an `http`→`https` upgrade on the same host is allowed). Values are redacted from the stored config |
 | `api` | – | | Present: this is an API scan (see below) |
 | `llm` | – | | Present: this is an AI-application scan (see [AI security](ai-security.md)) |
@@ -245,6 +246,43 @@ end to end, the chain says so.
 Give the scanner a session for a **test account**: a cookie (`"custom_headers": {"Cookie": "session=..."}`) or a token
 (`{"Authorization": "Bearer ..."}`). Use a dedicated low-privilege account and test data, not a real user's session.
 Header values are redacted from everything stored and displayed.
+
+### Recorded sign-in
+
+A pasted session often expires part-way through a scan, and everything after that is quietly tested signed out. Give
+the scanner the account's sign-in details instead (**Sign in for me** in the console, or `config.login` in the API) and
+it signs in at the start, checks that it worked, and signs in again whenever the session ends.
+
+```json
+{"target": "https://app.example.com/dashboard", "authorized": true,
+ "config": {"login": {"url": "https://app.example.com/login", "username": "scanner@example.com",
+                      "password": "...", "check_text": "Sign out"}}}
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `mode` | `form` | `form`: fetch the sign-in page and submit its password form, keeping hidden fields such as CSRF tokens. `json`: POST `{"username": ..., "password": ...}` as JSON to `url` |
+| `url` | required | The sign-in page (`form`) or endpoint (`json`). Must be on the scanned site |
+| `username`, `password` | required | The test account. The password is redacted from everything stored and displayed, and is not reused by retests |
+| `check_text` | required | Text that appears only when signed in, e.g. `Sign out` or the account's name |
+| `check_url` | the target | The page `check_text` is looked for on |
+| `username_field`, `password_field` | found automatically | Field names, when the form has more than one text field before the password (`form`), or the endpoint expects other names (`json`) |
+| `extra_fields` | {} | Other fields to send, up to 10, e.g. a tenant or a "remember me" box. Values are redacted like the password |
+| `logged_out_text` | none | Text that appears only when signed out, for sites that show a sign-in prompt in place of a redirect |
+| `token_path` | none | `json` only: where the reply holds a token, as a dot path such as `data.token`. The token is then sent as `token_header: token_prefix + token` (default `Authorization: Bearer ...`); without it the session is the cookie the reply sets |
+
+Signed in means `check_url` answers below HTTP 400, is not the sign-in page, and shows `check_text`. The session counts
+as ended when a request that carried it is redirected to the sign-in page, shows `logged_out_text`, or (with a token)
+answers 401. The scanner then signs in again and repeats that request once. A scan signs in at most 10 times; if a
+sign-in fails part-way, the scan says so in its coverage notes, because the rest was tested signed out. The number of
+sign-ins is in the scan's `extra.login`.
+
+If the first sign-in fails, the scan fails with the reason (for example, the signed-in text did not appear) and its
+credits are returned. Checks that report something as reachable "without authentication" send those probes without the
+session, so a page open to the test account is not reported as public. Logout links are never followed while crawling.
+
+Not supported: sign-in pages on another site (single sign-on, OAuth), multi-factor sign-in, CAPTCHAs, and sign-in
+forms built entirely by JavaScript (use `json` with the endpoint the page posts to).
 
 ## API scans
 

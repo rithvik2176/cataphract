@@ -35,6 +35,50 @@ class ApiIdentity(BaseModel):
         return _clean_headers(v)
 
 
+class LoginRecipe(BaseModel):
+    """How to sign in to the target as a test user, so an authenticated scan can sign in at the start and again whenever
+    the session ends mid-scan (login.py). The password is only ever held encrypted (task payloads, monitor configs) and
+    is redacted from every stored or displayed config."""
+    # form: the sign-in page's HTML form is filled in and submitted (hidden fields such as CSRF tokens are kept).
+    # json: credentials are POSTed as JSON to `url`; the session is the cookie it sets, or a token read from the reply.
+    mode: str = Field("form", pattern="^(form|json)$")
+    url: str = Field(min_length=1, max_length=2048)          # the sign-in page (form) or endpoint (json), on the target
+    username: str = Field(min_length=1, max_length=254)
+    password: str = Field(min_length=1, max_length=512)
+    username_field: Optional[str] = Field(None, max_length=100)   # form: found automatically when omitted
+    password_field: Optional[str] = Field(None, max_length=100)
+    extra_fields: Dict[str, str] = Field(default_factory=dict, max_length=10)
+    # Text that only a signed-in page shows (e.g. "Sign out" or the user's name), on check_url (default: the target).
+    check_text: str = Field(min_length=1, max_length=200)
+    check_url: Optional[str] = Field(None, max_length=2048)
+    # Optional text that means "signed out" on any page (e.g. "Your session has expired").
+    logged_out_text: Optional[str] = Field(None, max_length=200)
+    # json mode: dot path to a token in the sign-in reply (e.g. "access_token" or "data.token"); sent as
+    # `token_header: token_prefix + token`. Omitted: the session is the cookie the reply sets.
+    token_path: Optional[str] = Field(None, max_length=200)
+    token_header: str = Field("Authorization", max_length=100)
+    token_prefix: str = Field("Bearer ", max_length=40)
+
+    @field_validator("url", "check_url")
+    @classmethod
+    def _http(cls, v):
+        if v is not None and not v.lower().startswith(("http://", "https://")):
+            raise ValueError("must be an http:// or https:// URL")
+        return v
+
+    @field_validator("extra_fields")
+    @classmethod
+    def _extra(cls, v):
+        return {str(k)[:100]: str(val)[:1000] for k, val in (v or {}).items() if str(k).strip()}
+
+    @field_validator("token_header")
+    @classmethod
+    def _th(cls, v):
+        if not v.strip() or v.strip().lower() in _BAD_HEADERS or any(c in v for c in "\r\n:"):
+            raise ValueError("token_header must be a plain header name")
+        return v.strip()
+
+
 class ApiOptions(BaseModel):
     spec_url: Optional[str] = Field(None, max_length=2048)
     spec_text: Optional[str] = Field(None, max_length=5_000_000)
@@ -127,6 +171,9 @@ class ScanConfig(BaseModel):
     # Test identities for attack simulation (multi-identity web authorization testing). Each carries
     # its own session headers; used only by the simulation engine, never destructively.
     identities: List[ApiIdentity] = Field(default_factory=list, max_length=5)
+    # Recorded sign-in for authenticated scans: used instead of (or as well as) a pasted session, and repeated when the
+    # session ends mid-scan.
+    login: Optional[LoginRecipe] = None
     # Present => API security scan (OWASP API Top 10) instead of a web application scan.
     api: Optional[ApiOptions] = None
     # Present => AI application (LLM endpoint) security scan.
@@ -149,10 +196,18 @@ class ScanConfig(BaseModel):
         mods = [m for m in self.modules if m in allowed]
         object.__setattr__(self, "modules", mods or list(allowed))
 
+    @property
+    def has_session(self) -> bool:
+        """Is this an authenticated scan (a pasted session or a recorded sign-in)?"""
+        return bool(self.custom_headers or self.login)
+
     def redacted(self) -> Dict:
         """Config safe to persist/display: credential header values and spec bodies removed."""
         d = self.model_dump()
         d["custom_headers"] = {k: "[redacted]" for k in d.get("custom_headers") or {}}
+        if d.get("login"):
+            d["login"]["password"] = "[redacted]"
+            d["login"]["extra_fields"] = {k: "[redacted]" for k in d["login"].get("extra_fields") or {}}
         for ident in d.get("identities") or []:
             ident["headers"] = {k: "[redacted]" for k in ident.get("headers") or {}}
         if d.get("api"):

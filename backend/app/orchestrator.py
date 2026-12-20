@@ -85,6 +85,7 @@ class Scan:
         self.task: Optional[asyncio.Task] = None
         self.ctx: Optional[ScanContext] = None
         self.client: Optional[SafeClient] = None
+        self.session = None   # login.Session when the config has a recorded sign-in
         self.target_info: Dict = {}
         self.site_summary: Dict = {}
         self.extra: Dict = {}
@@ -210,6 +211,10 @@ class Scan:
             self.finished = time.time()
             self.progress = 100.0 if self.status == "completed" else self.progress
             self.phase = self.status
+            if self.session:
+                self.extra["login"] = self.session.summary()
+                if self.session.gave_up:
+                    coverage.note(self.extra, "Signed-in scanning", self.session.gave_up)
             if self.client:
                 self.extra["requests"] = self.client.count
                 await self.client.close()
@@ -238,7 +243,7 @@ class Scan:
                 try:
                     from . import chains as chains_mod, validation
                     found = chains_mod.correlate([f.to_dict() for f in self.findings], self.site_summary, self.target_info,
-                                                 {"custom_headers": bool(self.cfg.custom_headers)})
+                                                 {"custom_headers": self.cfg.has_session})
                     self.extra["chains"] = found
                     validation.chain_priority(self.findings, found)
                     if found:
@@ -263,6 +268,8 @@ class Scan:
         self.client = SafeClient(url, self.cfg, self.cancel_event, on_response=self._passive)
         ctx = ScanContext(self, self.client, self.cfg, url)
         self.ctx = ctx
+        if self.cfg.login:
+            await self._sign_in(url)
 
         # Phase 2 – reachability & baselines
         self.phase = "fingerprinting"
@@ -402,9 +409,39 @@ class Scan:
             ran = [m for m, v in self.modules.items() if v["status"] in ("completed", "partial")]
             self.extra["controls"] = controls.build([f.to_dict() for f in self.findings], ran, ctx.shared.get("controls"),
                                                     self.site_summary, active=self.cfg.max_injection_points > 0,
-                                                    authenticated=bool(self.cfg.custom_headers))
+                                                    authenticated=self.cfg.has_session)
         except Exception as e:
             self.log(f"Control assessment skipped: {type(e).__name__}: {e}", "warn")
+
+    async def _sign_in(self, url: str):
+        """Recorded sign-in before the first request, so the scan starts signed in (login.py). A scan that cannot sign
+        in fails with the reason, and its credits are returned: nothing was tested."""
+        from . import login
+        self.phase = "signing in"
+        self.session = login.Session(self.client, self.cfg.login, url, log=lambda m, lvl="info": self.log(m, lvl))
+        self.client.session = self.session
+        self.log(f"Signing in as {self.cfg.login.username} ({self.cfg.login.mode} sign-in)")
+        try:
+            await self.session.sign_in()
+        except (login.LoginFailed, httpx.HTTPError) as e:
+            self._refund_untested()
+            reason = str(e) if isinstance(e, login.LoginFailed) else f"the site did not answer ({type(e).__name__})"
+            raise TargetError(f"Sign-in failed: {reason}") from e
+        self.log("Signed in and confirmed", "success")
+
+    def _refund_untested(self):
+        charged = int(self.meta.get("credits") or 0)
+        if not (self.org_id and charged > 0):
+            return
+        from . import entitlements
+        from .assets import PROFILES
+        op = (PROFILES.get(self.meta.get("profile") or "") or {}).get("op") or "authenticated_scan"
+        try:
+            entitlements.refund(self.org_id, op, charged, ref=self.target, reason="refund")
+            self.meta["credits"] = 0
+            self.log(f"{charged} credit(s) returned: nothing was tested", "info")
+        except Exception as e:  # a refund problem must not hide why the scan failed
+            self.log(f"Could not return the credits: {type(e).__name__}", "warn")
 
     async def _browser(self, ctx):
         """Headless-browser checks (see browser.py). Supplementary: a failure never fails the scan."""
@@ -412,7 +449,8 @@ class Scan:
         self.phase = "browser"
         self.log("Running browser-based checks (headless Chromium, origin-pinned)")
         try:
-            bt = BrowserTester(ctx, self.target, self.cfg.custom_headers, log=lambda m, lvl="info": self.log(m, lvl))
+            headers = {**self.cfg.custom_headers, **(self.session.browser_headers() if self.session else {})}
+            bt = BrowserTester(ctx, self.target, headers, log=lambda m, lvl="info": self.log(m, lvl))
             r = await bt.run()
             bt.report(r)
             self.extra["browser"] = {k: r[k] for k in ("pages", "routes", "xhr", "blocked_hosts")} | {"dom_xss": len(r["dom_xss"]),

@@ -67,9 +67,11 @@ class GraphQLTester:
                 break
         return found
 
-    async def post(self, url, body, ctype="application/json", **kw):
+    async def post(self, url, body, ctype="application/json", anonymous: bool = False, **kw):
         content = body if isinstance(body, str) else json.dumps(body)
-        return await self.ctx.req("POST", url, content=content, headers={"Content-Type": ctype}, follow_redirects=False, **kw)
+        anon = getattr(self.ctx, "anonymous", dict)() if anonymous else {}
+        return await self.ctx.req("POST", url, content=content, headers={"Content-Type": ctype, **anon.get("headers", {})},
+                                  follow_redirects=False, **{k: v for k, v in anon.items() if k != "headers"}, **kw)
 
     async def run(self):
         for url in await self.discover():
@@ -84,7 +86,7 @@ class GraphQLTester:
 
     # ------------------------------------------------------------------ checks
     async def introspection(self, url) -> Optional[Dict]:
-        r = await self.post(url, {"query": INTROSPECTION})
+        r = await self.post(url, {"query": INTROSPECTION}, anonymous=True)   # the finding says "unauthenticated"
         d = _json(r) if r else None
         sch = (d or {}).get("data", {}).get("__schema") if isinstance(d, dict) and isinstance(d.get("data"), dict) else None
         if not sch or not sch.get("types"):
@@ -163,7 +165,7 @@ class GraphQLTester:
                          cwe="CWE-770", references=REF, evidence={**r.evidence(), "payload": q})
 
     async def unauth_data(self, url, schema):
-        if self.ctx.cfg.custom_headers:
+        if getattr(self.ctx.cfg, "custom_headers", None) or getattr(self.ctx.cfg, "login", None):
             return  # authenticated scan: returned data would not prove anonymous access
         types = {t["name"]: t for t in schema["types"]}
         root = types.get((schema.get("queryType") or {}).get("name") or "Query") or {}

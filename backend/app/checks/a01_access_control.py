@@ -76,7 +76,8 @@ class A01(Check):
 
     async def admin_paths(self, ctx):
         paths = list(dict.fromkeys(ADMIN_PATHS + list(MGMT)))
-        results = await ctx.gather([ctx.probe(p, MGMT.get(p)) for p in paths])
+        # Every finding below says "without authentication": probe without the scan's session.
+        results = await ctx.gather([ctx.probe(p, MGMT.get(p), anonymous=True) for p in paths])
         for p, res in zip(paths, results):
             if not res:
                 continue
