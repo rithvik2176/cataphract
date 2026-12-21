@@ -10,7 +10,7 @@ from typing import Callable, Dict, List, Optional
 
 from . import probes
 from .agents import collect_hypotheses
-from .hypotheses import CROSS_IDENTITY, UNAUTH_ACCESS, VERTICAL_ESC, Hypothesis
+from .hypotheses import CROSS_IDENTITY, ROLE_PAGE, UNAUTH_ACCESS, VERTICAL_ESC, Hypothesis
 from .model import ApplicationModel
 
 
@@ -60,6 +60,9 @@ class Planner:
             if owner is None or attacker is None:
                 return None
             return await probes.probe_cross_identity(self.ctx, url, owner, attacker, self.cfg_headers)
+        if h.kind == ROLE_PAGE:
+            high, low = self._ident(h.params["high"]), self._ident(h.params["low"])
+            return await probes.probe_role_page(self.ctx, url, high, low, self.cfg_headers) if high and low else None
         if h.kind == VERTICAL_ESC:
             low = self._ident(h.params["low"])
             admin = self._ident(h.params.get("admin")) if h.params.get("admin") else None

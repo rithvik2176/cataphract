@@ -179,6 +179,30 @@ async def probe_vertical_escalation(ctx, url: str, low_identity, admin_identity,
     return Outcome(INCONCLUSIVE, "The non-admin response differs from the administrator's view.", ev)
 
 
+async def probe_role_page(ctx, url: str, high, low, cfg_headers) -> Outcome:
+    """A page only one role is linked to, opened by another. Never confirmed: a missing link does not prove a missing
+    permission (the page may be open to every user by design), so the best this can say is "someone should decide"."""
+    ev: List[Evidence] = []
+    replies = []
+    for label, ident in (("linked", high), ("not linked", low), ("anonymous", _Anon())):
+        r = await request_as(ctx, "GET", url, ident, cfg_headers)
+        if r is None:
+            return Outcome(INCONCLUSIVE, "No response to compare.", ev)
+        ev.append(Evidence(label, "GET", url, ident.name, r.status, len(r.body)))
+        replies.append(r)
+    h, l, anon = replies
+    if not _accessible(l):
+        return Outcome(REFUTED, f"The page is withheld from {low.name} (status {l.status}).", ev)
+    if not _accessible(h):
+        return Outcome(INCONCLUSIVE, f"{high.name} could not load the page, so there is nothing to compare.", ev)
+    if not _denied(anon):
+        return Outcome(REFUTED, "The page is public: anonymous requests receive it too.", ev)
+    same = "the same content as" if similarity(h.text, l.text) >= 0.9 else "different content from"
+    return Outcome(INCONCLUSIVE, f"Needs review: only {high.name} ({high.role}) is shown a link to this page, but {low.name} ({low.role}) "
+                                 f"can open it and receives {same} {high.name}. If the page is meant for {high.role} only, "
+                                 "the server is not enforcing it.", ev)
+
+
 class _Anon:
     name = "anonymous"
     role = "anonymous"

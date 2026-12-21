@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Protocol
 
-from .hypotheses import (CROSS_IDENTITY, UNAUTH_ACCESS, VERTICAL_ESC, Hypothesis)
+from .hypotheses import (CROSS_IDENTITY, ROLE_PAGE, UNAUTH_ACCESS, VERTICAL_ESC, Hypothesis)
 from .model import ApplicationModel
 
 
@@ -30,6 +30,10 @@ class ReconAgent:
 
     def propose(self, model: ApplicationModel) -> List[Hypothesis]:
         return []
+
+
+# Roles with nothing special about them. A page linked only for one of these and open to, say, a manager is ordinary.
+BASIC_ROLES = {"user", "customer", "member", "viewer", "guest", "client", "reader"}
 
 
 class AuthzAgent:
@@ -58,6 +62,35 @@ class AuthzAgent:
                                   "administrator's view.",
                         priority=90, boundary="user->admin",
                         params={"url": url, "low": users[0].name, "admin": admins[0].name if admins else ""}))
+        return hyps + self._from_access(model)
+
+    def _from_access(self, model: ApplicationModel) -> List[Hypothesis]:
+        """Pages whose restriction shows in what the identities saw, not in the path (recon.crawl_as_identities)."""
+        hyps: List[Hypothesis] = []
+        by_name = {i.name: i for i in model.non_anon_identities()}
+        for t, a in model.uneven_access().items():
+            r = model.routes.get(t)
+            if r is None or r.is_admin or not a.url:
+                continue                       # administrative paths are tested above
+            if a.refused and not r.is_api:
+                hyps.append(Hypothesis(
+                    UNAUTH_ACCESS, f"Unauthenticated access to {t}", t,
+                    rationale=f"The application refuses {min(a.refused)} but serves {min(a.opened)}, so the page is protected; "
+                              "test whether it is served without a session.",
+                    priority=75, boundary="anonymous->authenticated", params={"url": a.url}))
+            if r.has_path_id or not a.shown:
+                continue                       # objects are tested through their owner (ApiAgent)
+            roles = {by_name[n].role.lower() for n in a.shown}
+            high = next((by_name[n] for n in sorted(a.shown & a.opened)), None)
+            low = None if roles & BASIC_ROLES else next(
+                (i for i in model.user_identities()
+                 if i.name in a.opened and i.name not in a.shown and i.role.lower() in BASIC_ROLES), None)
+            if high and low:
+                hyps.append(Hypothesis(
+                    ROLE_PAGE, f"Page linked only for {high.role} opens for {low.role}: {t}", t,
+                    rationale=f"Only {', '.join(sorted(a.shown))} is shown a link to this page, yet {low.name} can open it.",
+                    priority=70, boundary=f"{low.role}->{high.role}",
+                    params={"url": a.url, "low": low.name, "high": high.name}))
         return hyps
 
 
@@ -70,7 +103,7 @@ class ApiAgent:
     division = "api"
 
     def propose(self, model: ApplicationModel) -> List[Hypothesis]:
-        """Only objects with ownership evidence (recon.discover_ownership) are tested, and only between two
+        """Only objects with ownership evidence (recon.crawl_as_identities) are tested, and only between two
         non-administrative identities: an administrator may legitimately read everyone's objects, and an object every
         user is shown may be shared by design, so neither can demonstrate broken object-level authorization."""
         hyps: List[Hypothesis] = []

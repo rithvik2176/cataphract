@@ -71,6 +71,18 @@ class Identity:
 
 
 @dataclass
+class Access:
+    """What the per-identity crawl saw on one route (recon.py). Names of identities, never their headers."""
+    shown: Set[str] = field(default_factory=set)            # was given a link to it
+    opened: Set[str] = field(default_factory=set)           # received the page itself
+    refused: Dict[str, int] = field(default_factory=dict)   # identity -> 401 or 403
+    url: str = ""                                           # a URL someone opened
+
+    def to_dict(self) -> Dict:
+        return {"shown": sorted(self.shown), "opened": sorted(self.opened), "refused": dict(sorted(self.refused.items())), "url": self.url}
+
+
+@dataclass
 class ApplicationModel:
     origin: str
     routes: Dict[str, Route] = field(default_factory=dict)
@@ -83,6 +95,7 @@ class ApplicationModel:
     # ones only that identity was shown: evidence of ownership for object-level authorization tests.
     seen_objects: Dict[str, Set[str]] = field(default_factory=dict)
     owned_objects: Dict[str, Set[str]] = field(default_factory=dict)
+    access: Dict[str, Access] = field(default_factory=dict)  # route template -> what each identity saw there
 
     # ---- queries the planner/probes use -----------------------------------
     def admin_routes(self) -> List[Route]:
@@ -102,6 +115,12 @@ class ApplicationModel:
         """Authenticated, non-administrative identities: the ones whose access must be scoped."""
         return [i for i in self.non_anon_identities() if i.role.lower() not in ADMIN_ROLES]
 
+    def uneven_access(self) -> Dict[str, Access]:
+        """Routes the identities do not all see alike: linked for only some of them, or refused to some."""
+        n = len(self.non_anon_identities())
+        return {t: a for t, a in sorted(self.access.items())
+                if a.opened and (a.refused or 0 < len(a.shown) < n)}
+
     def anon_identity(self) -> Identity:
         for i in self.identities:
             if i.is_anonymous:
@@ -120,6 +139,7 @@ class ApplicationModel:
             "auth_mechanisms": sorted(self.auth_mechanisms),
             "boundaries": [b.to_dict() for b in self.boundaries],
             "resources": self.resources,
+            "access": [{"route": t, **a.to_dict()} for t, a in list(self.uneven_access().items())[:100]],
             "counts": {"routes": len(self.routes), "admin_routes": len(self.admin_routes()),
                        "object_routes": len(self.object_routes()), "identities": len(self.identities),
                        "owned_objects": sum(len(v) for v in self.owned_objects.values())},

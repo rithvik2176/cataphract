@@ -1,27 +1,58 @@
-"""Per-identity reconnaissance: learn which objects each identity owns before testing object-level authorization.
+"""Per-identity crawl: what each test identity is shown, and what it can open.
 
-Black-box, an object every signed-in user can open looks exactly like an IDOR unless you know whose object it is. So
-before any cross-identity probe, each authenticated, non-administrative identity loads the application's listing
-pages (read-only GETs through the scan client) and records the object links it is shown. A link shown to exactly
-one identity is evidence that the object belongs to that identity. Object-level probes are only run on such objects;
-an object every identity is shown (a shared catalogue item) is never tested as an IDOR.
+The scan itself crawls with one session, so a page only another role is linked to would never be found. Here the
+identities crawl together: every page any of them is linked to is loaded once as each of them (read-only GETs through
+the scan client). That gives, per route, who is shown a link to it, who can open it and who is refused.
+
+It is also how object ownership is learned. Black-box, an object every signed-in user can open looks exactly like an
+IDOR unless you know whose object it is. A link shown to exactly one non-administrative identity is evidence that the
+object belongs to it, but only because the others loaded the same pages and were not shown it: a page one of them could
+not load proves nothing, and neither does a page the budget did not reach. That is why a page is loaded as every
+identity or not at all.
 """
 from __future__ import annotations
 
 import re
-from typing import Dict, List, Set
-from urllib.parse import urljoin, urlsplit
+from collections import deque
+from dataclasses import dataclass, field
+from typing import Deque, Dict, List, Set, Tuple
+from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 
-from .model import ApplicationModel, template_of
-from .probes import _accessible, request_as
+from bs4 import BeautifulSoup
 
-_HREF = re.compile(r"""(?:href|src|action)\s*=\s*["']([^"'#]+)""", re.I)
+from ..crawler import LOGOUT, SKIP_EXT, clean_url
+from .model import Access, ApplicationModel, _route_for, template_of
+from .probes import _accessible, _looks_like_login, request_as
+
 MAX_LIST_PAGES = 8
+MAX_PAGES = 60
+MAX_PER_ROUTE = 2          # query variants of one route
+# An administrator's pages hold links that act on GET (approve, disable, impersonate). Any whole word below, in the path
+# or the query, keeps the crawl away from a link; the crawler's own log-out and delete filter applies as well.
+_ACTS = re.compile(r"(?:^|[^a-z])(?:activate|deactivate|enable|disable|approve|reject|cancel|reset|revoke|purge|clear|ban|unban|suspend|"
+                   r"restore|archive|publish|unpublish|unsubscribe|subscribe|confirm|accept|decline|pay|refund|charge|send|resend|run|"
+                   r"execute|stop|restart|install|uninstall|impersonate|switch|sudo|toggle|promote|demote|lock|unlock|kill|flush|"
+                   r"regenerate|rotate|import|sync|vote|like|add|create|update|edit|save|apply)(?:$|[^a-z])", re.I)
+
+
+@dataclass
+class CrawlResult:
+    requests: int = 0
+    pages: int = 0
+    left: int = 0                              # discovered pages the budget or page limit did not reach
+    new_routes: List[str] = field(default_factory=list)
 
 
 def _same_origin(url: str, origin: str) -> bool:
     a, b = urlsplit(url), urlsplit(origin)
     return (a.scheme, a.hostname, a.port) == (b.scheme, b.hostname, b.port)
+
+
+def _safe(url: str) -> bool:
+    """A link that is a page to read: not a file, a log-out or anything that looks like it acts when opened."""
+    p = urlsplit(url)
+    words = re.sub(r"([a-z])([A-Z])", r"\1 \2", unquote(f"{p.path} {p.query}"))
+    return not (SKIP_EXT.search(p.path) or LOGOUT.search(url) or _ACTS.search(words))
 
 
 def listing_pages(model: ApplicationModel) -> List[str]:
@@ -31,46 +62,122 @@ def listing_pages(model: ApplicationModel) -> List[str]:
         if r.has_path_id:
             continue
         for u in r.sample_urls[:1]:
-            if u not in out:
+            if u not in out and _safe(u):
                 out.append(u)
     out.sort(key=lambda u: (len(urlsplit(u).path), u))
-    return out[:MAX_LIST_PAGES]
+    return out
 
 
-async def discover_ownership(ctx, model: ApplicationModel, cfg_headers: Dict[str, str], budget: int) -> int:
-    """Fill model.seen_objects / model.owned_objects. Returns the number of requests sent."""
-    users = model.user_identities()
-    if len(users) < 2:
-        return 0
-    object_templates = {r.template for r in model.object_routes() if r.has_path_id}
-    if not object_templates:
-        return 0
-    pages = listing_pages(model)
-    sent = 0
-    for ident in users:
-        seen: Set[str] = set()
-        for page in pages:
-            if sent >= budget:
-                break
-            resp = await request_as(ctx, "GET", page, ident, cfg_headers)
-            sent += 1
-            if not _accessible(resp):
+def _links(resp, url: str) -> Tuple[Set[str], Set[str]]:
+    """(links a user could click, every URL the page refers to)."""
+    if resp.status in (301, 302, 303, 307, 308):
+        to = resp.headers.get("location")
+        found = {clean_url(urljoin(url, to))} if to else set()
+        return found, found
+    if not resp.is_html:
+        return set(), set()
+    try:
+        soup = BeautifulSoup(resp.text[:600_000], "html.parser")
+    except Exception:
+        return set(), set()
+    bt = soup.find("base", href=True)
+    base = urljoin(url, bt["href"]) if bt else url
+    nav: Set[str] = set()
+    refs: Set[str] = set()
+    for tag, attr, into in (("a", "href", nav), ("area", "href", nav), ("iframe", "src", nav), ("frame", "src", nav),
+                            ("form", "action", refs), ("img", "src", refs)):
+        for el in soup.find_all(tag):
+            v = (el.get(attr) or "").strip()
+            if v and not v.lower().startswith(("javascript:", "mailto:", "tel:", "data:", "#")):
+                try:
+                    into.add(clean_url(urljoin(base, v)))
+                except ValueError:
+                    pass
+    return nav, nav | refs
+
+
+async def crawl_as_identities(ctx, model: ApplicationModel, cfg_headers: Dict[str, str], budget: int) -> CrawlResult:
+    """Fill model.access, model.seen_objects and model.owned_objects, and add the routes the identities reach."""
+    res = CrawlResult()
+    idents = model.non_anon_identities()
+    if not idents:
+        return res
+    known = set(model.routes)
+    robots = (getattr(ctx.scan, "site_summary", None) or {}).get("robots_disallow") or []
+    robots = [d for d in robots if d] if getattr(ctx.cfg, "respect_robots", False) else []
+    listing = listing_pages(model)
+    # Listing pages first (ownership evidence), then pages the scan's own crawl never saw, then the rest it did see.
+    first: Deque[str] = deque(listing[:MAX_LIST_PAGES] or [model.origin + "/"])
+    fresh: Deque[str] = deque()
+    rest: Deque[str] = deque(listing[MAX_LIST_PAGES:])
+    queued: Set[str] = set(first) | set(rest)
+    per_route: Dict[str, int] = {}
+    shown_on: Dict[str, Dict[str, Set[str]]] = {i.name: {} for i in idents}     # identity -> object URL -> pages it was on
+    unloaded: Dict[str, Set[str]] = {i.name: set() for i in idents}             # pages that gave this identity no answer
+
+    def queue(url: str):
+        if url in queued or not _same_origin(url, model.origin) or not _safe(url):
+            return
+        if any(urlsplit(url).path.startswith(d) for d in robots):
+            return
+        queued.add(url)
+        tmpl = template_of(urlsplit(url).path or "/")
+        if per_route.get(tmpl, 0) >= (1 if "{id}" in tmpl else MAX_PER_ROUTE):
+            return
+        per_route[tmpl] = per_route.get(tmpl, 0) + 1
+        (rest if tmpl in known else fresh).append(url)
+
+    while (first or fresh or rest) and res.pages < MAX_PAGES and res.requests + len(idents) <= budget:
+        page = (first or fresh or rest).popleft()
+        replies = await ctx.gather([request_as(ctx, "GET", page, i, cfg_headers) for i in idents])
+        res.requests += len(idents)
+        res.pages += 1
+        tmpl = template_of(urlsplit(page).path or "/")
+        for ident, resp in zip(idents, replies):
+            if resp is None or resp.status == 429 or resp.status >= 500:
+                unloaded[ident.name].add(page)
                 continue
-            for m in _HREF.finditer(resp.text[:300_000]):
-                u = urljoin(page, m.group(1).strip()).split("?")[0]
-                if _same_origin(u, model.origin) and template_of(urlsplit(u).path or "/") in object_templates:
-                    seen.add(u)
-        model.seen_objects[ident.name] = seen
+            access = model.access.setdefault(tmpl, Access())
+            if resp.status in (401, 403):
+                access.refused.setdefault(ident.name, resp.status)
+                continue
+            if resp.status not in (301, 302, 303, 307, 308):
+                if not _accessible(resp):
+                    continue
+                access.opened.add(ident.name)
+                access.url = access.url or page
+                r = _route_for(model, page)
+                r.methods.add("GET")
+                r.params |= {k for k, _ in parse_qsl(urlsplit(page).query, keep_blank_values=True)}
+            nav, refs = _links(resp, page)
+            for u in sorted(refs):
+                if not _same_origin(u, model.origin) or not _safe(u):
+                    continue
+                bare = u.split("?")[0]
+                t = template_of(urlsplit(bare).path or "/")
+                if "{id}" in t:
+                    shown_on[ident.name].setdefault(bare, set()).add(page)
+                if u in nav and not _looks_like_login(resp):
+                    model.access.setdefault(t, Access()).shown.add(ident.name)
+            for u in sorted(nav):
+                queue(u)
+    res.left = len(first) + len(fresh) + len(rest)
+    # Routes only linked to, never opened by anyone, say nothing about access.
+    model.access = {t: a for t, a in model.access.items() if a.opened or a.refused}
+
+    users = model.user_identities()
     for ident in users:
-        others: Set[str] = set()
-        for other in users:
-            if other is not ident:
-                others |= model.seen_objects.get(other.name, set())
-        owned = model.seen_objects.get(ident.name, set()) - others
-        if owned:
-            model.owned_objects[ident.name] = owned
-            for u in owned:  # make sure the route has these concrete samples for the planner
-                r = model.routes.get(template_of(urlsplit(u).path or "/"))
-                if r is not None and u not in r.sample_urls and len(r.sample_urls) < 8:
-                    r.sample_urls.append(u)
-    return sent
+        model.seen_objects[ident.name] = set(shown_on[ident.name])
+    if len(users) > 1:
+        for ident in users:
+            others = [o for o in users if o is not ident]
+            owned = {u for u, pages in shown_on[ident.name].items()
+                     if not any(u in shown_on[o.name] or pages & unloaded[o.name] for o in others)}
+            if owned:
+                model.owned_objects[ident.name] = owned
+                for u in sorted(owned):        # the planner needs these concrete URLs
+                    r = _route_for(model, u)
+                    r.methods.add("GET")
+    model.resources = [r.template for r in model.object_routes()]
+    res.new_routes = sorted(set(model.routes) - known)
+    return res
