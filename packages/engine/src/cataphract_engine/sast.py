@@ -41,7 +41,7 @@ SUPPRESS = re.compile(r"cataphract:\s*ignore|\bnosec\b|nosemgrep", re.I)
 COMMENT_LINE = re.compile(r"^\s*(?:#|//|/?\*|<!--)")
 
 OWASP = {"injection": "A05", "auth": "A07", "crypto": "A04", "access": "A01", "integrity": "A08", "config": "A02",
-         "design": "A06", "llm01": "LLM01", "llm02": "LLM02", "llm05": "LLM05", "llm06": "LLM06", "logging": "A09"}
+         "design": "A06", "llm01": "LLM01", "llm02": "LLM02", "llm05": "LLM05", "llm06": "LLM06", "logging": "A09", "exceptional": "A10"}
 
 
 @dataclass

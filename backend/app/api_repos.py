@@ -368,11 +368,11 @@ class CodeRules(BaseModel):
 @router.get("/code-rules")
 def get_code_rules(request: Request):
     p = security.require(request)
-    from cataphract_engine import authz
+    from cataphract_engine import authz, pychecks
     from .codeintel import sast
     return {"rules": code_rules(p.org_id), "builtin": [{"id": r.id, "title": r.title, "severity": r.severity, "cwe": r.cwe,
                                                        "languages": sorted({e for e in r.langs}), "ai_pattern": r.ai_pattern}
-                                                      for r in sast.RULES + [sast.MISSING_AUTH, sast.BOLA_RULE] + authz.RULES],
+                                                      for r in sast.RULES + [sast.MISSING_AUTH, sast.BOLA_RULE] + authz.RULES + pychecks.RULES],
             "editable": entitlements.has(p.org_id, "web.sast_deep")}
 
 

@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from . import authz, code_findings, files, iac, sast, secrets_scan
+from . import authz, code_findings, files, iac, pychecks, sast, secrets_scan
 
 
 def scan(root: Path, custom_rules: Optional[List[Dict]] = None, only: Optional[List[str]] = None,
@@ -50,13 +50,19 @@ def scan(root: Path, custom_rules: Optional[List[Dict]] = None, only: Optional[L
         except Exception as e:  # the tracer never breaks the scan
             errors.append(f"taint: {type(e).__name__}")
             index = None
-    access: List[Dict] = []
+    from_rules, from_tree = sast.scan(texts, rules), []
     if assess:
         try:
-            access = authz.scan(texts, index, complete)
+            from_tree = authz.scan(texts, index, complete)
         except Exception as e:  # these rules never break the scan
             errors.append(f"authorization rules: {type(e).__name__}")
-    findings = code_findings.merge([taint, sast.scan(texts, rules) + access, secrets_scan.scan_tree(root), code_findings.from_iac(iac_result)])
+        if index is not None:
+            try:
+                from_rules = pychecks.refute(from_rules, index)
+                from_tree += pychecks.scan(texts, index)
+            except Exception as e:
+                errors.append(f"Python checks: {type(e).__name__}")
+    findings = code_findings.merge([taint, from_rules + from_tree, secrets_scan.scan_tree(root), code_findings.from_iac(iac_result)])
     if only is not None:
         wanted = set(only)
         findings = [f for f in findings if f.get("file") in wanted]
@@ -71,6 +77,6 @@ def scan(root: Path, custom_rules: Optional[List[Dict]] = None, only: Optional[L
         except Exception as e:  # assessment never breaks the scan
             errors.append(f"assessment: {type(e).__name__}")
     return {"findings": findings, "summary": code_findings.summarize(findings),
-            "engines": {"rules": len(sast.RULES) + (len(authz.RULES) if assess else 0) + len(rules), "secrets": True, "iac": True, "taint": bool(index), "javascript_taint": js, "semgrep": False,
+            "engines": {"rules": len(sast.RULES) + (len(authz.RULES) + len(pychecks.RULES) if assess else 0) + len(rules), "secrets": True, "iac": True, "taint": bool(index), "javascript_taint": js, "semgrep": False,
                         "secrets_history": False, "assessment": bool(assess)},
             "errors": errors, "not_checked": not_checked, "duration_s": round(time.time() - t0, 2)}
