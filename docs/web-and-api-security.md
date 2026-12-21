@@ -293,7 +293,7 @@ Add an `api` object to the scan config. The target is the API's base URL.
 | `spec_url` | Where to fetch the OpenAPI 3 / Swagger 2 spec (JSON or YAML). Omit both this and `spec_text` to auto-discover common spec paths |
 | `spec_text` | The spec itself, up to 5 MB |
 | `identities` | Up to 5 test accounts: `{"name", "role", "headers"}`. Two or more enable cross-user tests. More than one identity needs Professional (`web.api_advanced`) |
-| `allow_write_tests` | Replay PATCH/PUT/POST for mass-assignment and body tests (reverted afterwards where possible). DELETE is never sent |
+| `allow_write_tests` | Send PATCH/PUT/POST for the write authorization tests below, mass assignment and body tests (reverted afterwards where possible). DELETE is never sent |
 
 ```json
 {"target": "https://api.example.com", "authorized": true,
@@ -305,15 +305,31 @@ Add an `api` object to the scan config. The target is the API's base URL.
 
 | Category | Tests |
 |---|---|
-| **API1 BOLA** | Learns which object IDs each identity owns from its own responses (IDs everyone sees are shared data, not ownership), then requests A's objects as B. Identical data confirms BOLA. With one identity: sequential ID enumeration |
+| **API1 BOLA** | Learns which object IDs each identity owns from its own responses (IDs everyone sees are shared data, not ownership), then requests A's objects as B. Identical data confirms BOLA. With one identity: sequential ID enumeration. With write tests: B writes back to A's record the values it already has |
 | **API2 Broken Authentication** | Operations that declare security but answer without credentials; JWT `alg:none`; tampered signatures accepted |
 | **API3 Property-level authorization** | Sensitive properties in responses; mass assignment of privileged properties (write tests) |
 | **API4 Resource consumption** | Rate limiting on a burst; unbounded page-size parameters |
-| **API5 BFLA** | Admin operations invoked by non-admin identities, compared against an admin identity |
+| **API5 BFLA** | Admin operations invoked by non-admin identities, compared against an admin identity. With write tests: administrative writes sent incomplete by an ordinary user |
 | **API7 SSRF** | URL-like parameters probed with loopback and metadata targets |
 | **API8 Misconfiguration** | SQL injection in path and query parameters; CORS reflection; verbose errors; cleartext transport |
 | **API9 Inventory** | Undocumented older versions (`/v1` when `/v2` is documented); non-production hosts in the spec; deprecated operations still live; public spec exposure |
 | **API6, API10** | Listed as not externally assessable |
+
+**Write authorization** (needs `allow_write_tests`). APIs often check who may read a record and forget to check who may
+change it.
+
+- **Another user's record** (`API1-BOLA-WRITE`): B sends A's record the values it already has, using a plain text field such as
+  a title or note. A PUT is sent only when every property it declares can be sent back as it was. The finding is confirmed when
+  A's record shows a new modification time or version, or when the reply hands B fields it did not send. A bare success status
+  stays `potential`, since a server can accept a write and ignore it. Where no write is certain to leave the record as it is,
+  the API inventory says the test was skipped. If something changes anyway, the finding names it and Cataphract writes the
+  earlier values back.
+- **Administrative writes** (`API5-BFLA-WRITE`): an ordinary user sends a body without its required fields to a record that does
+  not exist. Being told what is missing, where a caller without credentials is refused, means no role check came first. This is
+  never more than `potential`: a handler may check the role after validation.
+
+Each accepted write can still leave traces such as a log entry, a new modification time or a notification, so use a
+non-production environment.
 
 Only the base URL you give is contacted. The spec's `servers` entries are reported, never called. The **API
 inventory** tab shows every operation with its unauthenticated and cross-identity status codes.
