@@ -176,10 +176,14 @@ def build(ci, root, history: bool = False, custom_rules: Optional[List[Dict]] = 
           git=None) -> Dict:
     """Run every engine against a CodeIntel instance (already parsed, server side) and the worktree at `root`.
     `git` is the runner for the history pass (secrets_scan.run_git when omitted)."""
-    from . import sast, secrets_scan
+    from . import authz, sast, secrets_scan
     t0 = time.time()
     rules, errors = _custom(custom_rules)
     rule_findings = sast.scan(ci.texts, rules)
+    try:
+        rule_findings += authz.scan(ci.texts, ci.py)
+    except Exception as e:  # these rules never break the scan
+        errors.append(f"authorization rules: {type(e).__name__}")
     tree_secrets = secrets_scan.scan_tree(root)
     hist, hist_stats = ([], {"skipped": "not in plan"})
     if history:
@@ -192,6 +196,6 @@ def build(ci, root, history: bool = False, custom_rules: Optional[List[Dict]] = 
             f["entrypoint"] = routes[0] if routes else None
     diff = baseline_diff(findings, previous)
     return {"findings": findings, "summary": summarize(findings), "diff": diff, "history": hist_stats,
-            "engines": {"rules": len(sast.RULES) + len(rules), "taint": True, "semgrep": bool(ci.semgrep.get("available")),
+            "engines": {"rules": len(sast.RULES) + len(authz.RULES) + len(rules), "taint": True, "semgrep": bool(ci.semgrep.get("available")),
                         "secrets_history": history, "iac": True},
             "errors": errors, "duration_s": round(time.time() - t0, 2)}

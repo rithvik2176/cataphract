@@ -31,7 +31,8 @@ from .intel_schema import (MAX_EXCERPT_LINES, Assumption, Evidence, EvidenceBund
                            normalize_excerpt)
 
 # Structural rules report a synthesized description ("GET /orders/<id> -> get_order()"), not a source line, as `code`.
-STRUCTURAL_RULES = {"route-missing-auth", "object-without-ownership-check"}
+STRUCTURAL_RULES = {"route-missing-auth", "object-without-ownership-check", "admin-route-without-role-check",
+              "role-check-skipped-without-session"}
 CORROBORATING = {"semgrep": "Semgrep", "rules": "Cataphract", "taint": "Taint analysis", "structural": "Structural", "iac": "IaC"}
 
 

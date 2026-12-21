@@ -14,7 +14,8 @@ from typing import Dict, List
 
 from ..intel_schema import Confidence, Evidence, Missing
 
-STRUCTURAL = {"route-missing-auth", "object-without-ownership-check"}
+STRUCTURAL = {"route-missing-auth", "object-without-ownership-check", "admin-route-without-role-check",
+              "role-check-skipped-without-session"}
 BASE = {"taint": 92, "semgrep": 85, "iac": 80, "secrets": 85, "rules": 82, "structural": 72}
 VERSION = "confidence@v1"
 

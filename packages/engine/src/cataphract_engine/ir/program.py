@@ -655,15 +655,7 @@ class Program:
                         router_deps.setdefault((path, name), []).append((dep, modfn))
             for n in ast.walk(self.trees[path]):
                 if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "include_router" and n.args:
-                    target = None
-                    if isinstance(n.args[0], ast.Name):
-                        sym = self.symbol(path, n.args[0].id)
-                        if sym and sym[0] == "value":
-                            target = tuple(sym[1].split("::", 1))
-                    elif isinstance(n.args[0], ast.Attribute):
-                        b = self.resolve(n.args[0].value, modfn)
-                        if b and b[0] == "module":
-                            target = (b[1], n.args[0].attr)
+                    target = self.router_target(path, n.args[0])
                     if not target:
                         continue
                     extra = [(dep, modfn) for dep in _dependencies_kw(n)]
@@ -712,6 +704,18 @@ class Program:
                 if dec:
                     self.entries.append(EntryPoint(fn.key, "internal", fn.file, fn.line, trigger=f"@{dec.split('(')[0]}"))
         self.entries.sort(key=lambda e: ({"public": 0, "authenticated": 1, "internal": 2, "test": 3}[e.access], e.file, e.line, e.function))
+
+    def router_target(self, path: str, expr: ast.AST) -> Optional[Tuple[str, str]]:
+        """The (file, name) of the router or blueprint an expression in `path` refers to, following imports."""
+        if isinstance(expr, ast.Name):
+            sym = self.symbol(path, expr.id)
+            if sym and sym[0] == "value":
+                return tuple(sym[1].split("::", 1))
+        elif isinstance(expr, ast.Attribute):
+            b = self.resolve(expr.value, self.functions[f"{path}::{MODULE}"])
+            if b and b[0] == "module":
+                return b[1], expr.attr
+        return None
 
     def _fn_at_node(self, path: str, node: ast.AST) -> Optional[Function]:
         return self.function_at(path, node.lineno)
@@ -950,6 +954,14 @@ class Program:
                 "resolution_rate": round(resolved / n, 4) if n else 1.0, "unresolved_reasons": dict(sorted(reasons.items())),
                 "entry_points": {k: sum(1 for e in self.entries if e.access == k) for k in ("public", "authenticated", "internal", "test")},
                 "parse_errors": len(self.index.errors)}
+
+
+def program_of(index: PyIndex) -> Program:
+    """The program model of an index, built once and shared by everything that reads it."""
+    pm = getattr(index, "_program", None)
+    if pm is None:
+        pm = index._program = Program(index.texts, index=index)
+    return pm
 
 
 def _statement_call(st: ast.AST) -> Optional[ast.Call]:

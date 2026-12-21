@@ -18,13 +18,19 @@ mistakes pass review because the code *looks* secure.
 |---|---|
 | JWT | `jwt.decode(..., verify=False)` or `options={"verify_signature": False}`; `'none'` in the algorithm list; `jsonwebtoken.decode()` used where the file never calls `verify()`; `ignoreExpiration: true`; signing keys written in the source; jjwt `parseClaimsJwt()` |
 | Authentication and authorization | auth middleware skipped when `req.url.includes('/public')` (bypassable with a query string); roles or `is_admin` read from the request body, query or cookies; roles read from `localStorage`; passwords compared in plain text; reset tokens built from `uuid1()` or the clock |
-| Route structure | a route that lacks the authentication middleware or dependency its sibling routes use; a handler that loads an object by a URL id and never compares it with the signed-in user (BOLA/IDOR) |
+| Route structure | a route that lacks the authentication middleware or dependency its sibling routes use; a handler that loads an object by a URL id and never compares it with the signed-in user (BOLA/IDOR); an administrative route that checks sign-in but no role or permission, or nothing at all; a role check that a request without a session skips (`if user and user.role != 'admin'`) |
 | Sessions and CSRF | hard-coded or tutorial session secrets; `httpOnly: false` / `SESSION_COOKIE_SECURE = False`; `@csrf_exempt`, `csrf().disable()`; debug mode on |
 | CORS and rate limiting | CORS that allows every origin together with credentials (Starlette, Flask-CORS, Express `cors`); rate limits keyed on `X-Forwarded-For` or `trust proxy: true` |
 | Crypto and transport | fast hashes (MD5, SHA-1, SHA-256) for passwords; bcrypt cost below 10; ECB mode; fixed IVs; `Math.random()` / `random` for tokens, OTPs and salts; secrets compared with `==`; TLS verification switched off |
 | Injection | SQL built with template literals, f-strings, `%`, `.format()`, concatenation or `fmt.Sprintf`; shell commands from variables; request data in `eval`, templates or file paths; outbound requests and redirects to request-supplied URLs; unsafe deserialization (`pickle`, `yaml.load`, `ObjectInputStream`, `BinaryFormatter`); XML parsers with entities enabled |
 | Uploads and binding | uploads saved under the client's filename; `multer` with no file filter; request bodies bound straight to models (mass assignment) |
 | AI / LLM application code | model output passed to `eval`/`exec`, a shell or a SQL query; agents given Python REPL, shell or unrestricted SQL tools (`allow_dangerous_code=True`, `create_sql_agent`); user input interpolated into the system prompt; model output rendered as HTML; LLM SDKs run in the browser with an API key (`dangerouslyAllowBrowser`); the model choosing which function runs; vector-store retrieval without a per-user filter |
+
+The administrative-route and skipped-check rules resolve what actually guards a route: decorators, dependencies on the
+route or its router, hooks, helpers the handler calls and prefixes given at `include_router` or `register_blueprint`.
+They read Python (FastAPI, Flask, Django); in JavaScript, Express routes with an inline handler. When something that
+might be the missing check is present, such as a helper named for a permission or middleware that refuses requests, they
+stay quiet. They need the whole repository, so the CLI skips them when it scans only changed files.
 
 Languages: Python, JavaScript and TypeScript (including JSX/TSX), Java and Kotlin, Go, PHP, Ruby and C#. Not every
 rule applies to every language; the full rule list, with languages and CWE, is at `GET /api/code-rules`.

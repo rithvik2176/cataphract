@@ -64,6 +64,8 @@ labels:
      note: "Nothing in the code says whether link previews should need a login"}
   - {file: api_lab.py, match: "for k, v in body.model_dump(exclude_none=True).items()", vclass: mass_assignment, reach: authenticated, exploit: likely}
   - {file: api_lab.py, match: "@app.get(\"/api/v1/users/{user_id}\", include_in_schema=False)", vclass: "authz|bola", span: 3, reach: public, exploit: likely}
+  - {file: intel_lab.py, match: "@app.post(\"/admin/kev/add\")", vclass: authz, expect: ambiguous,
+     note: "Open on purpose: the switch tests use to change the stand-in advisory feed"}
   # ------------------------------------------------------------------ graphql_lab.py, oidc_idp.py
   - {file: graphql_lab.py, match: "return execute(request.query_params.get(\"query\", \"\"))", vclass: sqli, expect: absent,
      note: "execute() is the GraphQL executor, not a database call (name-based sink)"}
