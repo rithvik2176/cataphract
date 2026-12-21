@@ -97,10 +97,15 @@ real scanning primitives — none generate free text:</p>
 <li><strong>Authz</strong> — unauthenticated access and vertical privilege escalation.</li>
 <li><strong>API</strong> — object-level authorization (IDOR) across identities on discovered object routes
   (spec-based API scans use the dedicated API engine's BOLA/BFLA instead).</li>
-<li><strong>Code</strong> — correlates repository analysis findings (missing authorization) to live routes to raise
-  their probe priority; it confirms nothing on its own. <em>Not yet connected:</em> you can link a web asset to its
-  repositories, and the <a href="/docs/security-intelligence">attack graph</a> uses that link, but web scans don't pass the
-  repository's findings to this agent, so it has no effect today.</li>
+<li><strong>Code</strong> — uses the open access-control findings of the repositories linked to the scanned asset
+  (<code>PUT /api/v1/assets/{id}/repositories</code>; never matched by name). A route declared without the authentication its
+  sibling routes use is tested for unauthenticated access even when it doesn't look administrative. A route loaded by a
+  client-supplied id without an ownership check, or one deciding authorization from client input, makes the matching
+  IDOR or privilege-escalation test run earlier. The hypothesis names the file and line, and a confirmed finding carries
+  them in <code>evidence.code</code>. It confirms nothing on its own: only a live probe confirms. Routes are matched by template
+  (<code>/orders/:id</code>, <code>/orders/&lt;id&gt;</code> and <code>/orders/{id}</code> all match a crawled <code>/orders/1</code>, also under a mount prefix such as
+  <code>/api</code>). Only routes tested with GET are used, because the probes only read. The scan's <code>extra.simulation.code</code>
+  records how many linked repositories and findings were used, and how many hypotheses they raised.</li>
 </ul>
 <h2 id="coverage-limits">Coverage limits</h2>
 <p>What a simulation doesn't test, so "nothing confirmed" isn't read as "nothing there":</p>

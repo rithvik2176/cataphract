@@ -8,7 +8,7 @@ without touching the planner.
 """
 from __future__ import annotations
 
-from typing import Dict, List, Protocol
+from typing import Dict, List, Optional, Protocol
 
 from .hypotheses import (CROSS_IDENTITY, UNAUTH_ACCESS, VERTICAL_ESC, Hypothesis)
 from .model import ApplicationModel
@@ -96,26 +96,55 @@ class ApiAgent:
 
 
 class CodeAgent:
-    """Correlates repository SAST access-control findings to live routes to raise their probe priority.
+    """Steers live tests with the linked repository's access-control findings (code_hints.py).
 
-    It confirms nothing on its own; it only reprioritises hypotheses the other agents already raised,
-    keeping source-code hypotheses distinct from confirmed results."""
+    A route the code declares without authentication gets an unauthenticated-access test even when it does not look
+    administrative; a matching hypothesis of the related kind runs earlier and names the file and line. It confirms
+    nothing on its own: only a probe confirms, so source-code hypotheses stay distinct from confirmed results."""
     name = "code"
     division = "source"
+    BOOST = 15
+    TESTS = {"missing_auth": UNAUTH_ACCESS, "ownership": CROSS_IDENTITY, "role": VERTICAL_ESC}
 
     def __init__(self, code_findings: List[Dict] | None = None):
-        self.code_findings = code_findings or []
+        from .code_hints import normalize
+        hints = []
+        for f in code_findings or []:
+            h = f if f.get("kind") in self.TESTS and f.get("path") else normalize(f)
+            if h and h.get("method") in (None, "", "GET"):   # probes only read: a POST-only route is not testable here
+                hints.append(h)
+        self.hints = hints
+
+    def _hint(self, template: str, kind: str) -> Optional[Dict]:
+        from .code_hints import matches
+        return next((h for h in self.hints if self.TESTS[h["kind"]] == kind and matches(h["path"], template)), None)
 
     def propose(self, model: ApplicationModel) -> List[Hypothesis]:
-        return []   # influence is applied in boost(), not by adding hypotheses
+        hyps: List[Hypothesis] = []
+        if not self.hints or not model.non_anon_identities():
+            return hyps
+        for r in model.routes.values():
+            if r.is_admin or r.is_api:
+                continue   # AuthzAgent already tests these; boost() raises them
+            h = self._hint(r.template, UNAUTH_ACCESS)
+            if h:
+                for url in _samples(model, r)[:1]:
+                    hyps.append(Hypothesis(
+                        UNAUTH_ACCESS, f"Unauthenticated access to {r.template}", r.template,
+                        rationale="Repository analysis found this route declared without the authentication its sibling "
+                                  "routes use; test whether it is served without a session while signed-in identities are.",
+                        priority=60, boundary="anonymous->authenticated", params={"url": url}))
+        return hyps
 
     def boost(self, hyps: List[Hypothesis]) -> List[Hypothesis]:
-        hints = {str(f.get("route") or f.get("url") or "") for f in self.code_findings
-                 if "AUTH" in str(f.get("check_id", "")).upper() or "BOLA" in str(f.get("check_id", "")).upper()}
-        for h in hyps:
-            if any(hint and hint in h.route_template for hint in hints):
-                h.priority = min(100, h.priority + 10)
-                h.rationale += " Repository analysis flagged a missing authorization check on this route."
+        for hyp in hyps:
+            h = self._hint(hyp.route_template, hyp.kind)
+            if not h:
+                continue
+            hyp.priority = min(100, hyp.priority + self.BOOST)
+            where = f"{h['file']}:{h['line']}" if h.get("file") else "the linked repository"
+            hyp.rationale += f" Repository analysis flagged this route ({h.get('title') or h.get('rule')}, {where})."
+            hyp.code = {k: h.get(k) for k in ("id", "repo_id", "rule", "file", "line", "path", "title") if h.get(k) is not None}
         return hyps
 
 

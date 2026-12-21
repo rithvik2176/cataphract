@@ -85,10 +85,15 @@ real scanning primitives — none generate free text:
 - **Authz** — unauthenticated access and vertical privilege escalation.
 - **API** — object-level authorization (IDOR) across identities on discovered object routes
   (spec-based API scans use the dedicated API engine's BOLA/BFLA instead).
-- **Code** — correlates repository analysis findings (missing authorization) to live routes to raise
-  their probe priority; it confirms nothing on its own. *Not yet connected:* you can link a web asset to its
-  repositories, and the [attack graph](security-intelligence.md) uses that link, but web scans don't pass the
-  repository's findings to this agent, so it has no effect today.
+- **Code** — uses the open access-control findings of the repositories linked to the scanned asset
+  (`PUT /api/v1/assets/{id}/repositories`; never matched by name). A route declared without the authentication its
+  sibling routes use is tested for unauthenticated access even when it doesn't look administrative. A route loaded by a
+  client-supplied id without an ownership check, or one deciding authorization from client input, makes the matching
+  IDOR or privilege-escalation test run earlier. The hypothesis names the file and line, and a confirmed finding carries
+  them in `evidence.code`. It confirms nothing on its own: only a live probe confirms. Routes are matched by template
+  (`/orders/:id`, `/orders/<id>` and `/orders/{id}` all match a crawled `/orders/1`, also under a mount prefix such as
+  `/api`). Only routes tested with GET are used, because the probes only read. The scan's `extra.simulation.code`
+  records how many linked repositories and findings were used, and how many hypotheses they raised.
 
 ## Coverage limits
 
