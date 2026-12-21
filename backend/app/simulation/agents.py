@@ -10,7 +10,8 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional, Protocol
 
-from .hypotheses import (CROSS_IDENTITY, ROLE_PAGE, UNAUTH_ACCESS, VERTICAL_ESC, Hypothesis)
+from .hypotheses import (CROSS_IDENTITY, ROLE_PAGE, ROLE_RULE, UNAUTH_ACCESS, VERTICAL_ESC, Hypothesis)
+from . import roles
 from .model import ApplicationModel
 
 
@@ -55,13 +56,13 @@ class AuthzAgent:
                                    "API route; test whether it is served without a session while signed-in identities are refused."),
                         priority=80 if r.is_admin else 65, boundary="anonymous->authenticated",
                         params={"url": url}))
-                if r.is_admin and users:
+                for low in _one_per_role(users) if r.is_admin else ():
                     hyps.append(Hypothesis(
                         VERTICAL_ESC, f"Vertical privilege escalation to {r.template}", r.template,
                         rationale="Administrative route; test whether a non-administrative identity receives the "
                                   "administrator's view.",
-                        priority=90, boundary="user->admin",
-                        params={"url": url, "low": users[0].name, "admin": admins[0].name if admins else ""}))
+                        priority=90, boundary=f"{low.role.lower()}->admin",
+                        params={"url": url, "low": low.name, "low_role": low.role.lower(), "admin": admins[0].name if admins else ""}))
         return hyps + self._from_access(model)
 
     def _from_access(self, model: ApplicationModel) -> List[Hypothesis]:
@@ -80,9 +81,9 @@ class AuthzAgent:
                     priority=75, boundary="anonymous->authenticated", params={"url": a.url}))
             if r.has_path_id or not a.shown:
                 continue                       # objects are tested through their owner (ApiAgent)
-            roles = {by_name[n].role.lower() for n in a.shown}
+            linked = {by_name[n].role.lower() for n in a.shown}
             high = next((by_name[n] for n in sorted(a.shown & a.opened)), None)
-            low = None if roles & BASIC_ROLES else next(
+            low = None if linked & BASIC_ROLES else next(
                 (i for i in model.user_identities()
                  if i.name in a.opened and i.name not in a.shown and i.role.lower() in BASIC_ROLES), None)
             if high and low:
@@ -126,6 +127,49 @@ class ApiAgent:
                     priority=85, boundary="user->user",
                     params={"url": url, "owner": owner.name, "attacker": attacker.name}))
         return hyps
+
+
+class RoleAgent:
+    """Checks the operator's access rules (roles.py): each role a rule keeps out, wherever that role got in or was not
+    heard from. A rule settles what a route is for, so the guesses the other agents make about it are dropped."""
+    name = "roles"
+    division = "auth"
+
+    def __init__(self, rules: List | None = None):
+        self.rules = rules or []
+
+    def propose(self, model: ApplicationModel) -> List[Hypothesis]:
+        hyps: List[Hypothesis] = []
+        for t, r in model.routes.items():
+            rule = roles.rule_for(self.rules, t)
+            if rule is None or roles.allows(rule, roles.ANONYMOUS):
+                continue
+            a = model.access.get(t)
+            url = (a.url if a else "") or next(iter(_samples(model, r)), "")
+            everyone = {i.name for i in model.non_anon_identities()}
+            got_in = a.opened if a else set()
+            high = roles.first_with(model, got_in, rule, True) or roles.first_with(model, everyone, rule, True)
+            if not url or high is None:
+                continue                                   # nobody to compare with: engine notes the missing role
+            said = ", ".join(rule.roles)
+            unheard = everyone - (a.answered if a else set())
+            for low in _one_per_role([i for i in model.non_anon_identities() if not roles.allows(rule, i.role)], prefer=got_in):
+                if low.name in got_in or low.name in unheard:
+                    hyps.append(self._rule(t, url, rule, said, high, low.name, low.role.lower(), 95))
+            hyps.append(self._rule(t, url, rule, said, high, "", roles.ANONYMOUS, 88))
+        return hyps
+
+    @staticmethod
+    def _rule(t, url, rule, said, high, low: str, role: str, priority: int) -> Hypothesis:
+        return Hypothesis(ROLE_RULE, f"{role} opens {t}, which is for {said}", t,
+                          rationale=f"The access rule {rule.path} allows only {said}; test whether {low or 'a request without a session'} "
+                                    f"receives what {high.name} does.",
+                          priority=priority, boundary=f"{role}->{high.role.lower()}",
+                          params={"url": url, "low": low, "low_role": role, "high": high.name})
+
+    def boost(self, hyps: List[Hypothesis]) -> List[Hypothesis]:
+        settled = (UNAUTH_ACCESS, VERTICAL_ESC, ROLE_PAGE)
+        return [h for h in hyps if h.kind not in settled or roles.rule_for(self.rules, h.route_template) is None]
 
 
 class CodeAgent:
@@ -181,14 +225,14 @@ class CodeAgent:
         return hyps
 
 
-def default_agents(code_findings: List[Dict] | None = None) -> List[Agent]:
-    return [ReconAgent(), AuthzAgent(), ApiAgent(), CodeAgent(code_findings)]
+def default_agents(code_findings: List[Dict] | None = None, rules: List | None = None) -> List[Agent]:
+    return [ReconAgent(), AuthzAgent(), ApiAgent(), RoleAgent(rules), CodeAgent(code_findings)]
 
 
 def collect_hypotheses(model: ApplicationModel, agents: List[Agent] | None = None,
-                       code_findings: List[Dict] | None = None) -> List[Hypothesis]:
+                       code_findings: List[Dict] | None = None, rules: List | None = None) -> List[Hypothesis]:
     from .hypotheses import dedupe
-    agents = agents or default_agents(code_findings)
+    agents = agents or default_agents(code_findings, rules)
     hyps: List[Hypothesis] = []
     for a in agents:
         hyps.extend(a.propose(model))
@@ -196,6 +240,14 @@ def collect_hypotheses(model: ApplicationModel, agents: List[Agent] | None = Non
         if hasattr(a, "boost"):
             hyps = a.boost(hyps)
     return dedupe(hyps)
+
+
+def _one_per_role(identities, prefer=()) -> List:
+    """The first identity of each role, taking one named in `prefer` when the role has any."""
+    out: Dict[str, object] = {}
+    for i in sorted(identities, key=lambda i: i.name not in prefer):
+        out.setdefault(i.role.lower(), i)
+    return list(out.values())
 
 
 def _samples(model: ApplicationModel, route) -> List[str]:

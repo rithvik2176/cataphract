@@ -10,21 +10,22 @@ from typing import Callable, Dict, List, Optional
 
 from . import probes
 from .agents import collect_hypotheses
-from .hypotheses import CROSS_IDENTITY, ROLE_PAGE, UNAUTH_ACCESS, VERTICAL_ESC, Hypothesis
+from .hypotheses import CROSS_IDENTITY, ROLE_PAGE, ROLE_RULE, UNAUTH_ACCESS, VERTICAL_ESC, Hypothesis
 from .model import ApplicationModel
 
 
-def plan_hypotheses(model: ApplicationModel, code_findings=None) -> List[Hypothesis]:
+def plan_hypotheses(model: ApplicationModel, code_findings=None, rules=None) -> List[Hypothesis]:
     """Derive deterministic, prioritised hypotheses from model facts via the agent layer. Sends nothing."""
-    return collect_hypotheses(model, code_findings=code_findings)
+    return collect_hypotheses(model, code_findings=code_findings, rules=rules)
 
 
 class Planner:
-    def __init__(self, ctx, model: ApplicationModel, budget: int, code_findings=None):
+    def __init__(self, ctx, model: ApplicationModel, budget: int, code_findings=None, rules=None):
         self.ctx = ctx
         self.model = model
         self.budget = budget                  # max requests this simulation may send
         self.code_findings = code_findings
+        self.rules = rules
         self.cfg_headers = ctx.session_headers() if hasattr(ctx, "session_headers") else dict(getattr(ctx.cfg, "custom_headers", {}) or {})
         self._by_name = {i.name: i for i in model.identities}
         self.used = 0
@@ -34,7 +35,7 @@ class Planner:
 
     async def run(self, on_outcome: Callable[[Hypothesis, probes.Outcome], None]) -> List[Dict]:
         """Probe hypotheses highest-priority first until the budget is spent. Returns a record list."""
-        queue = plan_hypotheses(self.model, self.code_findings)
+        queue = plan_hypotheses(self.model, self.code_findings, self.rules)
         records: List[Dict] = []
         for h in queue:
             # A probe sends at most one request per identity plus one anonymous request; stop before either budget runs out.
@@ -60,6 +61,9 @@ class Planner:
             if owner is None or attacker is None:
                 return None
             return await probes.probe_cross_identity(self.ctx, url, owner, attacker, self.cfg_headers)
+        if h.kind == ROLE_RULE:
+            high, low = self._ident(h.params["high"]), self._ident(h.params["low"]) if h.params["low"] else None
+            return await probes.probe_role_rule(self.ctx, url, high, low, self.cfg_headers) if high else None
         if h.kind == ROLE_PAGE:
             high, low = self._ident(h.params["high"]), self._ident(h.params["low"])
             return await probes.probe_role_page(self.ctx, url, high, low, self.cfg_headers) if high and low else None

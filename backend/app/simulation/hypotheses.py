@@ -14,6 +14,7 @@ UNAUTH_ACCESS = "unauth_access"          # an authenticated route is reachable w
 CROSS_IDENTITY = "cross_identity"        # identity A can read identity B's object (IDOR)
 VERTICAL_ESC = "vertical_escalation"     # a non-admin identity reaches an admin route
 ROLE_PAGE = "role_page"                  # a page only one role is linked to opens for another (never confirmed: review)
+ROLE_RULE = "role_rule"                  # a role opens a page an access rule keeps from it
 ROLE_TAMPER = "role_tamper"              # a role/permission field is client-controllable (write; opt-in)
 
 SOURCE_DETERMINISTIC = "deterministic"   # derived from model facts; probe can confirm
@@ -46,7 +47,7 @@ def dedupe(hyps: List[Hypothesis]) -> List[Hypothesis]:
     """Keep the highest-priority hypothesis per (kind, route, identities)."""
     best: Dict[tuple, Hypothesis] = {}
     for h in hyps:
-        key = (h.kind, h.route_template, h.params.get("as", ""), h.params.get("victim", ""))
+        key = (h.kind, h.route_template, h.params.get("low_role", ""), h.params.get("victim", ""))
         cur = best.get(key)
         if cur is None or h.priority > cur.priority:
             best[key] = h

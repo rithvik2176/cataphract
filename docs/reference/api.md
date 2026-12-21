@@ -296,6 +296,9 @@ Access: `member` or above · **API key** allowed · Success: 201
 | `config.identities[].name` | `str` | **required** |
 | `config.identities[].role` | `str` | `'user'` |
 | `config.identities[].headers` | `Dict[str, str]` | `{}` |
+| `config.role_rules` | `List[RoleRule]` | `[]` |
+| `config.role_rules[].path` | `str` | **required** |
+| `config.role_rules[].roles` | `List[str]` | **required** |
 | `config.login` | `Optional[LoginRecipe]` | `None` |
 | `config.login[].mode` | `str` | `'form'` |
 | `config.login[].url` | `str` | **required** |
@@ -915,6 +918,9 @@ Access: `admin` or above · Success: 201
 | `config.identities[].name` | `str` | **required** |
 | `config.identities[].role` | `str` | `'user'` |
 | `config.identities[].headers` | `Dict[str, str]` | `{}` |
+| `config.role_rules` | `List[RoleRule]` | `[]` |
+| `config.role_rules[].path` | `str` | **required** |
+| `config.role_rules[].roles` | `List[str]` | **required** |
 | `config.login` | `Optional[LoginRecipe]` | `None` |
 | `config.login[].mode` | `str` | `'form'` |
 | `config.login[].url` | `str` | **required** |

@@ -10,16 +10,18 @@ from __future__ import annotations
 
 from typing import Dict, List
 
-from .hypotheses import CROSS_IDENTITY, UNAUTH_ACCESS, VERTICAL_ESC
+from .hypotheses import CROSS_IDENTITY, ROLE_RULE, UNAUTH_ACCESS, VERTICAL_ESC
 
 # impact weight by what the confirmed outcome achieves
-_IMPACT = {UNAUTH_ACCESS: 0.7, CROSS_IDENTITY: 0.85, VERTICAL_ESC: 1.0}
+_IMPACT = {UNAUTH_ACCESS: 0.7, CROSS_IDENTITY: 0.85, VERTICAL_ESC: 1.0, ROLE_RULE: 0.9}
 _GOAL = {UNAUTH_ACCESS: "Protected data/function without credentials",
          CROSS_IDENTITY: "Another user's objects",
-         VERTICAL_ESC: "Administrative functions"}
+         VERTICAL_ESC: "Administrative functions",
+         ROLE_RULE: "A page the access rules reserve for another role"}
 _ENTRY = {UNAUTH_ACCESS: "Anonymous internet user",
           CROSS_IDENTITY: "Any authenticated user",
-          VERTICAL_ESC: "A low-privilege authenticated user"}
+          VERTICAL_ESC: "A low-privilege authenticated user",
+          ROLE_RULE: "A role the access rules keep out"}
 
 
 def build_paths(confirmed: List[Dict]) -> List[Dict]:

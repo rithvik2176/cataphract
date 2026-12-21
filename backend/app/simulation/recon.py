@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from collections import deque
 from dataclasses import dataclass, field
-from typing import Deque, Dict, List, Set, Tuple
+from typing import Deque, Dict, List, Sequence, Set, Tuple
 from urllib.parse import parse_qsl, unquote, urljoin, urlsplit
 
 from bs4 import BeautifulSoup
@@ -96,8 +96,10 @@ def _links(resp, url: str) -> Tuple[Set[str], Set[str]]:
     return nav, nav | refs
 
 
-async def crawl_as_identities(ctx, model: ApplicationModel, cfg_headers: Dict[str, str], budget: int) -> CrawlResult:
-    """Fill model.access, model.seen_objects and model.owned_objects, and add the routes the identities reach."""
+async def crawl_as_identities(ctx, model: ApplicationModel, cfg_headers: Dict[str, str], budget: int,
+                              seeds: Sequence[str] = ()) -> CrawlResult:
+    """Fill model.access, model.seen_objects and model.owned_objects, and add the routes the identities reach.
+    `seeds`: pages to load even when no identity is linked to them (declared in access rules)."""
     res = CrawlResult()
     idents = model.non_anon_identities()
     if not idents:
@@ -107,9 +109,10 @@ async def crawl_as_identities(ctx, model: ApplicationModel, cfg_headers: Dict[st
     robots = [d for d in robots if d] if getattr(ctx.cfg, "respect_robots", False) else []
     listing = listing_pages(model)
     # Listing pages first (ownership evidence), then pages the scan's own crawl never saw, then the rest it did see.
-    first: Deque[str] = deque(listing[:MAX_LIST_PAGES] or [model.origin + "/"])
+    declared = [u for u in seeds if _safe(u)]
+    first: Deque[str] = deque(dict.fromkeys((listing[:MAX_LIST_PAGES] or [model.origin + "/"]) + declared))
     fresh: Deque[str] = deque()
-    rest: Deque[str] = deque(listing[MAX_LIST_PAGES:])
+    rest: Deque[str] = deque(u for u in listing[MAX_LIST_PAGES:] if u not in first)
     queued: Set[str] = set(first) | set(rest)
     per_route: Dict[str, int] = {}
     shown_on: Dict[str, Dict[str, Set[str]]] = {i.name: {} for i in idents}     # identity -> object URL -> pages it was on
@@ -138,6 +141,7 @@ async def crawl_as_identities(ctx, model: ApplicationModel, cfg_headers: Dict[st
                 unloaded[ident.name].add(page)
                 continue
             access = model.access.setdefault(tmpl, Access())
+            access.answered.add(ident.name)
             if resp.status in (401, 403):
                 access.refused.setdefault(ident.name, resp.status)
                 continue

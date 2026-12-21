@@ -90,8 +90,9 @@ CAPABILITIES: Dict[str, Dict[str, Any]] = {
                                         "refutes each with deterministic, read-only, origin-pinned probes: unauthenticated "
                                         "access to protected resources, object-level authorization (IDOR) confirmed across two "
                                         "test identities, and vertical privilege escalation. Confirmations carry the recorded "
-                                        "request/response evidence and stay distinct from hypotheses. Roles are administrator or "
-                                        "not; pages only another role can see are not discovered.",
+                                        "request/response evidence and stay distinct from hypotheses. The site is crawled as every "
+                                        "test identity, a role matrix shows what each role can open, and access rules you "
+                                        "declare are checked against it. Read-only: changes are not tested.",
                               "implemented": True},
     "web.autonomous_pentest": {"division": "web", "label": "Attack-path validation",
                                "detail": "Re-exploits proven findings and chains them into end-to-end attack paths with evidence "

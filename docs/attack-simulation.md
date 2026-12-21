@@ -72,8 +72,8 @@ What each test needs:
 
 The scan crawls with one session. Before any probe, the simulation then loads the application's pages as **every** test
 identity and follows the links each one is given, so a page that only one role is linked to is found and tested. The
-scan's **Attack simulation** tab lists, under *Pages by identity*, the pages the identities don't see alike: who is
-linked to them, who can open them and who is refused.
+scan's **Attack simulation** tab shows a *Role matrix*: the pages the identities don't see alike, which roles can open
+each one, and who is linked to it.
 
 What it does with such a page:
 
@@ -83,7 +83,33 @@ What it does with such a page:
 - **It is linked only for a higher role, but an ordinary user can open it:** it is reported as *Needs review* under
   *Probed but not confirmed*. A missing link doesn't prove a missing permission, so this is never a finding.
 
-Limits and safety: up to 60 pages, within half of the simulation's request allowance. A page is loaded as every identity
+### Access rules
+
+The scanner can't know that `/reports` is for managers. Tell it, and what would otherwise need review becomes proof.
+In the scan form, write one rule per line; in the API, use `config.role_rules`:
+
+```json
+"role_rules": [
+  {"path": "/reports/public", "roles": ["*"]},
+  {"path": "/reports/*", "roles": ["admin", "manager"]},
+  {"path": "/admin/*", "roles": ["admin"]}
+]
+```
+
+- Role names are the ones you gave the test identities. `*` means every signed-in user, `anonymous` means public.
+- `/reports/*` covers `/reports` and everything below it. `{id}`, `:id` or `*` in the middle stands for one segment.
+- The first rule that covers a path applies, so put exceptions first. Up to 50 rules.
+- A path without a wildcard is loaded even if nothing links to it.
+
+One account of each role a rule keeps out, and a request without a session, are compared with an account the rule lets
+in. If they receive the same page, that is a confirmed `SIM-PRIV-ESC-VERTICAL` (or `SIM-UNAUTH-ACCESS` without a
+session). A different page is listed as *Needs review*, because many applications answer "you have no access" with a
+normal page. Rules that reached no page, and roles no identity has, are listed under **Not tested**. For a path a rule
+covers, the rule replaces the general tests above.
+
+### Limits and safety of the crawl
+
+Up to 60 pages, within half of the simulation's request allowance. A page is loaded as every identity
 or not at all, because ownership can't be judged from a page only some of them loaded. Links that look like they act when
 opened (log out, delete, approve, disable, impersonate and similar words) are never followed, and `respect_robots`
 applies.
@@ -102,6 +128,7 @@ Hypotheses come from an extensible set of agents, each grounded in a model fact 
 real scanning primitives — none generate free text:
 
 - **Recon** — produces the application model.
+- **Roles** — checks the access rules you declared for every role they keep out.
 - **Authz** — unauthenticated access and vertical privilege escalation.
 - **API** — object-level authorization (IDOR) across identities on discovered object routes
   (spec-based API scans use the dedicated API engine's BOLA/BFLA instead).
@@ -121,8 +148,8 @@ What a simulation doesn't test, so "nothing confirmed" isn't read as "nothing th
 
 - **Pages found only as an identity get authorization tests only.** The scan's other checks (injection, XSS and so on)
   run on what the scan's own session reached.
-- **Roles are "administrator" or "not".** There is no matrix of several roles, and escalation is confirmed only on routes
-  whose path looks administrative.
+- **Roles are compared by rule or by path.** Without an [access rule](#access-rules), escalation is confirmed only on
+  routes whose path looks administrative; every other role is tried against the administrator's view.
 - **One other user per owner.** Each object is tried as one identity that doesn't own it, not as every identity.
 - **Reads only.** Changing or deleting another user's data is not tested.
 - **Links only.** Pages and objects known only from JavaScript or request bodies are not tested. API scans cover the operations

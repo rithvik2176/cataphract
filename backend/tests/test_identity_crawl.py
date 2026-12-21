@@ -93,7 +93,7 @@ def test_a_page_only_one_role_is_linked_to_is_found_and_tested():
     found = [f for f in scan.findings if f.check_id == "SIM-UNAUTH-ACCESS"]
     assert [f.url for f in found] == [T + "/insights"] and found[0].status == CONFIRMED
     assert "/insights" in res["identity_crawl"]["new_routes"]
-    row = next(a for a in res["model"]["access"] if a["route"] == "/insights")
+    row = next(a for a in res["role_matrix"]["rows"] if a["route"] == "/insights")
     assert row["shown"] == ["root"] and row["opened"] == ["root"] and row["refused"] == {"alice": 403, "bob": 403}
 
     res, scan, _ = _simulate([ALICE, BOB, ROOT_ADMIN], vulnerable=False)
