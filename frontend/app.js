@@ -279,11 +279,27 @@
     return `<div class="ident"><div class="row"><input class="inp" data-f="name" value="${esc(i.name)}" maxlength="60" style="width:150px" aria-label="Identity name">
       <input class="inp" data-f="role" list="ident-roles" value="${esc(i.role || "user")}" maxlength="30" style="width:120px" aria-label="Role" title="user, admin or your application's own role name">
       <button type="button" class="btn ghost" data-rm-ident title="Remove identity">${I.x}</button></div>
-      <textarea class="inp" data-f="headers" rows="2" aria-label="Request headers for this identity" placeholder="Authorization: Bearer eyJ…   (or X-API-Key: …, Cookie: …)">${hdrText(i.headers)}</textarea></div>`;
+      <textarea class="inp" data-f="headers" rows="2" aria-label="Request headers for this identity" placeholder="Authorization: Bearer eyJ…   (or X-API-Key: …, Cookie: …)">${hdrText(i.headers)}</textarea>
+      <details class="adv" data-login ${i.login ? "open" : ""}><summary>${I.chev}Sign in for me <span class="dim">(instead of pasting headers)</span></summary>
+        <div class="grid g-2">
+          <div><label class="lbl">Sign-in URL (same site)</label><input class="inp mono" data-l="url" value="${esc(i.login?.url || "")}" placeholder="https://app.example.com/login"></div>
+          <div><label class="lbl">Kind</label><select class="inp" data-l="mode"><option value="form">Sign-in page</option><option value="json" ${i.login?.mode === "json" ? "selected" : ""}>JSON endpoint</option></select></div>
+          <div><label class="lbl">Username or email</label><input class="inp" data-l="username" autocomplete="off" value="${esc(i.login?.username || "")}"></div>
+          <div><label class="lbl">Password</label><input class="inp" data-l="password" type="password" autocomplete="new-password"></div>
+          <div><label class="lbl">Text shown only when signed in</label><input class="inp" data-l="check_text" value="${esc(i.login?.check_text || "")}" placeholder="Sign out"></div>
+          <div><label class="lbl">Page to check it on <span class="dim">(optional, default the target)</span></label><input class="inp mono" data-l="check_url" value="${esc(i.login?.check_url || "")}"></div>
+          <div><label class="lbl">Username field <span class="dim">(optional)</span></label><input class="inp mono" data-l="username_field" value="${esc(i.login?.username_field || "")}"></div>
+          <div><label class="lbl">Token in the reply <span class="dim">(JSON only, dot path)</span></label><input class="inp mono" data-l="token_path" value="${esc(i.login?.token_path || "")}" placeholder="data.token"></div>
+        </div></details></div>`;
   }
   function readIdents() {
     return $$("#idents .ident").map((row) => ({ name: $('[data-f="name"]', row).value.trim(), role: $('[data-f="role"]', row).value.trim() || "user",
-      headers: parseHeaders($('[data-f="headers"]', row).value) })).filter((i) => i.name);
+      headers: parseHeaders($('[data-f="headers"]', row).value), ...readIdentLogin(row) })).filter((i) => i.name);
+  }
+  function readIdentLogin(row) {
+    const l = {};
+    $$("[data-l]", row).forEach((x) => { const v = x.dataset.l === "password" ? x.value : x.value.trim(); if (v) l[x.dataset.l] = v; });
+    return l.url ? { login: l } : {};
   }
   function parseHeaders(text) {
     const h = {};
@@ -343,6 +359,8 @@
       if (why) { $("#vmsg").className = "validate-msg err"; $("#vmsg").textContent = "✕ " + why; return; }
       if (rules.length) config.role_rules = rules;
     }
+    const half = (config.identities || config.api?.identities || []).find((i) => i.login && !(i.login.username && i.login.password && i.login.check_text));
+    if (half) { $("#vmsg").className = "validate-msg err"; $("#vmsg").textContent = `✕ ${half.name}: Sign in for me needs a username, a password and the text shown when signed in.`; return; }
     const names = (config.identities || config.api?.identities || []).map((i) => i.name);
     if (new Set(names).size !== names.length) { $("#vmsg").className = "validate-msg err"; $("#vmsg").textContent = "✕ Each identity needs a different name."; return; }
     const body = { target: $("#target").value.trim(), authorized: true, config };

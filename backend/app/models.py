@@ -24,17 +24,6 @@ def _clean_headers(v):
     return out
 
 
-class ApiIdentity(BaseModel):
-    name: str = Field(max_length=60)
-    role: str = Field("user", max_length=30)
-    headers: Dict[str, str] = Field(default_factory=dict)
-
-    @field_validator("headers")
-    @classmethod
-    def _h(cls, v):
-        return _clean_headers(v)
-
-
 class RoleRule(BaseModel):
     """Which roles a path of the target is for. With it, a role that opens the page anyway is a confirmed finding."""
     # /reports/* covers /reports and everything below; {id}, :id or * in the middle stands for one segment.
@@ -101,6 +90,19 @@ class LoginRecipe(BaseModel):
         if not v.strip() or v.strip().lower() in _BAD_HEADERS or any(c in v for c in "\r\n:"):
             raise ValueError("token_header must be a plain header name")
         return v.strip()
+
+
+class ApiIdentity(BaseModel):
+    name: str = Field(max_length=60)
+    role: str = Field("user", max_length=30)
+    headers: Dict[str, str] = Field(default_factory=dict)
+    # Sign in with a test account instead of (or as well as) pasting its headers; renewed when the session ends.
+    login: Optional[LoginRecipe] = None
+
+    @field_validator("headers")
+    @classmethod
+    def _h(cls, v):
+        return _clean_headers(v)
 
 
 class ApiOptions(BaseModel):
@@ -233,9 +235,11 @@ class ScanConfig(BaseModel):
         """Config safe to persist/display: credential header values and spec bodies removed."""
         d = self.model_dump()
         d["custom_headers"] = {k: "[redacted]" for k in d.get("custom_headers") or {}}
-        if d.get("login"):
-            d["login"]["password"] = "[redacted]"
-            d["login"]["extra_fields"] = {k: "[redacted]" for k in d["login"].get("extra_fields") or {}}
+        idents = (d.get("identities") or []) + ((d.get("api") or {}).get("identities") or [])
+        for login in [d.get("login")] + [i.get("login") for i in idents]:
+            if login:
+                login["password"] = "[redacted]"
+                login["extra_fields"] = {k: "[redacted]" for k in login.get("extra_fields") or {}}
         for ident in d.get("identities") or []:
             ident["headers"] = {k: "[redacted]" for k in ident.get("headers") or {}}
         if d.get("api"):

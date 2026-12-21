@@ -296,6 +296,20 @@ Access: `member` or above · **API key** allowed · Success: 201
 | `config.identities[].name` | `str` | **required** |
 | `config.identities[].role` | `str` | `'user'` |
 | `config.identities[].headers` | `Dict[str, str]` | `{}` |
+| `config.identities[].login` | `Optional[LoginRecipe]` | `None` |
+| `config.identities[].login[].mode` | `str` | `'form'` |
+| `config.identities[].login[].url` | `str` | **required** |
+| `config.identities[].login[].username` | `str` | **required** |
+| `config.identities[].login[].password` | `str` | **required** |
+| `config.identities[].login[].username_field` | `Optional[str]` | `None` |
+| `config.identities[].login[].password_field` | `Optional[str]` | `None` |
+| `config.identities[].login[].extra_fields` | `Dict[str, str]` | `{}` |
+| `config.identities[].login[].check_text` | `str` | **required** |
+| `config.identities[].login[].check_url` | `Optional[str]` | `None` |
+| `config.identities[].login[].logged_out_text` | `Optional[str]` | `None` |
+| `config.identities[].login[].token_path` | `Optional[str]` | `None` |
+| `config.identities[].login[].token_header` | `str` | `'Authorization'` |
+| `config.identities[].login[].token_prefix` | `str` | `'Bearer '` |
 | `config.role_rules` | `List[RoleRule]` | `[]` |
 | `config.role_rules[].path` | `str` | **required** |
 | `config.role_rules[].roles` | `List[str]` | **required** |
@@ -320,6 +334,20 @@ Access: `member` or above · **API key** allowed · Success: 201
 | `config.api[].identities[].name` | `str` | **required** |
 | `config.api[].identities[].role` | `str` | `'user'` |
 | `config.api[].identities[].headers` | `Dict[str, str]` | `{}` |
+| `config.api[].identities[].login` | `Optional[LoginRecipe]` | `None` |
+| `config.api[].identities[].login[].mode` | `str` | `'form'` |
+| `config.api[].identities[].login[].url` | `str` | **required** |
+| `config.api[].identities[].login[].username` | `str` | **required** |
+| `config.api[].identities[].login[].password` | `str` | **required** |
+| `config.api[].identities[].login[].username_field` | `Optional[str]` | `None` |
+| `config.api[].identities[].login[].password_field` | `Optional[str]` | `None` |
+| `config.api[].identities[].login[].extra_fields` | `Dict[str, str]` | `{}` |
+| `config.api[].identities[].login[].check_text` | `str` | **required** |
+| `config.api[].identities[].login[].check_url` | `Optional[str]` | `None` |
+| `config.api[].identities[].login[].logged_out_text` | `Optional[str]` | `None` |
+| `config.api[].identities[].login[].token_path` | `Optional[str]` | `None` |
+| `config.api[].identities[].login[].token_header` | `str` | `'Authorization'` |
+| `config.api[].identities[].login[].token_prefix` | `str` | `'Bearer '` |
 | `config.api[].allow_write_tests` | `bool` | `False` |
 | `config.llm` | `Optional[LlmOptions]` | `None` |
 | `config.llm[].method` | `str` | `'POST'` |
@@ -918,6 +946,20 @@ Access: `admin` or above · Success: 201
 | `config.identities[].name` | `str` | **required** |
 | `config.identities[].role` | `str` | `'user'` |
 | `config.identities[].headers` | `Dict[str, str]` | `{}` |
+| `config.identities[].login` | `Optional[LoginRecipe]` | `None` |
+| `config.identities[].login[].mode` | `str` | `'form'` |
+| `config.identities[].login[].url` | `str` | **required** |
+| `config.identities[].login[].username` | `str` | **required** |
+| `config.identities[].login[].password` | `str` | **required** |
+| `config.identities[].login[].username_field` | `Optional[str]` | `None` |
+| `config.identities[].login[].password_field` | `Optional[str]` | `None` |
+| `config.identities[].login[].extra_fields` | `Dict[str, str]` | `{}` |
+| `config.identities[].login[].check_text` | `str` | **required** |
+| `config.identities[].login[].check_url` | `Optional[str]` | `None` |
+| `config.identities[].login[].logged_out_text` | `Optional[str]` | `None` |
+| `config.identities[].login[].token_path` | `Optional[str]` | `None` |
+| `config.identities[].login[].token_header` | `str` | `'Authorization'` |
+| `config.identities[].login[].token_prefix` | `str` | `'Bearer '` |
 | `config.role_rules` | `List[RoleRule]` | `[]` |
 | `config.role_rules[].path` | `str` | **required** |
 | `config.role_rules[].roles` | `List[str]` | **required** |
@@ -942,6 +984,20 @@ Access: `admin` or above · Success: 201
 | `config.api[].identities[].name` | `str` | **required** |
 | `config.api[].identities[].role` | `str` | `'user'` |
 | `config.api[].identities[].headers` | `Dict[str, str]` | `{}` |
+| `config.api[].identities[].login` | `Optional[LoginRecipe]` | `None` |
+| `config.api[].identities[].login[].mode` | `str` | `'form'` |
+| `config.api[].identities[].login[].url` | `str` | **required** |
+| `config.api[].identities[].login[].username` | `str` | **required** |
+| `config.api[].identities[].login[].password` | `str` | **required** |
+| `config.api[].identities[].login[].username_field` | `Optional[str]` | `None` |
+| `config.api[].identities[].login[].password_field` | `Optional[str]` | `None` |
+| `config.api[].identities[].login[].extra_fields` | `Dict[str, str]` | `{}` |
+| `config.api[].identities[].login[].check_text` | `str` | **required** |
+| `config.api[].identities[].login[].check_url` | `Optional[str]` | `None` |
+| `config.api[].identities[].login[].logged_out_text` | `Optional[str]` | `None` |
+| `config.api[].identities[].login[].token_path` | `Optional[str]` | `None` |
+| `config.api[].identities[].login[].token_header` | `str` | `'Authorization'` |
+| `config.api[].identities[].login[].token_prefix` | `str` | `'Bearer '` |
 | `config.api[].allow_write_tests` | `bool` | `False` |
 | `config.llm` | `Optional[LlmOptions]` | `None` |
 | `config.llm[].method` | `str` | `'POST'` |

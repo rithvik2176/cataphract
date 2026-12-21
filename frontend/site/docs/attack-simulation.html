@@ -73,7 +73,19 @@ to five on the scan configuration, each with its own session headers:</p>
   }
 }
 </code></pre>
-<p>What each test needs:</p>
+<h3 id="identities-that-sign-in">Identities that sign in</h3>
+<p>Instead of pasting headers, give an identity its test account (<strong>Sign in for me</strong> under the identity, or <code>login</code>):</p>
+<pre><code class="language-json">{&quot;name&quot;: &quot;alice&quot;, &quot;role&quot;: &quot;user&quot;,
+ &quot;login&quot;: {&quot;url&quot;: &quot;https://app.example.com/login&quot;, &quot;username&quot;: &quot;alice@example.com&quot;, &quot;password&quot;: &quot;...&quot;,
+           &quot;check_text&quot;: &quot;Sign out&quot;, &quot;check_url&quot;: &quot;https://app.example.com/account&quot;}}
+</code></pre>
+<p>The fields are those of a <a href="/docs/web-and-api-security#recorded-sign-in">recorded sign-in</a>, and it works in API scans too. Each
+identity signs in with its own cookies or token, apart from the others and from the scan's own session. When a reply
+looks signed out, Cataphract first loads the identity's check page: a page may simply send that user away. Only if the
+signed-in text is gone does it sign in again and repeat the request.</p>
+<p>An identity that can't sign in is left out, and one whose session can't be renewed is named, both under what the scan did
+not complete. The rest of the scan goes on. Passwords are redacted from everything stored and displayed.</p>
+<h3 id="what-each-test-needs">What each test needs</h3>
 <ul>
 <li><strong>IDOR:</strong> at least two identities with a non-administrative role, each with some objects of its
   own. The engine learns ownership from the object links each one is shown while it crawls (for
@@ -154,10 +166,12 @@ real scanning primitives — none generate free text:</p>
 <li><strong>Roles are compared by rule or by path.</strong> Without an <a href="#access-rules">access rule</a>, escalation is confirmed only on
   routes whose path looks administrative; every other role is tried against the administrator's view.</li>
 <li><strong>One other user per owner.</strong> Each object is tried as one identity that doesn't own it, not as every identity.</li>
-<li><strong>Reads only.</strong> Changing or deleting another user's data is not tested.</li>
+<li><strong>Reads only.</strong> Changing another user's data is tested in API scans only, with
+  <a href="/docs/web-and-api-security">write tests</a> allowed. Deleting is never tested.</li>
 <li><strong>Links only.</strong> Pages and objects known only from JavaScript or request bodies are not tested. API scans cover the operations
   in an OpenAPI document instead.</li>
-<li><strong>Sessions aren't renewed.</strong> Logins aren't recorded, and a session that expires during the scan isn't detected.</li>
+<li><strong>Pasted sessions aren't renewed.</strong> One that expires during the scan isn't detected. Identities that
+  <a href="#identities-that-sign-in">sign in themselves</a> are kept signed in.</li>
 </ul>
 <h2 id="attack-paths-and-regression">Attack paths and regression</h2>
 <p>Confirmed outcomes are ranked into <strong>attack paths</strong> (entry point → goal), scored by

@@ -75,8 +75,17 @@ async def run_api_scan(scan) -> None:
     except (specmod.SpecError, AttributeError, TypeError) as e:
         raise TargetError(f"Specification could not be processed: {e}")
     scan.log(f"Loaded {spec.title} {spec.version} (OpenAPI {spec.spec_version}, {source}): {len(spec.operations)} operations")
-    identities = [Identity(i.name, i.role, i.headers) for i in opts.identities]
-    return await _test(scan, ctx, spec, url, identities, opts)
+    from .. import coverage, identity_login
+
+    def note(why):
+        coverage.note(scan.extra, "Authorization tests", why)
+    ready, live = await identity_login.prepare(opts.identities, scan.client, url, scan.cfg, scan.log, note)
+    try:
+        return await _test(scan, ctx, spec, url, [Identity(i.name, i.role, i.headers, getattr(i, "live", None)) for i in ready], opts)
+    finally:
+        signed = await identity_login.finish(live, note)
+        if signed:
+            scan.extra["identity_logins"] = signed
 
 
 async def _load_spec(ctx, opts, url, specmod):

@@ -64,6 +64,7 @@ class Identity:
     name: str
     role: str
     headers: Dict[str, str] = field(default_factory=dict)   # kept in memory only; never serialised
+    live: object = None                                     # identity_login.LiveIdentity when it signs in by itself
 
     @property
     def is_anonymous(self) -> bool:
@@ -175,7 +176,8 @@ def build_model(origin: str, site_summary: Optional[Dict], findings: List[Dict],
         name = getattr(ident, "name", None) or (ident.get("name") if isinstance(ident, dict) else None) or "identity"
         role = getattr(ident, "role", None) or (ident.get("role") if isinstance(ident, dict) else None) or "user"
         headers = getattr(ident, "headers", None) or (ident.get("headers") if isinstance(ident, dict) else {}) or {}
-        model.identities.append(Identity(str(name), str(role), dict(headers)))
+        live = getattr(ident, "live", None)
+        model.identities.append(Identity(str(name), str(role), headers if live else dict(headers), live))
         model.roles.add(str(role))
     model.roles.add("anonymous")
 

@@ -58,7 +58,26 @@ to five on the scan configuration, each with its own session headers:
 }
 ```
 
-What each test needs:
+### Identities that sign in
+
+Instead of pasting headers, give an identity its test account (**Sign in for me** under the identity, or `login`):
+
+```json
+{"name": "alice", "role": "user",
+ "login": {"url": "https://app.example.com/login", "username": "alice@example.com", "password": "...",
+           "check_text": "Sign out", "check_url": "https://app.example.com/account"}}
+```
+
+The fields are those of a [recorded sign-in](web-and-api-security.md#recorded-sign-in), and it works in API scans too. Each
+identity signs in with its own cookies or token, apart from the others and from the scan's own session. When a reply
+looks signed out, Cataphract first loads the identity's check page: a page may simply send that user away. Only if the
+signed-in text is gone does it sign in again and repeat the request.
+
+An identity that can't sign in is left out, and one whose session can't be renewed is named, both under what the scan did
+not complete. The rest of the scan goes on. Passwords are redacted from everything stored and displayed.
+
+### What each test needs
+
 
 - **IDOR:** at least two identities with a non-administrative role, each with some objects of its
   own. The engine learns ownership from the object links each one is shown while it crawls (for
@@ -151,10 +170,12 @@ What a simulation doesn't test, so "nothing confirmed" isn't read as "nothing th
 - **Roles are compared by rule or by path.** Without an [access rule](#access-rules), escalation is confirmed only on
   routes whose path looks administrative; every other role is tried against the administrator's view.
 - **One other user per owner.** Each object is tried as one identity that doesn't own it, not as every identity.
-- **Reads only.** Changing or deleting another user's data is not tested.
+- **Reads only.** Changing another user's data is tested in API scans only, with
+  [write tests](web-and-api-security.md) allowed. Deleting is never tested.
 - **Links only.** Pages and objects known only from JavaScript or request bodies are not tested. API scans cover the operations
   in an OpenAPI document instead.
-- **Sessions aren't renewed.** Logins aren't recorded, and a session that expires during the scan isn't detected.
+- **Pasted sessions aren't renewed.** One that expires during the scan isn't detected. Identities that
+  [sign in themselves](#identities-that-sign-in) are kept signed in.
 
 ## Attack paths and regression
 

@@ -387,9 +387,15 @@ class Scan:
         # confirm prioritised authorization hypotheses with read-only probes. Runs while the client is open,
         # and before the control assessment so that the Controls tab reflects what the simulation proved.
         if ctx.feature("web.attack_surface_map"):
+            from . import identity_login
+            live = []
+
+            def sim_note(why):
+                coverage.note(self.extra, "Attack simulation", why)
             try:
                 from .simulation import engine as sim_engine
                 identities = list(self.cfg.identities) if ctx.feature("web.attack_simulation") else []
+                identities, live = await identity_login.prepare(identities, self.client, self.target, self.cfg, self.log, sim_note)
                 recipes = (await asyncio.to_thread(sim_engine.previous_recipes, self.org_id, self.meta.get("asset_id"), self.id)
                            if identities else [])
                 code = None
@@ -412,6 +418,10 @@ class Scan:
             except Exception as e:
                 self.log(f"Attack simulation skipped: {type(e).__name__}: {e}", "warn")
                 coverage.note(self.extra, "Attack simulation", f"It failed ({type(e).__name__})")
+            finally:
+                signed = await identity_login.finish(live, sim_note)
+                if signed:
+                    self.extra["identity_logins"] = signed
 
         try:
             ran = [m for m, v in self.modules.items() if v["status"] in ("completed", "partial")]

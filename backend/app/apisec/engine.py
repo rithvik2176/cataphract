@@ -43,8 +43,8 @@ SAFE_METHODS = {"get", "head"}
 
 
 class Identity:
-    def __init__(self, name: str, role: str, headers: Dict[str, str]):
-        self.name, self.role, self.headers = name, (role or "user").lower(), headers
+    def __init__(self, name: str, role: str, headers: Dict[str, str], live=None):
+        self.name, self.role, self.headers, self.live = name, (role or "user").lower(), headers, live
 
     @property
     def is_admin(self) -> bool:
@@ -95,8 +95,13 @@ class ApiTester:
         elif body is not None:
             content = json.dumps(body)
             headers["Content-Type"] = "application/json"
-        r = await self.ctx.req(m.upper(), self.url_for(op, path_values, query, path_override), headers=headers, content=content,
-                               follow_redirects=False, send_cookies=False, max_body=1_000_000)
+        live = ident.live if ident else None
+        generation = live.generation if live else 0
+        target = self.url_for(op, path_values, query, path_override)
+        kw = dict(content=content, follow_redirects=False, send_cookies=False, max_body=1_000_000)
+        r = await self.ctx.req(m.upper(), target, headers=headers, **kw)
+        if live and await live.renewed(r, generation):
+            r = await self.ctx.req(m.upper(), target, headers={**headers, **ident.headers}, **kw)
         if r is not None and r.status < 300 and "json" in r.content_type:
             try:
                 data = json.loads(r.text)
