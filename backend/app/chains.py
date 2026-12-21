@@ -173,7 +173,7 @@ def token_forgery(ix: Index):
     j = ix.first(*JWT_BROKEN)
     if not j:
         return None
-    admin = ix.first("A01-ADMIN-EXPOSED", "A01-ADMIN-LOGIN", "A01-API-UNAUTH", "API5-BFLA")
+    admin = ix.first("A01-ADMIN-EXPOSED", "A01-ADMIN-LOGIN", "A01-API-UNAUTH", "API5-BFLA", "API5-BFLA-WRITE")
     steps = [step("Mint session tokens the server accepts", j.get("title", ""), j, "entry"),
              step("Set privileged claims (role/admin/sub)", "The forged token's claims are attacker-chosen"),
              step("Act as any user or administrator", "Privileged endpoints trust the token's claims", admin, "impact")]
@@ -279,7 +279,7 @@ def role_escalation(ix: Index):
     m = ix.first("API3-MASS-ASSIGNMENT")
     if not m:
         return None
-    f = ix.first("API5-BFLA")
+    f = ix.first("API5-BFLA", "API5-BFLA-WRITE")
     steps = [step("Write fields the client should not control", m.get("title", ""), m, "entry"),
              step("Set a role or permission field on your own account", "Depends on whether role fields are bindable; not verified")]
     if f:

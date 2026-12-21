@@ -190,7 +190,7 @@
           <div id="idents">${idents.map((i, n) => identRow(i, n, hdrText)).join("")}</div>
           <button type="button" class="btn ghost" id="add-ident" style="margin-top:6px">+ Add identity</button>
           <label class="check" style="margin-top:14px"><input type="checkbox" id="c-writes" ${api.allow_write_tests ? "checked" : ""}><div><div>Allow write tests (PATCH/PUT/POST)</div>
-            <div class="hint">Enables mass-assignment and body tests. These <b>modify data</b> on the target (Cataphract tries to revert). DELETE is never sent. Use a non-production environment.</div></div></label>
+            <div class="hint">Tests whether one user can change another's records and whether ordinary users reach administrative writes, by sending values a record already has or incomplete requests. Also enables mass-assignment and body tests, which <b>modify data</b> on the target (Cataphract tries to revert). DELETE is never sent. Use a non-production environment.</div></div></label>
         </div></div>` : ""}
         ${mode === "llm" ? `
         <div class="card" style="margin-top:14px"><div class="card-b">

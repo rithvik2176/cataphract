@@ -4,7 +4,8 @@ Safety model
 ------------
 * Only the user-supplied base URL is contacted (spec `servers` are never followed).
 * By default only GET/HEAD requests are replayed. State-changing methods are exercised
-  only when `allow_write_tests` is enabled, and never DELETE.
+  only when `allow_write_tests` is enabled, and never DELETE. How write authorization is
+  tested without changing records: writes.py.
 * Identity credentials are attached per request; the scanner's cookie jar is never shared
   between identities.
 * Object ownership is *learned* from each identity's own responses, so authorization
@@ -23,6 +24,7 @@ from ..checks.base import CONFIRMED, INFORMATIONAL, NOT_ASSESSABLE, POTENTIAL, S
 from ..checks.signatures import SQL_ERRORS, mask
 from ..net import Resp
 from ..risk import V
+from . import writes
 from .spec import ApiSpec, Operation, example_for
 
 REF = "https://owasp.org/API-Security/editions/2023/en/0x11-t10/"
@@ -221,6 +223,8 @@ class ApiTester:
                     break
             if not tested and len(users) < 2:
                 await self._bola_single(op, param)
+        if self.writes:
+            await writes.ownership(self)
 
     async def _bola_single(self, op: Operation, param: str):
         if not self.ids:
@@ -428,6 +432,8 @@ class ApiTester:
                          impact="Regular users can invoke administrative functions or read privileged data.",
                          remediation="Enforce role checks on every administrative route (deny by default) rather than relying on obscure paths.",
                          cwe="CWE-285", references=[REF + "../0xa5-broken-function-level-authorization/"], evidence=ru.evidence())
+        if self.writes:
+            await writes.functions(self, ADMIN_RX)
 
     # ---------------------------------------------------------------- API7 SSRF
     async def api7_ssrf(self):

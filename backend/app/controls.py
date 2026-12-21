@@ -128,7 +128,7 @@ def build(findings: List[Dict], modules_ran: List[str], shared: Optional[Dict] =
                 ok_detail="Arbitrary, null, prefix- and suffix-matched origins were not trusted.")
 
     ac = shared.get("access_control") or {}
-    indicator_ids = ("A01-IDOR", "A01-ADMIN-EXPOSED", "A01-API-UNAUTH", "API2-NO-AUTH")
+    indicator_ids = ("A01-IDOR", "A01-ADMIN-EXPOSED", "A01-API-UNAUTH", "API2-NO-AUTH", "API1-BOLA-WRITE", "API5-BFLA-WRITE")
     # Attack simulation proves these by live probing; it also upgrades an indicator above to confirmed in place.
     hit = (_fps(findings, ("A01-AUTHZ-BYPASS", "API1-BOLA", "API5-BFLA", "A01-GQL-UNAUTH-DATA",
                            "SIM-UNAUTH-ACCESS", "SIM-IDOR-CONFIRMED", "SIM-PRIV-ESC-VERTICAL"))

@@ -579,7 +579,7 @@ forms built entirely by JavaScript (use <code>json</code> with the endpoint the 
 </tr>
 <tr>
 <td><code>allow_write_tests</code></td>
-<td>Replay PATCH/PUT/POST for mass-assignment and body tests (reverted afterwards where possible). DELETE is never sent</td>
+<td>Send PATCH/PUT/POST for the write authorization tests below, mass assignment and body tests (reverted afterwards where possible). DELETE is never sent</td>
 </tr>
 </tbody>
 </table>
@@ -599,7 +599,7 @@ forms built entirely by JavaScript (use <code>json</code> with the endpoint the 
 <tbody>
 <tr>
 <td><strong>API1 BOLA</strong></td>
-<td>Learns which object IDs each identity owns from its own responses (IDs everyone sees are shared data, not ownership), then requests A's objects as B. Identical data confirms BOLA. With one identity: sequential ID enumeration</td>
+<td>Learns which object IDs each identity owns from its own responses (IDs everyone sees are shared data, not ownership), then requests A's objects as B. Identical data confirms BOLA. With one identity: sequential ID enumeration. With write tests: B writes back to A's record the values it already has</td>
 </tr>
 <tr>
 <td><strong>API2 Broken Authentication</strong></td>
@@ -615,7 +615,7 @@ forms built entirely by JavaScript (use <code>json</code> with the endpoint the 
 </tr>
 <tr>
 <td><strong>API5 BFLA</strong></td>
-<td>Admin operations invoked by non-admin identities, compared against an admin identity</td>
+<td>Admin operations invoked by non-admin identities, compared against an admin identity. With write tests: administrative writes sent incomplete by an ordinary user</td>
 </tr>
 <tr>
 <td><strong>API7 SSRF</strong></td>
@@ -635,6 +635,21 @@ forms built entirely by JavaScript (use <code>json</code> with the endpoint the 
 </tr>
 </tbody>
 </table>
+<p><strong>Write authorization</strong> (needs <code>allow_write_tests</code>). APIs often check who may read a record and forget to check who may
+change it.</p>
+<ul>
+<li><strong>Another user's record</strong> (<code>API1-BOLA-WRITE</code>): B sends A's record the values it already has, using a plain text field such as
+  a title or note. A PUT is sent only when every property it declares can be sent back as it was. The finding is confirmed when
+  A's record shows a new modification time or version, or when the reply hands B fields it did not send. A bare success status
+  stays <code>potential</code>, since a server can accept a write and ignore it. Where no write is certain to leave the record as it is,
+  the API inventory says the test was skipped. If something changes anyway, the finding names it and Cataphract writes the
+  earlier values back.</li>
+<li><strong>Administrative writes</strong> (<code>API5-BFLA-WRITE</code>): an ordinary user sends a body without its required fields to a record that does
+  not exist. Being told what is missing, where a caller without credentials is refused, means no role check came first. This is
+  never more than <code>potential</code>: a handler may check the role after validation.</li>
+</ul>
+<p>Each accepted write can still leave traces such as a log entry, a new modification time or a notification, so use a
+non-production environment.</p>
 <p>Only the base URL you give is contacted. The spec's <code>servers</code> entries are reported, never called. The <strong>API
 inventory</strong> tab shows every operation with its unauthenticated and cross-identity status codes.</p>
 <h2 id="retesting-a-finding">Retesting a finding</h2>
