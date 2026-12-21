@@ -235,7 +235,7 @@ Plans are bought per <strong>division</strong> (Web, Cloud, AI) or as a <strong>
 <td>✓</td>
 </tr>
 <tr>
-<td><strong>Advanced attack simulation</strong><br><code>web.attack_simulation</code>: Derives prioritised attack hypotheses from the application model and confirms or refutes each with deterministic, read-only, origin-pinned probes: unauthenticated access to protected resources, object-level authorization (IDOR) confirmed across two test identities, and vertical privilege escalation. Confirmations carry the recorded request/response evidence and stay distinct from hypotheses. Roles are administrator or not; pages only another role can see are not discovered.</td>
+<td><strong>Advanced attack simulation</strong><br><code>web.attack_simulation</code>: Derives prioritised attack hypotheses from the application model and confirms or refutes each with deterministic, read-only, origin-pinned probes: unauthenticated access to protected resources, object-level authorization (IDOR) confirmed across two test identities, and vertical privilege escalation. Confirmations carry the recorded request/response evidence and stay distinct from hypotheses. The site is crawled as every test identity, a role matrix shows what each role can open, and access rules you declare are checked against it. Read-only: changes are not tested.</td>
 <td></td>
 <td></td>
 <td>✓</td>

@@ -203,6 +203,30 @@ async def probe_role_page(ctx, url: str, high, low, cfg_headers) -> Outcome:
                                  "the server is not enforcing it.", ev)
 
 
+async def probe_role_rule(ctx, url: str, high, low, cfg_headers) -> Outcome:
+    """An access rule keeps `low` (None = no session) from a page that `high` may open. Confirmed when `low` receives the
+    page `high` does. A different page is not proof: applications often answer 200 with "you have no access"."""
+    ev: List[Evidence] = []
+    h = await request_as(ctx, "GET", url, high, cfg_headers)
+    if h is None:
+        return Outcome(INCONCLUSIVE, "No response to compare.", ev)
+    ev.append(Evidence("allowed", "GET", url, high.name, h.status, len(h.body)))
+    if not _accessible(h):
+        return Outcome(INCONCLUSIVE, f"{high.name} may open the page but could not (status {h.status}), so there is nothing to compare.", ev)
+    who = low or _Anon()
+    r = await request_as(ctx, "GET", url, who, cfg_headers)
+    if r is None:
+        return Outcome(INCONCLUSIVE, "No response to compare.", ev)
+    ev.append(Evidence("not allowed", "GET", url, who.name, r.status, len(r.body)))
+    name = f"{low.name} ({low.role})" if low else "A request without a session"
+    if not _accessible(r):
+        return Outcome(REFUTED, f"The page is withheld: {name} received status {r.status}.", ev)
+    if similarity(h.text, r.text) >= 0.9:
+        return Outcome(CONFIRMED, f"{name} received the same page as {high.name} ({high.role}), although the access rules keep it out.", ev)
+    return Outcome(INCONCLUSIVE, f"Needs review: {name} received a page other than {high.name}'s. It may be a notice that access is denied, "
+                                 "or that role's own view of the page.", ev)
+
+
 class _Anon:
     name = "anonymous"
     role = "anonymous"

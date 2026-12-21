@@ -48,6 +48,7 @@ def retest_config(doc: Dict, finding: Dict):
     cfg.pop("login", None)   # its password is redacted in stored configs
     # Stored configs are redacted: identity headers read "[redacted]". Never replay them.
     cfg.pop("identities", None)
+    cfg.pop("role_rules", None)
     if str(finding.get("check_id", "")).startswith("SIM-"):
         # Simulation findings are proven by comparing several test identities; a single-session module retest
         # cannot reproduce them and would wrongly report them fixed.

@@ -112,12 +112,13 @@
       <div class="small muted" style="margin-top:10px">Auth: ${(m.auth_mechanisms || []).map(esc).join(", ") || "—"} · Roles: ${(m.roles || []).map(esc).join(", ") || "—"}</div>
       <div class="small muted" style="margin-top:4px">Trust boundaries: ${(m.boundaries || []).map((b) => esc(b.name)).join(" · ") || "—"}</div></div></div>`;
 
-    const uneven = m.access || [], ic = sim.identity_crawl;
-    const accessCard = ic ? `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>Pages by identity</h2></div>
-      <div class="card-b"><p class="small muted" style="margin:0 0 8px">${Number(ic.pages) || 0} pages were loaded as every test identity. ${(ic.new_routes || []).length} route${(ic.new_routes || []).length === 1 ? " was" : "s were"} not reached by the scan's own session. ${uneven.length ? "The identities differ on these:" : "Every identity saw the same pages."}</p>
-      ${uneven.length ? `<div style="overflow-x:auto"><table class="mini"><thead><tr><th>route</th><th>linked for</th><th>opened by</th><th>refused</th></tr></thead><tbody>
-      ${uneven.map((a) => `<tr><td class="mono small">${esc(a.route)}${(ic.new_routes || []).includes(a.route) ? ' <span class="tag">new</span>' : ""}</td><td>${(a.shown || []).map(esc).join(", ") || "—"}</td><td>${(a.opened || []).map(esc).join(", ") || "—"}</td><td>${Object.entries(a.refused || {}).map(([n, s]) => `${esc(n)} (${esc(s)})`).join(", ") || "—"}</td></tr>`).join("")}
-      </tbody></table></div>` : ""}</div></div>` : "";
+    const ic = sim.identity_crawl, rm = sim.role_matrix || { roles: [], rows: [] };
+    const cell = { all: "opens", some: "some accounts", none: "no", unknown: "—" };
+    const accessCard = ic ? `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>Role matrix</h2></div>
+      <div class="card-b"><p class="small muted" style="margin:0 0 8px">${Number(ic.pages) || 0} pages were loaded as every test identity. ${(ic.new_routes || []).length} route${(ic.new_routes || []).length === 1 ? " was" : "s were"} not reached by the scan's own session. ${rm.rows.length ? "Listed: pages the identities do not see alike, and pages an access rule covers." : "Every identity saw the same pages."}</p>
+      ${rm.rows.length ? `<div style="overflow-x:auto"><table class="mini"><thead><tr><th>route</th>${rm.roles.map((r) => `<th>${esc(r)}</th>`).join("")}<th>linked for</th><th>access rule</th></tr></thead><tbody>
+      ${rm.rows.map((a) => `<tr><td class="mono small">${esc(a.route)}${(ic.new_routes || []).includes(a.route) ? ' <span class="tag">new</span>' : ""}</td>${rm.roles.map((r) => `<td${(a.outside_rule || []).includes(r) ? ' style="color:var(--crit);font-weight:600"' : ""}>${esc(cell[a.access[r]] || "—")}${(a.outside_rule || []).includes(r) ? " (outside the rule)" : ""}</td>`).join("")}<td>${(a.shown || []).map(esc).join(", ") || "—"}</td><td>${a.rule ? a.rule.map(esc).join(", ") : '<span class="dim">none</span>'}</td></tr>`).join("")}
+      </tbody></table></div>${rm.omitted ? `<p class="small muted">${Number(rm.omitted)} more rows not shown.</p>` : ""}` : ""}</div></div>` : "";
 
     const paths = (sim.paths || []).map((p) => `<div class="card ap-path proven" style="margin-bottom:10px"><div class="card-h">
         <span class="ap-status proven">score ${p.score}</span><h2>${esc(p.title)}</h2></div>

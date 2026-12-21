@@ -76,10 +76,8 @@ class Access:
     shown: Set[str] = field(default_factory=set)            # was given a link to it
     opened: Set[str] = field(default_factory=set)           # received the page itself
     refused: Dict[str, int] = field(default_factory=dict)   # identity -> 401 or 403
+    answered: Set[str] = field(default_factory=set)         # got any answer other than an error
     url: str = ""                                           # a URL someone opened
-
-    def to_dict(self) -> Dict:
-        return {"shown": sorted(self.shown), "opened": sorted(self.opened), "refused": dict(sorted(self.refused.items())), "url": self.url}
 
 
 @dataclass
@@ -119,7 +117,7 @@ class ApplicationModel:
         """Routes the identities do not all see alike: linked for only some of them, or refused to some."""
         n = len(self.non_anon_identities())
         return {t: a for t, a in sorted(self.access.items())
-                if a.opened and (a.refused or 0 < len(a.shown) < n)}
+                if a.opened and (a.refused or a.opened != a.answered or 0 < len(a.shown) < n)}
 
     def anon_identity(self) -> Identity:
         for i in self.identities:
@@ -139,7 +137,6 @@ class ApplicationModel:
             "auth_mechanisms": sorted(self.auth_mechanisms),
             "boundaries": [b.to_dict() for b in self.boundaries],
             "resources": self.resources,
-            "access": [{"route": t, **a.to_dict()} for t, a in list(self.uneven_access().items())[:100]],
             "counts": {"routes": len(self.routes), "admin_routes": len(self.admin_routes()),
                        "object_routes": len(self.object_routes()), "identities": len(self.identities),
                        "owned_objects": sum(len(v) for v in self.owned_objects.values())},

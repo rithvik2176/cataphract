@@ -35,6 +35,30 @@ class ApiIdentity(BaseModel):
         return _clean_headers(v)
 
 
+class RoleRule(BaseModel):
+    """Which roles a path of the target is for. With it, a role that opens the page anyway is a confirmed finding."""
+    # /reports/* covers /reports and everything below; {id}, :id or * in the middle stands for one segment.
+    path: str = Field(min_length=1, max_length=300)
+    # Role names as given to the test identities; "*" = every signed-in user, "anonymous" = public.
+    roles: List[str] = Field(min_length=1, max_length=10)
+
+    @field_validator("path")
+    @classmethod
+    def _p(cls, v):
+        v = v.strip()
+        if not v.startswith("/") or any(c in v for c in "?# \r\n\t"):
+            raise ValueError("path must start with / and have no query string")
+        return v
+
+    @field_validator("roles")
+    @classmethod
+    def _r(cls, v):
+        v = [r.strip().lower() for r in v]
+        if not all(v) or any(len(r) > 30 for r in v):
+            raise ValueError("roles must be role names of up to 30 characters")
+        return list(dict.fromkeys(v))
+
+
 class LoginRecipe(BaseModel):
     """How to sign in to the target as a test user, so an authenticated scan can sign in at the start and again whenever
     the session ends mid-scan (login.py). The password is only ever held encrypted (task payloads, monitor configs) and
@@ -171,6 +195,8 @@ class ScanConfig(BaseModel):
     # Test identities for attack simulation (multi-identity web authorization testing). Each carries
     # its own session headers; used only by the simulation engine, never destructively.
     identities: List[ApiIdentity] = Field(default_factory=list, max_length=5)
+    # What each role may open, for the simulation's role matrix. The first rule that covers a path applies.
+    role_rules: List[RoleRule] = Field(default_factory=list, max_length=50)
     # Recorded sign-in for authenticated scans: used instead of (or as well as) a pasted session, and repeated when the
     # session ends mid-scan.
     login: Optional[LoginRecipe] = None
@@ -192,6 +218,8 @@ class ScanConfig(BaseModel):
     def model_post_init(self, __context):
         if self.api and self.llm:
             raise ValueError("A scan can be an API scan or an AI application scan, not both")
+        if self.role_rules and not self.identities:
+            raise ValueError("role_rules need test identities to check them with (config.identities)")
         allowed = API_MODULES if self.api else LLM_MODULES if self.llm else ALL_MODULES
         mods = [m for m in self.modules if m in allowed]
         object.__setattr__(self, "modules", mods or list(allowed))

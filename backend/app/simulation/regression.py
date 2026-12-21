@@ -9,9 +9,10 @@ has not come back.
 from __future__ import annotations
 
 from typing import Dict, List, Optional
+from urllib.parse import urlsplit
 
 from . import probes
-from .hypotheses import CROSS_IDENTITY, UNAUTH_ACCESS, VERTICAL_ESC
+from .hypotheses import CROSS_IDENTITY, ROLE_RULE, UNAUTH_ACCESS, VERTICAL_ESC
 
 
 def recipes_from(simulation_result: Dict) -> List[Dict]:
@@ -29,11 +30,11 @@ def _params_of(rec: Dict) -> Dict[str, str]:
     ev = rec["outcome"].get("evidence", [])
     p: Dict[str, str] = {}
     for e in ev:
-        if e["label"] in ("owner", "authenticated", "non-admin"):
+        if e["label"] in ("owner", "authenticated", "non-admin", "not allowed"):
             p.setdefault("primary", e["identity"])
         if e["label"] == "attacker":
             p["attacker"] = e["identity"]
-        if e["label"] == "admin":
+        if e["label"] in ("admin", "allowed"):
             p["admin"] = e["identity"]
         if e["url"]:
             p["url"] = e["url"]
@@ -73,6 +74,17 @@ async def _run_recipe(ctx, r: Dict, by_name: Dict, cfg_headers: Dict):
     if r["kind"] == CROSS_IDENTITY:
         owner, attacker = by_name.get(p.get("primary")), by_name.get(p.get("attacker"))
         return await probes.probe_cross_identity(ctx, url, owner, attacker, cfg_headers) if owner and attacker else None
+    if r["kind"] == ROLE_RULE:
+        high, name = by_name.get(p.get("admin")), p.get("primary")
+        low = by_name.get(name)
+        if high is None or (low is None and name != "anonymous"):
+            return None
+        from . import roles
+        from .model import template_of
+        rule = roles.rule_for(getattr(ctx.cfg, "role_rules", None) or [], template_of(urlsplit(url).path or "/"))
+        if rule is None or roles.allows(rule, low.role if low else roles.ANONYMOUS):
+            return None                      # the rule was changed or dropped: this is no longer an issue to re-test
+        return await probes.probe_role_rule(ctx, url, high, low, cfg_headers)
     if r["kind"] == VERTICAL_ESC:
         low = by_name.get(p.get("primary"))
         admin = by_name.get(p.get("admin")) if p.get("admin") else None

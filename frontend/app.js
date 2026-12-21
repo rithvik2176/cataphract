@@ -244,8 +244,12 @@
           <div style="margin-top:16px"><label class="lbl">Test identities for attack simulation <span class="dim">(optional; needs the Attack simulation capability)</span></label>
             <div class="hint" style="margin:0 0 6px">Add test accounts you control, for example two users and an administrator. Cataphract then confirms IDOR and privilege escalation with read-only probes. Header values are never stored in scan results.</div>
             <div id="idents">${(cfg.identities || []).map((i, n) => identRow(i, n, hdrText)).join("")}</div>
-            <button type="button" class="btn ghost" id="add-ident" style="margin-top:6px">+ Add identity</button></div>` : ""}
+            <button type="button" class="btn ghost" id="add-ident" style="margin-top:6px">+ Add identity</button>
+            <label class="lbl" for="c-rules" style="margin-top:12px;display:block">Access rules <span class="dim">(optional; one per line, first match wins)</span></label>
+            <textarea class="inp mono" id="c-rules" rows="3" placeholder="/admin/* : admin&#10;/reports/* : admin, manager&#10;/account/* : *">${esc((cfg.role_rules || []).map((r) => `${r.path} : ${r.roles.join(", ")}`).join("\n"))}</textarea>
+            <div class="hint">Say which roles a path is for. A role that opens a page its rule keeps it out of is then a confirmed finding. Use * for every signed-in user and anonymous for public pages.</div></div>` : ""}
         </details>
+        <datalist id="ident-roles">${["user", "manager", "support", "admin"].map((r) => `<option value="${r}">`).join("")}</datalist>
       </form>
       <div class="features">${cats.map((c) => `<div class="feat"><b>${c.id}</b><div>${esc(c.name)}</div><div class="dim small">${c.tests.length} tests</div></div>`).join("")}</div>`;
     $("#modchips").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (c) c.classList.toggle("on"); });
@@ -273,12 +277,12 @@
   }
   function identRow(i, n, hdrText) {
     return `<div class="ident"><div class="row"><input class="inp" data-f="name" value="${esc(i.name)}" maxlength="60" style="width:150px" aria-label="Identity name">
-      <select class="inp" data-f="role" style="width:120px" aria-label="Role">${["user", "admin"].map((r) => `<option ${r === i.role ? "selected" : ""}>${r}</option>`).join("")}</select>
+      <input class="inp" data-f="role" list="ident-roles" value="${esc(i.role || "user")}" maxlength="30" style="width:120px" aria-label="Role" title="user, admin or your application's own role name">
       <button type="button" class="btn ghost" data-rm-ident title="Remove identity">${I.x}</button></div>
       <textarea class="inp" data-f="headers" rows="2" aria-label="Request headers for this identity" placeholder="Authorization: Bearer eyJ…   (or X-API-Key: …, Cookie: …)">${hdrText(i.headers)}</textarea></div>`;
   }
   function readIdents() {
-    return $$("#idents .ident").map((row) => ({ name: $('[data-f="name"]', row).value.trim(), role: $('[data-f="role"]', row).value,
+    return $$("#idents .ident").map((row) => ({ name: $('[data-f="name"]', row).value.trim(), role: $('[data-f="role"]', row).value.trim() || "user",
       headers: parseHeaders($('[data-f="headers"]', row).value) })).filter((i) => i.name);
   }
   function parseHeaders(text) {
@@ -329,6 +333,15 @@
       }
       const identities = readIdents();
       if (identities.length) config.identities = identities;
+      const bad = [], rules = $("#c-rules").value.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => {
+        const at = l.indexOf(" :") >= 0 ? l.indexOf(" :") + 1 : l.lastIndexOf(":");
+        const r = { path: l.slice(0, at).trim(), roles: l.slice(at + 1).split(",").map((x) => x.trim()).filter(Boolean) };
+        if (at < 1 || !r.path.startsWith("/") || !r.roles.length) bad.push(l);
+        return r;
+      });
+      const why = bad.length ? `This access rule is not "path : roles": ${bad[0]}` : rules.length && !identities.length ? "Access rules need test identities to check them with." : "";
+      if (why) { $("#vmsg").className = "validate-msg err"; $("#vmsg").textContent = "✕ " + why; return; }
+      if (rules.length) config.role_rules = rules;
     }
     const names = (config.identities || config.api?.identities || []).map((i) => i.name);
     if (new Set(names).size !== names.length) { $("#vmsg").className = "validate-msg err"; $("#vmsg").textContent = "✕ Each identity needs a different name."; return; }
