@@ -45,7 +45,7 @@ class Assessor:
     proof behind `unreachable` does not hold, so that verdict becomes `unknown` instead (asymmetric demotion)."""
 
     def __init__(self, texts: Dict[str, str], index=None, commit: Optional[str] = None, complete: bool = True):
-        from .ir import Program
+        from .ir.program import Program, program_of
         from .reach import REACH_VERSION, Reach
         self.texts, self.commit, self.complete = texts, commit, complete
         self.reach_version = REACH_VERSION
@@ -53,7 +53,7 @@ class Assessor:
         self.tree = f"{commit or ''}:{_tree_digest(texts)}:{'full' if complete else 'partial'}"
         self.rc = None
         if any(p.endswith(".py") for p in texts):
-            self.rc = Reach(Program(texts, index=index), commit)
+            self.rc = Reach(program_of(index) if index is not None else Program(texts), commit)
 
     def _js_reach(self, f: Dict):
         """SI-S6: a JS/TS finding the tracer found inside a route handler is reachable through that route, publicly or

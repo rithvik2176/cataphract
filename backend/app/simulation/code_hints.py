@@ -19,6 +19,8 @@ KIND_OF_RULE = {
     "route-missing-auth": "missing_auth",
     "auth-skip-by-path-substring": "missing_auth",
     "object-without-ownership-check": "ownership",
+    "admin-route-without-role-check": "role",
+    "role-check-skipped-without-session": "missing_auth",
     "authz-client-supplied-role": "role",
     "authz-client-storage": "role",
 }

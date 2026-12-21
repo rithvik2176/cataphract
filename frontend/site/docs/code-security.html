@@ -36,7 +36,7 @@ mistakes pass review because the code <em>looks</em> secure.</p>
 </tr>
 <tr>
 <td>Route structure</td>
-<td>a route that lacks the authentication middleware or dependency its sibling routes use; a handler that loads an object by a URL id and never compares it with the signed-in user (BOLA/IDOR)</td>
+<td>a route that lacks the authentication middleware or dependency its sibling routes use; a handler that loads an object by a URL id and never compares it with the signed-in user (BOLA/IDOR); an administrative route that checks sign-in but no role or permission, or nothing at all; a role check that a request without a session skips (<code>if user and user.role != 'admin'</code>)</td>
 </tr>
 <tr>
 <td>Sessions and CSRF</td>
@@ -64,6 +64,11 @@ mistakes pass review because the code <em>looks</em> secure.</p>
 </tr>
 </tbody>
 </table>
+<p>The administrative-route and skipped-check rules resolve what actually guards a route: decorators, dependencies on the
+route or its router, hooks, helpers the handler calls and prefixes given at <code>include_router</code> or <code>register_blueprint</code>.
+They read Python (FastAPI, Flask, Django); in JavaScript, Express routes with an inline handler. When something that
+might be the missing check is present, such as a helper named for a permission or middleware that refuses requests, they
+stay quiet. They need the whole repository, so the CLI skips them when it scans only changed files.</p>
 <p>Languages: Python, JavaScript and TypeScript (including JSX/TSX), Java and Kotlin, Go, PHP, Ruby and C#. Not every
 rule applies to every language; the full rule list, with languages and CWE, is at <code>GET /api/code-rules</code>.</p>
 <h2 id="the-engines-behind-a-code-finding">The engines behind a code finding</h2>

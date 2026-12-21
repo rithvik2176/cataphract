@@ -31,6 +31,7 @@ from typing import Dict, FrozenSet, List, Optional, Set, Tuple
 from .. import model_ext
 from .. import pyindex as P
 from ..ir import Function, Program, is_test_path
+from ..ir.program import program_of
 from . import cfg as C
 
 FLOW_VERSION = "flow-2"
@@ -817,7 +818,7 @@ def sink_spec(c: ast.Call, imports: Dict[str, str]):
 
 # ======================================================================================================== entry point
 def trace_all(idx: "P.PyIndex", cache: Optional[SummaryCache] = None, program: Optional[Program] = None) -> List["P.SinkHit"]:
-    pm = program or Program(idx.texts, index=idx)
+    pm = program or program_of(idx)
     an = Analysis(pm, cache)
     hits: List[P.SinkHit] = []
     routes = [f for f in idx.funcs if f.route]

@@ -24,6 +24,9 @@ Fixed variants carry no markers: every finding there is a false positive.
 | `cors_credentials` | CORS with any origin and credentials. |
 | `bola_flask` | Object loaded by a client-supplied id with no ownership check. |
 | `missing_auth_sibling` | A route that skips the authentication its siblings use. |
+| `admin_no_role` | An administrative route that checks sign-in but no role; `/admin` comes from `include_router` in another file, and the fixed twin checks the role in a dependency whose name does not say so. |
+| `admin_no_role_express` | The same weakness in an Express handler. |
+| `role_check_skipped` | `if user and user.role != ...`: a request without a session skips the check. |
 | `sqli_dead_code` | A real weakness in code nothing calls (reachability: unreachable). |
 | `sqli_authenticated` | SQL injection behind a login (reachability: authenticated). |
 | `sqli_test_only` | String-built SQL only in test code (reachability: test_only). |

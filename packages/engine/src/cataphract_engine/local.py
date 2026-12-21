@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from . import code_findings, files, iac, sast, secrets_scan
+from . import authz, code_findings, files, iac, sast, secrets_scan
 
 
 def scan(root: Path, custom_rules: Optional[List[Dict]] = None, only: Optional[List[str]] = None,
@@ -50,7 +50,13 @@ def scan(root: Path, custom_rules: Optional[List[Dict]] = None, only: Optional[L
         except Exception as e:  # the tracer never breaks the scan
             errors.append(f"taint: {type(e).__name__}")
             index = None
-    findings = code_findings.merge([taint, sast.scan(texts, rules), secrets_scan.scan_tree(root), code_findings.from_iac(iac_result)])
+    access: List[Dict] = []
+    if assess:
+        try:
+            access = authz.scan(texts, index, complete)
+        except Exception as e:  # these rules never break the scan
+            errors.append(f"authorization rules: {type(e).__name__}")
+    findings = code_findings.merge([taint, sast.scan(texts, rules) + access, secrets_scan.scan_tree(root), code_findings.from_iac(iac_result)])
     if only is not None:
         wanted = set(only)
         findings = [f for f in findings if f.get("file") in wanted]
@@ -65,6 +71,6 @@ def scan(root: Path, custom_rules: Optional[List[Dict]] = None, only: Optional[L
         except Exception as e:  # assessment never breaks the scan
             errors.append(f"assessment: {type(e).__name__}")
     return {"findings": findings, "summary": code_findings.summarize(findings),
-            "engines": {"rules": len(sast.RULES) + len(rules), "secrets": True, "iac": True, "taint": bool(index), "javascript_taint": js, "semgrep": False,
+            "engines": {"rules": len(sast.RULES) + (len(authz.RULES) if assess else 0) + len(rules), "secrets": True, "iac": True, "taint": bool(index), "javascript_taint": js, "semgrep": False,
                         "secrets_history": False, "assessment": bool(assess)},
             "errors": errors, "not_checked": not_checked, "duration_s": round(time.time() - t0, 2)}
