@@ -13,6 +13,7 @@ from typing import Dict, List
 UNAUTH_ACCESS = "unauth_access"          # an authenticated route is reachable with no session
 CROSS_IDENTITY = "cross_identity"        # identity A can read identity B's object (IDOR)
 VERTICAL_ESC = "vertical_escalation"     # a non-admin identity reaches an admin route
+ROLE_PAGE = "role_page"                  # a page only one role is linked to opens for another (never confirmed: review)
 ROLE_TAMPER = "role_tamper"              # a role/permission field is client-controllable (write; opt-in)
 
 SOURCE_DETERMINISTIC = "deterministic"   # derived from model facts; probe can confirm

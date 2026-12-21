@@ -102,7 +102,7 @@
     }
     const m = sim.model || {}, c = m.counts || {};
     const modelCard = `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>Application model</h2></div>
-      <div class="card-b"><p class="small muted" style="margin:0 0 10px">Built from this scan — route templates, object resources, roles, authentication mechanisms and trust boundaries — so attacks are reasoned about in context. No extra requests are sent to build it.</p>
+      <div class="card-b"><p class="small muted" style="margin:0 0 10px">Built from this scan — route templates, object resources, roles, authentication mechanisms and trust boundaries — so attacks are reasoned about in context. </p>
       <div class="row" style="gap:18px;flex-wrap:wrap">
         <div><div class="big">${c.routes || 0}</div><div class="small muted">routes</div></div>
         <div><div class="big">${c.object_routes || 0}</div><div class="small muted">object resources</div></div>
@@ -111,6 +111,13 @@
       </div>
       <div class="small muted" style="margin-top:10px">Auth: ${(m.auth_mechanisms || []).map(esc).join(", ") || "—"} · Roles: ${(m.roles || []).map(esc).join(", ") || "—"}</div>
       <div class="small muted" style="margin-top:4px">Trust boundaries: ${(m.boundaries || []).map((b) => esc(b.name)).join(" · ") || "—"}</div></div></div>`;
+
+    const uneven = m.access || [], ic = sim.identity_crawl;
+    const accessCard = ic ? `<div class="card" style="margin-bottom:14px"><div class="card-h"><h2>Pages by identity</h2></div>
+      <div class="card-b"><p class="small muted" style="margin:0 0 8px">${Number(ic.pages) || 0} pages were loaded as every test identity. ${(ic.new_routes || []).length} route${(ic.new_routes || []).length === 1 ? " was" : "s were"} not reached by the scan's own session. ${uneven.length ? "The identities differ on these:" : "Every identity saw the same pages."}</p>
+      ${uneven.length ? `<div style="overflow-x:auto"><table class="mini"><thead><tr><th>route</th><th>linked for</th><th>opened by</th><th>refused</th></tr></thead><tbody>
+      ${uneven.map((a) => `<tr><td class="mono small">${esc(a.route)}${(ic.new_routes || []).includes(a.route) ? ' <span class="tag">new</span>' : ""}</td><td>${(a.shown || []).map(esc).join(", ") || "—"}</td><td>${(a.opened || []).map(esc).join(", ") || "—"}</td><td>${Object.entries(a.refused || {}).map(([n, s]) => `${esc(n)} (${esc(s)})`).join(", ") || "—"}</td></tr>`).join("")}
+      </tbody></table></div>` : ""}</div></div>` : "";
 
     const paths = (sim.paths || []).map((p) => `<div class="card ap-path proven" style="margin-bottom:10px"><div class="card-h">
         <span class="ap-status proven">score ${p.score}</span><h2>${esc(p.title)}</h2></div>
@@ -144,6 +151,7 @@
 
     body.innerHTML = `<p class="small muted" style="margin:0 0 14px">The engine derives prioritised attack hypotheses from the application model and confirms or refutes each with deterministic, read-only, origin-pinned probes. Confirmed results are proven with the recorded requests shown; hypotheses that were not confirmed are listed separately and are never presented as findings.</p>
       ${modelCard}
+      ${accessCard}
       ${notesCard}
       ${regCard}
       ${sim.paths && sim.paths.length ? `<h2 class="sec">Prioritised attack paths</h2>${paths}` : ""}

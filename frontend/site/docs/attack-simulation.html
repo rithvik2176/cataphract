@@ -76,13 +76,30 @@ to five on the scan configuration, each with its own session headers:</p>
 <p>What each test needs:</p>
 <ul>
 <li><strong>IDOR:</strong> at least two identities with a non-administrative role, each with some objects of its
-  own. The engine first loads the application's listing pages (for example <em>My orders</em>) as each
-  identity, and learns ownership from the object links each one is shown.</li>
+  own. The engine learns ownership from the object links each one is shown while it crawls (for
+  example on <em>My orders</em>).</li>
 <li><strong>Vertical escalation:</strong> a non-administrative identity plus one with an administrative role
   (<code>admin</code>, <code>administrator</code>, <code>superuser</code>, <code>root</code>, <code>staff</code> or <code>owner</code>).</li>
 <li><strong>Unauthenticated access:</strong> any identity the application refuses on a route that another identity
   may use.</li>
 </ul>
+<h3 id="crawling-as-each-identity">Crawling as each identity</h3>
+<p>The scan crawls with one session. Before any probe, the simulation then loads the application's pages as <strong>every</strong> test
+identity and follows the links each one is given, so a page that only one role is linked to is found and tested. The
+scan's <strong>Attack simulation</strong> tab lists, under <em>Pages by identity</em>, the pages the identities don't see alike: who is
+linked to them, who can open them and who is refused.</p>
+<p>What it does with such a page:</p>
+<ul>
+<li><strong>Someone is refused (401/403):</strong> the page is protected, so it is tested for access without a session. That can
+  confirm <code>SIM-UNAUTH-ACCESS</code>.</li>
+<li><strong>Its path looks administrative:</strong> it gets the privilege-escalation test above.</li>
+<li><strong>It is linked only for a higher role, but an ordinary user can open it:</strong> it is reported as <em>Needs review</em> under
+  <em>Probed but not confirmed</em>. A missing link doesn't prove a missing permission, so this is never a finding.</li>
+</ul>
+<p>Limits and safety: up to 60 pages, within half of the simulation's request allowance. A page is loaded as every identity
+or not at all, because ownership can't be judged from a page only some of them loaded. Links that look like they act when
+opened (log out, delete, approve, disable, impersonate and similar words) are never followed, and <code>respect_robots</code>
+applies.</p>
 <p>Identities are used <strong>only</strong> by the simulation, and their header values are redacted everywhere the
 configuration is stored or displayed. With no identities configured, only the surface model is built
 (the passive layer).</p>
@@ -110,14 +127,13 @@ real scanning primitives — none generate free text:</p>
 <h2 id="coverage-limits">Coverage limits</h2>
 <p>What a simulation doesn't test, so "nothing confirmed" isn't read as "nothing there":</p>
 <ul>
-<li><strong>Discovery uses one session.</strong> The scan crawls with the session you supply. The other identities only load up to
-  eight listing pages each, to learn which objects are theirs. A page that only another role can see is missed unless
-  the main session reaches it.</li>
-<li><strong>Roles are "administrator" or "not".</strong> There is no matrix of several roles, and escalation is tested only on routes
+<li><strong>Pages found only as an identity get authorization tests only.</strong> The scan's other checks (injection, XSS and so on)
+  run on what the scan's own session reached.</li>
+<li><strong>Roles are "administrator" or "not".</strong> There is no matrix of several roles, and escalation is confirmed only on routes
   whose path looks administrative.</li>
 <li><strong>One other user per owner.</strong> Each object is tried as one identity that doesn't own it, not as every identity.</li>
 <li><strong>Reads only.</strong> Changing or deleting another user's data is not tested.</li>
-<li><strong>Links only.</strong> Objects known only from JavaScript or request bodies are not tested. API scans cover the operations
+<li><strong>Links only.</strong> Pages and objects known only from JavaScript or request bodies are not tested. API scans cover the operations
   in an OpenAPI document instead.</li>
 <li><strong>Sessions aren't renewed.</strong> Logins aren't recorded, and a session that expires during the scan isn't detected.</li>
 </ul>
@@ -137,6 +153,8 @@ check</strong> in the Attack simulation tab.</p>
   whose scheme, host or port differs from the scan target's origin.</li>
 <li><strong>Read-only by default</strong>: probes send only <code>GET</code>/<code>HEAD</code>. Any write-based test stays behind the
   existing opt-ins.</li>
+<li><strong>No links that act</strong>: the per-identity crawl skips links whose words suggest a change, since some applications change
+  data on a GET.</li>
 <li><strong>Budget, rate and timeout</strong>: the simulation spends a bounded sub-budget of the scan's request
   allowance under the same throttle, and can never overrun the scan.</li>
 <li><strong>Audit</strong>: every probe is logged, and configuration (including identity headers) is redacted.</li>

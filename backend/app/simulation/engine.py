@@ -17,8 +17,10 @@ from .hypotheses import CROSS_IDENTITY, UNAUTH_ACCESS, VERTICAL_ESC, Hypothesis
 from .model import build_model
 from .planner import Planner
 
-# How many requests the simulation may spend, carved from the scan's remaining budget.
+# How many requests the simulation may spend, carved from the scan's remaining budget: probes, and before them the
+# per-identity crawl, which never takes more than half of what is available.
 SIM_BUDGET = 120
+CRAWL_BUDGET = 150
 
 _FINDING = {
     UNAUTH_ACCESS: dict(
@@ -107,11 +109,12 @@ class Simulation:
         regression: Optional[Dict] = None
         model = build_model(ctx.origin, getattr(ctx.scan, "site_summary", None) or {},
                             [f.to_dict() for f in ctx.findings.values()], identities=identities, shared=ctx.shared)
-        budget = min(SIM_BUDGET, max(0, ctx.client.remaining() - 10))
+        budget = min(SIM_BUDGET + CRAWL_BUDGET, max(0, ctx.client.remaining() - 10))
         records: List[Dict] = []
         used = 0
         skipped = ""
         notes: List[str] = []
+        crawl: Optional[Dict] = None
         if not model.non_anon_identities():
             skipped = "no_identities"
             ctx.log("Attack simulation: no test identities configured; built the surface model only.", "info")
@@ -119,12 +122,19 @@ class Simulation:
             skipped = "budget"
             ctx.log("Attack simulation skipped: the scan's request budget is spent; built the surface model only.", "warn")
         else:
-            from .recon import discover_ownership
+            from .recon import crawl_as_identities
             cfg_headers = ctx.session_headers() if hasattr(ctx, "session_headers") else dict(getattr(ctx.cfg, "custom_headers", {}) or {})
             planner = None
             try:
-                used = await discover_ownership(ctx, model, cfg_headers, budget // 3)
-                planner = Planner(ctx, model, budget - used, code_findings=code["hints"])
+                seen = await crawl_as_identities(ctx, model, cfg_headers, min(CRAWL_BUDGET, budget // 2))
+                used = seen.requests
+                crawl = {"pages": seen.pages, "requests": seen.requests, "not_visited": seen.left, "new_routes": seen.new_routes[:100]}
+                ctx.log(f"Attack simulation: loaded {seen.pages} pages as each of {len(model.non_anon_identities())} identities; "
+                        f"{len(seen.new_routes)} routes the scan's own crawl had not reached.", "info")
+                if seen.left:
+                    notes.append(f"{seen.left} pages linked for the test identities were not visited: the crawl's page or request "
+                                 "limit was reached.")
+                planner = Planner(ctx, model, min(SIM_BUDGET, budget - used), code_findings=code["hints"])
                 records = await planner.run(self._on_outcome)
             except ScanCancelled:
                 raise  # the user cancelled: stop now, like every other scan phase
@@ -169,6 +179,7 @@ class Simulation:
             "counts": {"hypotheses": len(records), "confirmed": len(confirmed),
                        "findings_added": len(self.emitted), "findings_upgraded": len(self.upgraded)},
             "requests": used,
+            "identity_crawl": crawl,
             "skipped": skipped,
             "notes": notes,
             "regression": regression,

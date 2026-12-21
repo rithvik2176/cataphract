@@ -61,12 +61,32 @@ to five on the scan configuration, each with its own session headers:
 What each test needs:
 
 - **IDOR:** at least two identities with a non-administrative role, each with some objects of its
-  own. The engine first loads the application's listing pages (for example *My orders*) as each
-  identity, and learns ownership from the object links each one is shown.
+  own. The engine learns ownership from the object links each one is shown while it crawls (for
+  example on *My orders*).
 - **Vertical escalation:** a non-administrative identity plus one with an administrative role
   (`admin`, `administrator`, `superuser`, `root`, `staff` or `owner`).
 - **Unauthenticated access:** any identity the application refuses on a route that another identity
   may use.
+
+### Crawling as each identity
+
+The scan crawls with one session. Before any probe, the simulation then loads the application's pages as **every** test
+identity and follows the links each one is given, so a page that only one role is linked to is found and tested. The
+scan's **Attack simulation** tab lists, under *Pages by identity*, the pages the identities don't see alike: who is
+linked to them, who can open them and who is refused.
+
+What it does with such a page:
+
+- **Someone is refused (401/403):** the page is protected, so it is tested for access without a session. That can
+  confirm `SIM-UNAUTH-ACCESS`.
+- **Its path looks administrative:** it gets the privilege-escalation test above.
+- **It is linked only for a higher role, but an ordinary user can open it:** it is reported as *Needs review* under
+  *Probed but not confirmed*. A missing link doesn't prove a missing permission, so this is never a finding.
+
+Limits and safety: up to 60 pages, within half of the simulation's request allowance. A page is loaded as every identity
+or not at all, because ownership can't be judged from a page only some of them loaded. Links that look like they act when
+opened (log out, delete, approve, disable, impersonate and similar words) are never followed, and `respect_robots`
+applies.
 
 Identities are used **only** by the simulation, and their header values are redacted everywhere the
 configuration is stored or displayed. With no identities configured, only the surface model is built
@@ -99,14 +119,13 @@ real scanning primitives — none generate free text:
 
 What a simulation doesn't test, so "nothing confirmed" isn't read as "nothing there":
 
-- **Discovery uses one session.** The scan crawls with the session you supply. The other identities only load up to
-  eight listing pages each, to learn which objects are theirs. A page that only another role can see is missed unless
-  the main session reaches it.
-- **Roles are "administrator" or "not".** There is no matrix of several roles, and escalation is tested only on routes
+- **Pages found only as an identity get authorization tests only.** The scan's other checks (injection, XSS and so on)
+  run on what the scan's own session reached.
+- **Roles are "administrator" or "not".** There is no matrix of several roles, and escalation is confirmed only on routes
   whose path looks administrative.
 - **One other user per owner.** Each object is tried as one identity that doesn't own it, not as every identity.
 - **Reads only.** Changing or deleting another user's data is not tested.
-- **Links only.** Objects known only from JavaScript or request bodies are not tested. API scans cover the operations
+- **Links only.** Pages and objects known only from JavaScript or request bodies are not tested. API scans cover the operations
   in an OpenAPI document instead.
 - **Sessions aren't renewed.** Logins aren't recorded, and a session that expires during the scan isn't detected.
 
@@ -130,6 +149,8 @@ Simulation reuses the scanner's safety model in full:
   whose scheme, host or port differs from the scan target's origin.
 - **Read-only by default**: probes send only `GET`/`HEAD`. Any write-based test stays behind the
   existing opt-ins.
+- **No links that act**: the per-identity crawl skips links whose words suggest a change, since some applications change
+  data on a GET.
 - **Budget, rate and timeout**: the simulation spends a bounded sub-budget of the scan's request
   allowance under the same throttle, and can never overrun the scan.
 - **Audit**: every probe is logged, and configuration (including identity headers) is redacted.
