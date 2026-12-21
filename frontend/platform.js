@@ -628,9 +628,9 @@
     view.innerHTML = `<div style="margin-bottom:18px"><h1 class="page">${esc(me.org.name)}</h1><div class="sub">Organization settings · your role: ${esc(me.org.role)}</div></div>
       <div class="grid g-2">
         <div class="card"><div class="card-h"><h2>AI remediation</h2></div><div class="card-b">
-          <label class="check"><input type="checkbox" id="llm-toggle" ${st.llm_enabled ? "checked" : ""} ${admin ? "" : "disabled"}>
-            <div><div>Allow LLM-assisted agents (${esc(cat.llm.model)})</div><div class="hint">When enabled, the Analyst, Engineer and Reviewer may send <b>retrieved code snippets</b> (never the whole repository) to the Anthropic API.
-            Deterministic tracing, playbooks, tests and review always run locally. ${cat.llm.credentials ? "API credentials detected." : "<span style='color:var(--warn)'>No Anthropic credentials configured on the server.</span>"}</div></div></label>
+          <label class="check"><input type="checkbox" id="llm-toggle" ${cat.llm.org_enabled ? "checked" : ""} ${admin ? "" : "disabled"}>
+            <div><div>Allow LLM-assisted agents (${esc(cat.llm.model)})</div><div class="hint">When enabled, the Analyst, Engineer and Reviewer may send <b>retrieved code snippets</b> (never the whole repository) to ${esc(cat.llm.recipient)}.${st.llm_enabled && !cat.llm.org_enabled ? " <b>This server now uses a different AI provider, so this needs to be allowed again.</b>" : ""}
+            Deterministic tracing, playbooks, tests and review always run locally. ${cat.llm.credentials ? "API credentials detected." : "<span style='color:var(--warn)'>No AI credentials configured on the server.</span>"}</div></div></label>
           <h3 class="h4">Tooling</h3><dl class="kv"><dt>Semgrep</dt><dd>${cat.tooling.semgrep ? "available" : "not installed"}</dd><dt>Tree-sitter</dt><dd>${cat.tooling.treesitter ? "available" : "not installed"}</dd>
           <dt>Test sandbox</dt><dd>${esc(cat.tooling.test_sandbox)}${cat.tooling.test_sandbox === "disabled" ? " — repository tests are not executed" : cat.tooling.test_sandbox === "unsandboxed" ? " — tests run on the host (operator opt-in)" : ""}</dd></dl>
         </div></div>

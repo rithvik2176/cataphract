@@ -73,6 +73,7 @@ services:
       <<: *cataphract-env
       ANTHROPIC_API_KEY: ""
       ANTHROPIC_AUTH_TOKEN: ""
+      CATAPHRACT_LLM_API_KEY: ""
       AWS_ACCESS_KEY_ID: ""
       AWS_SECRET_ACCESS_KEY: ""
       CATAPHRACT_STRIPE_SECRET_KEY: ""
@@ -104,7 +105,8 @@ services:
       # node holds no AI credentials. Web nodes do need the AWS credentials: they check a role when it is connected.
       ANTHROPIC_API_KEY: ""
       ANTHROPIC_AUTH_TOKEN: ""
-      CATAPHRACT_LLM_ON_WORKERS: ${ANTHROPIC_API_KEY:+1}
+      CATAPHRACT_LLM_API_KEY: ""
+      CATAPHRACT_LLM_ON_WORKERS: ${ANTHROPIC_API_KEY:+anthropic},${CATAPHRACT_LLM_API_KEY:+openai}
       CATAPHRACT_SANDBOX_URL: ""
       CATAPHRACT_SANDBOX_TOKEN: ""
     expose: ["8000"]

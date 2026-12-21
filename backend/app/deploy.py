@@ -56,6 +56,15 @@ def config_problems() -> List[str]:
         out.append("CATAPHRACT_SANDBOX_URL must start with http:// or https://")
     if config.SANDBOX_URL and len(config.SANDBOX_TOKEN) < 32:
         out.append("CATAPHRACT_SANDBOX_URL is set: CATAPHRACT_SANDBOX_TOKEN must be at least 32 characters (the runner refuses shorter tokens)")
+    if config.LLM_PROVIDER not in ("anthropic", "openai"):
+        out.append("CATAPHRACT_LLM_PROVIDER must be anthropic or openai")
+    elif config.LLM_PROVIDER == "openai":
+        if not config.LLM_BASE_URL.startswith(("http://", "https://")):
+            out.append("CATAPHRACT_LLM_BASE_URL must start with http:// or https:// (CATAPHRACT_LLM_PROVIDER=openai)")
+        if not config.LLM_MODEL:
+            out.append("CATAPHRACT_LLM_MODEL is required with CATAPHRACT_LLM_PROVIDER=openai")
+    elif config.LLM_BASE_URL or config.LLM_API_KEY:
+        out.append("CATAPHRACT_LLM_BASE_URL and CATAPHRACT_LLM_API_KEY only apply with CATAPHRACT_LLM_PROVIDER=openai")
     if config.SMTP_TLS not in ("starttls", "ssl", "none"):
         out.append("CATAPHRACT_SMTP_TLS must be starttls, ssl or none")
     if config.LOG_FORMAT not in ("text", "json"):
@@ -64,6 +73,17 @@ def config_problems() -> List[str]:
         if days < 0:
             out.append(f"{name} must be 0 (keep forever) or a number of days")
     return out
+
+
+def _internal_host(url: str) -> bool:
+    """A private or loopback address, or a name that only resolves internally (a compose service, *.internal)."""
+    import ipaddress
+    from urllib.parse import urlsplit
+    host = urlsplit(url).hostname or ""
+    try:
+        return ipaddress.ip_address(host).is_private
+    except ValueError:
+        return bool(host) and ("." not in host or host.endswith((".internal", ".local", ".localhost")))
 
 
 def production_problems() -> List[str]:
@@ -86,6 +106,8 @@ def production_problems() -> List[str]:
         out.append("CATAPHRACT_PUBLIC_URL must be an https:// URL")
     if config.SMTP_HOST and config.SMTP_TLS not in ("starttls", "ssl"):
         out.append("CATAPHRACT_SMTP_TLS must be starttls or ssl (alert e-mails would otherwise travel in clear text)")
+    if config.LLM_PROVIDER == "openai" and config.LLM_BASE_URL.startswith("http://") and not _internal_host(config.LLM_BASE_URL):
+        out.append("CATAPHRACT_LLM_BASE_URL must be an https:// URL unless the server is on your own network (it receives customers' code)")
     if not config.STRIPE_API.startswith("https://"):
         out.append("CATAPHRACT_STRIPE_API must be an https:// URL")
     for name, url in (("CATAPHRACT_RAZORPAY_API", config.RAZORPAY_API), ("CATAPHRACT_NVD_API", config.NVD_API)):
@@ -122,6 +144,7 @@ def misplaced_secrets() -> List[str]:
                    ("CATAPHRACT_RAZORPAY_WEBHOOK_SECRET", config.RAZORPAY_WEBHOOK_SECRET),
                    ("CATAPHRACT_GITHUB_CLIENT_SECRET", config.GITHUB_CLIENT_SECRET), ("CATAPHRACT_METRICS_TOKEN", config.METRICS_TOKEN)],
         "api": [("ANTHROPIC_API_KEY", os.getenv("ANTHROPIC_API_KEY")), ("ANTHROPIC_AUTH_TOKEN", os.getenv("ANTHROPIC_AUTH_TOKEN")),
+                ("CATAPHRACT_LLM_API_KEY", config.LLM_API_KEY),
                 ("CATAPHRACT_SANDBOX_TOKEN", config.SANDBOX_TOKEN)],
     }
     return [name for name, value in unused.get(config.ROLE, []) if value]

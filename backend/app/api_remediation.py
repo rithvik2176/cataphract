@@ -24,8 +24,9 @@ def agent_catalog(request: Request):
     from .codeintel.engine import semgrep_available
     from .codeintel.polyglot import treesitter_available
     from .remediation.testing import sandbox_mode
-    return {"agents": agents.catalog(), "llm": {"org_enabled": bool(s.get("llm_enabled")), "credentials": llm.credentials_present(),
-                                                "model": __import__("app.config", fromlist=["x"]).LLM_MODEL},
+    return {"agents": agents.catalog(), "llm": {"org_enabled": llm.org_allows(s), "credentials": llm.credentials_present(),
+                                                "model": __import__("app.config", fromlist=["x"]).LLM_MODEL,
+                                                "recipient": llm.recipient()},
             "tooling": {"semgrep": semgrep_available(), "treesitter": treesitter_available(), "test_sandbox": sandbox_mode()}}
 
 

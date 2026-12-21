@@ -72,14 +72,14 @@ finding ─► repo + branch ─► isolated git worktree
 - `runtime_only`: the issue is observable at runtime, but no source evidence was found.
 - `unmappable`: the finding type (TLS, server banners and similar) isn't tied to source code.
 
-**Agents.** Each agent declares its responsibilities, permissions, tools, inputs, outputs and step limits; see Settings → Remediation agents. All agents work without an LLM. With LLM assistance on, the Analyst, Engineer and Reviewer use `claude-opus-5-5` through a manual tool loop with these safeguards:
+**Agents.** Each agent declares its responsibilities, permissions, tools, inputs, outputs and step limits; see Settings → Remediation agents. All agents work without an LLM. With LLM assistance on, the Analyst, Engineer and Reviewer use `claude-opus-5-5` (or the model you configure) through a manual tool loop with these safeguards:
 - Paths are confined to the worktree.
 - Edits are limited to files implicated by the root cause; tests, CI config and lockfiles are protected.
 - No network or shell tools.
 - A token budget per job.
-- Server-side refusal fallback is turned on (`fallbacks: "default"`).
+- Server-side refusal fallback is turned on for Claude (`fallbacks: "default"`).
 
-LLM assistance is **off by default per organization**. When enabled, only retrieved snippets are sent to the Anthropic API.
+LLM assistance is **off by default per organization**. When enabled, only retrieved snippets are sent, to the provider named in Settings.
 
 **Repository permissions and policy** (Repositories → a repository → *Access & policy*):
 - **Granted access** is read live from the provider. For GitHub, that's the App installation's permissions and repository selection. For GitLab, it's the access token's scopes and expiry.
@@ -388,6 +388,7 @@ credits and the 14-day Professional trial, and **ARCHITECTURE.md** for how the g
 | `CATAPHRACT_TEST_SANDBOX` | `docker` if available | `docker` or `none` |
 | `CATAPHRACT_ALLOW_UNSANDBOXED_TESTS` | `0` | run repository tests on the host when there's no Docker. **These tests execute customer code** |
 | `ANTHROPIC_API_KEY` | – | credentials for LLM agents (also requires the org-level opt-in) |
+| `CATAPHRACT_LLM_PROVIDER`, `CATAPHRACT_LLM_BASE_URL`, `CATAPHRACT_LLM_API_KEY`, `CATAPHRACT_LLM_EXTRA_BODY` | `anthropic`, –, –, – | `openai` uses an OpenAI-compatible server (Nemotron, vLLM) instead of Claude; see [AI provider](docs/OPERATIONS.md#ai-provider) |
 | `CATAPHRACT_INTEL`, `CATAPHRACT_INTEL_REFRESH_HOURS` | `1`, `12` | threat-intelligence feeds and their refresh interval |
 | `CATAPHRACT_KEV_URL`, `CATAPHRACT_EPSS_API`, `CATAPHRACT_OSV_API` | CISA, FIRST, OSV.dev | feed endpoints (https required in production) |
 | `CATAPHRACT_DEPSDEV_API`, `CATAPHRACT_LICENSES` | deps.dev, `1` | dependency licence lookups (https required in production); `0` uses lockfile licences only |

@@ -56,7 +56,7 @@ def start(p: security.Principal, scan_id: str, finding_id: str, repo_id: str, br
         raise HTTPException(400, "Invalid branch")
     entitlements.require(p.org_id, "web.remediation_assisted")
     settings = store.org_settings(p.org_id)
-    use_llm = (bool(settings.get("llm_enabled")) and llm.credentials_present() and entitlements.has(p.org_id, "web.remediation_ai")
+    use_llm = (llm.org_allows(settings) and llm.credentials_present() and entitlements.has(p.org_id, "web.remediation_ai")
                and pol["allow_llm"])
     charged = entitlements.spend(p.org_id, "remediation_agent", ref=finding["check_id"], user_id=p.user_id)
     try:
@@ -118,7 +118,7 @@ def start_finding(p: security.Principal, finding: Dict, snapshot_id: Optional[st
             "file": (finding.get("location") or {}).get("file") or d.get("file"),
             "line": (finding.get("location") or {}).get("line") or d.get("line")}
     settings = store.org_settings(p.org_id)
-    use_llm = (mode == "fix" and bool(settings.get("llm_enabled")) and llm.credentials_present()
+    use_llm = (mode == "fix" and llm.org_allows(settings) and llm.credentials_present()
                and entitlements.has(p.org_id, "web.remediation_ai") and pol["allow_llm"])
     branch = repo.get("branch") or repo.get("default_branch") or "main"
     charged = entitlements.spend(p.org_id, "remediation_agent", ref=norm.get("check_id") or "finding", user_id=p.user_id)

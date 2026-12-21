@@ -1,4 +1,5 @@
 """Runtime configuration (environment driven)."""
+import json
 import os
 import shutil
 from pathlib import Path
@@ -236,10 +237,34 @@ SANDBOX_URL = _env("CATAPHRACT_SANDBOX_URL").rstrip("/")
 SANDBOX_TOKEN = _env("CATAPHRACT_SANDBOX_TOKEN")
 SANDBOX_RUNTIME = _env("CATAPHRACT_SANDBOX_RUNTIME")
 
-LLM_MODEL = _env("CATAPHRACT_LLM_MODEL", default="claude-opus-5-5")
+# anthropic = the Claude API (credentials in ANTHROPIC_API_KEY). openai = any server that speaks the OpenAI
+# chat-completions format, such as NVIDIA's hosted Nemotron or your own vLLM: needs BASE_URL, MODEL and API_KEY.
+LLM_PROVIDER = _env("CATAPHRACT_LLM_PROVIDER", default="anthropic").lower()
+LLM_MODEL = _env("CATAPHRACT_LLM_MODEL", default="" if LLM_PROVIDER == "openai" else "claude-opus-5-5")
+LLM_BASE_URL = _env("CATAPHRACT_LLM_BASE_URL").rstrip("/")
+LLM_API_KEY = _env("CATAPHRACT_LLM_API_KEY")
 LLM_EFFORT = _env("CATAPHRACT_LLM_EFFORT", default="high")
-# Web nodes only decide whether to offer AI; workers call it. So a web node gets this flag instead of the credentials
-# (docker-compose.yml sets it when ANTHROPIC_API_KEY is in .env).
-LLM_ON_WORKERS = ROLE == "api" and _flag("CATAPHRACT_LLM_ON_WORKERS")
+
+
+def _json_object(name):
+    raw = _env(name, default="{}")
+    try:
+        v = json.loads(raw)
+    except ValueError:
+        v = None
+    if not isinstance(v, dict):
+        CONFIG_ERRORS.append(f"{name} must be a JSON object")
+        return {}
+    return v
+
+
+# Extra fields for every chat-completions request, e.g. {"chat_template_kwargs": {"enable_thinking": true}}
+LLM_EXTRA_BODY = _json_object("CATAPHRACT_LLM_EXTRA_BODY")
+# Web nodes only decide whether to offer AI; workers call it. So a web node gets the names of the providers the workers
+# hold credentials for (docker-compose.yml derives them from .env) instead of the credentials. "1" = the configured one.
+_on_workers = [v.strip() for v in _env("CATAPHRACT_LLM_ON_WORKERS").split(",") if v.strip()]
+if any(v not in ("0", "1", "anthropic", "openai") for v in _on_workers):
+    CONFIG_ERRORS.append("CATAPHRACT_LLM_ON_WORKERS must be 0, 1 or a list of anthropic, openai")
+LLM_ON_WORKERS = ROLE == "api" and ("1" in _on_workers or LLM_PROVIDER in _on_workers)
 LLM_MAX_TOKENS_PER_JOB = _int("CATAPHRACT_LLM_MAX_TOKENS_PER_JOB", default="600000")
 MAX_CONCURRENT_JOBS = _int("CATAPHRACT_MAX_JOBS", default="2")

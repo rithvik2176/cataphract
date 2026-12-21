@@ -22,7 +22,7 @@ master key, database password and test-mode provider keys); never point staging 
      out reset links from <strong>Settings → Members</strong>. Reset links point at <code>CATAPHRACT_PUBLIC_URL</code>;
    - the GitHub App;
    - <code>CATAPHRACT_AWS_PRINCIPAL_ARN</code> and AWS credentials for the Cloud division;
-   - <code>ANTHROPIC_API_KEY</code> for AI-assisted remediation;
+   - <code>ANTHROPIC_API_KEY</code>, or <a href="#ai-provider">another AI provider</a>, for AI-assisted remediation;
    - <code>CATAPHRACT_NUCLEI_BIN</code>;
    - <code>CATAPHRACT_NVD=1</code>.</li>
 </ol>
@@ -101,8 +101,8 @@ warning at startup when it holds a credential it doesn't need.</p>
 <td>no</td>
 </tr>
 <tr>
-<td>Anthropic credentials</td>
-<td>no (only <code>CATAPHRACT_LLM_ON_WORKERS=1</code>, so the console can offer AI)</td>
+<td>AI credentials (Anthropic, or <code>CATAPHRACT_LLM_API_KEY</code>)</td>
+<td>no (only <code>CATAPHRACT_LLM_ON_WORKERS</code>, so the console can offer AI)</td>
 <td>yes</td>
 </tr>
 <tr>
@@ -122,6 +122,27 @@ warning at startup when it holds a credential it doesn't need.</p>
 </tr>
 </tbody>
 </table>
+<h3 id="ai-provider">AI provider</h3>
+<p>AI features use Claude by default (<code>ANTHROPIC_API_KEY</code>). They can use any server that speaks the OpenAI
+chat-completions format with tool calls instead, such as NVIDIA's hosted Nemotron or a model you run yourself:</p>
+<pre><code>CATAPHRACT_LLM_PROVIDER=openai
+CATAPHRACT_LLM_BASE_URL=https://integrate.api.nvidia.com/v1
+CATAPHRACT_LLM_MODEL=nvidia/nemotron-3-super-120b-a12b
+CATAPHRACT_LLM_API_KEY=...
+</code></pre>
+<ul>
+<li><strong>A server without authentication</strong> still needs <code>CATAPHRACT_LLM_API_KEY</code>; set it to any value.</li>
+<li><strong>Your own vLLM or NIM server</strong> must have tool calling turned on (<code>--enable-auto-tool-choice</code> and the tool-call parser
+  for the model). In production, plain <code>http://</code> is accepted only for a server on your own network.</li>
+<li><strong><code>CATAPHRACT_LLM_EXTRA_BODY</code></strong> adds fields to every request, as a JSON object. Some models need it for tool calls, for
+  example <code>{"chat_template_kwargs": {"enable_thinking": true, "force_nonempty_content": true}}</code>.</li>
+<li><strong><code>CATAPHRACT_LLM_EFFORT</code></strong> applies to Claude only.</li>
+<li><strong>Organizations are asked again.</strong> The opt-in in Settings names who receives the code. After you change the provider, AI
+  remediation stays off for each organization until an admin allows the new one.</li>
+<li><strong>Check the provider's terms</strong> before sending it customers' code. Trial access often excludes production use.</li>
+</ul>
+<p>Path limits, tool permissions, step limits, token budgets and citation checks are the same for every provider. Only a
+simulated server has been used so far, so run one fix job on a test repository first. Expect fix quality to vary by model.</p>
 <h3 id="private-beta-profile">Private beta profile</h3>
 <p>For an invite-only beta, leave these off until each has been tried against the real service:</p>
 <table>
@@ -149,7 +170,7 @@ warning at startup when it holds a credential it doesn't need.</p>
 <td>Payments; every organization gets all features</td>
 </tr>
 <tr>
-<td><code>ANTHROPIC_API_KEY</code></td>
+<td><code>ANTHROPIC_API_KEY</code>, <code>CATAPHRACT_LLM_API_KEY</code></td>
 <td>empty</td>
 <td>AI-assisted fixes and explanations</td>
 </tr>
@@ -513,7 +534,7 @@ working. (Before migration 17 they were derived from it. Upgrade to a release th
 <td>Generate a new one in the App settings, replace the file / variable, restart, then delete the old key</td>
 </tr>
 <tr>
-<td><code>ANTHROPIC_API_KEY</code>, <code>CATAPHRACT_NVD_API_KEY</code>, SMTP password</td>
+<td><code>ANTHROPIC_API_KEY</code>, <code>CATAPHRACT_LLM_API_KEY</code>, <code>CATAPHRACT_NVD_API_KEY</code>, SMTP password</td>
 <td>Create the new key, update <code>.env</code>, restart, revoke the old one</td>
 </tr>
 <tr>
