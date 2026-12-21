@@ -87,7 +87,7 @@ Cataphract never invents a source location. Each finding gets one of:
 ### LLM assistance
 
 Off by default per organization (Settings → `llm_enabled`) and per repository (`allow_llm`). When on, agents use
-Claude through a tool loop that is confined to the worktree, limited to files implicated by the root cause (tests, CI
+Claude, or [another model the operator configured](OPERATIONS.md#ai-provider), through a tool loop that is confined to the worktree, limited to files implicated by the root cause (tests, CI
 config and lockfiles are protected), with no network or shell tools and a token budget per job. Only retrieved snippets
 are sent, never the whole repository.
 

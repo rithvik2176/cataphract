@@ -7,6 +7,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from . import cli_auth, config, mfa, security, store
+from .remediation import llm
 from .security import ROLES, SESSION_COOKIE, require
 
 router = APIRouter(prefix="/api")
@@ -525,6 +526,7 @@ def put_settings(body: Settings, request: Request):
     p = require(request, "admin")
     s = store.org_settings(p.org_id)
     s["llm_enabled"] = bool(body.llm_enabled)
+    s["llm_recipient"] = llm.recipient()       # the opt-in names who receives the code (llm.org_allows)
     store.set_org_settings(p.org_id, s)
     store.audit(p.org_id, p.user_id, "org.settings", "", s, security.client_ip(request))
     return s

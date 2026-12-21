@@ -186,7 +186,7 @@ async def run(org_id: str, rid: str) -> str:
         tasks = store.jload(row["tasks"], [])
         evidence = _evidence(org_id, row["finding_id"])
         if not llm.credentials_present():
-            raise LLMSkip("No AI model is configured on this server (ANTHROPIC_API_KEY is not set)")
+            raise LLMSkip("No AI model is configured on this server (see CATAPHRACT_LLM_PROVIDER)")
         remaining = MONTHLY_TOKENS - tokens_this_month(org_id)
         if remaining <= 0:
             raise LLMSkip("the monthly AI reasoning budget is used up")

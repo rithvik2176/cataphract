@@ -189,7 +189,7 @@ isolated git worktree:</p>
 </table>
 <h3 id="llm-assistance">LLM assistance</h3>
 <p>Off by default per organization (Settings → <code>llm_enabled</code>) and per repository (<code>allow_llm</code>). When on, agents use
-Claude through a tool loop that is confined to the worktree, limited to files implicated by the root cause (tests, CI
+Claude, or <a href="/docs/operations#ai-provider">another model the operator configured</a>, through a tool loop that is confined to the worktree, limited to files implicated by the root cause (tests, CI
 config and lockfiles are protected), with no network or shell tools and a token budget per job. Only retrieved snippets
 are sent, never the whole repository.</p>
 <h3 id="coverage-today">Coverage today</h3>

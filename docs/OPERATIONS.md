@@ -15,7 +15,7 @@ master key, database password and test-mode provider keys); never point staging 
      out reset links from **Settings → Members**. Reset links point at `CATAPHRACT_PUBLIC_URL`;
    - the GitHub App;
    - `CATAPHRACT_AWS_PRINCIPAL_ARN` and AWS credentials for the Cloud division;
-   - `ANTHROPIC_API_KEY` for AI-assisted remediation;
+   - `ANTHROPIC_API_KEY`, or [another AI provider](#ai-provider), for AI-assisted remediation;
    - `CATAPHRACT_NUCLEI_BIN`;
    - `CATAPHRACT_NVD=1`.
 
@@ -87,10 +87,35 @@ warning at startup when it holds a credential it doesn't need.
 |---|---|---|
 | Stripe and Razorpay keys, webhook secrets | yes | no |
 | GitHub client secret, metrics token | yes | no |
-| Anthropic credentials | no (only `CATAPHRACT_LLM_ON_WORKERS=1`, so the console can offer AI) | yes |
+| AI credentials (Anthropic, or `CATAPHRACT_LLM_API_KEY`) | no (only `CATAPHRACT_LLM_ON_WORKERS`, so the console can offer AI) | yes |
 | Sandbox runner token | no | yes |
 | AWS credentials | yes (a role is checked when it is connected) | yes |
 | SMTP password, GitHub App key, master key, database | yes | yes |
+
+### AI provider
+
+AI features use Claude by default (`ANTHROPIC_API_KEY`). They can use any server that speaks the OpenAI
+chat-completions format with tool calls instead, such as NVIDIA's hosted Nemotron or a model you run yourself:
+
+```
+CATAPHRACT_LLM_PROVIDER=openai
+CATAPHRACT_LLM_BASE_URL=https://integrate.api.nvidia.com/v1
+CATAPHRACT_LLM_MODEL=nvidia/nemotron-3-super-120b-a12b
+CATAPHRACT_LLM_API_KEY=...
+```
+
+- **A server without authentication** still needs `CATAPHRACT_LLM_API_KEY`; set it to any value.
+- **Your own vLLM or NIM server** must have tool calling turned on (`--enable-auto-tool-choice` and the tool-call parser
+  for the model). In production, plain `http://` is accepted only for a server on your own network.
+- **`CATAPHRACT_LLM_EXTRA_BODY`** adds fields to every request, as a JSON object. Some models need it for tool calls, for
+  example `{"chat_template_kwargs": {"enable_thinking": true, "force_nonempty_content": true}}`.
+- **`CATAPHRACT_LLM_EFFORT`** applies to Claude only.
+- **Organizations are asked again.** The opt-in in Settings names who receives the code. After you change the provider, AI
+  remediation stays off for each organization until an admin allows the new one.
+- **Check the provider's terms** before sending it customers' code. Trial access often excludes production use.
+
+Path limits, tool permissions, step limits, token budgets and citation checks are the same for every provider. Only a
+simulated server has been used so far, so run one fix job on a test repository first. Expect fix quality to vary by model.
 
 ### Private beta profile
 
@@ -101,7 +126,7 @@ For an invite-only beta, leave these off until each has been tried against the r
 | `CATAPHRACT_OPEN_SIGNUP` | `0` | Strangers can't create organizations |
 | `CATAPHRACT_REQUIRE_VERIFIED_TARGETS` | unset (on in production) | Active scans of domains nobody verified |
 | `CATAPHRACT_BILLING`, Stripe and Razorpay keys | `0`, empty | Payments; every organization gets all features |
-| `ANTHROPIC_API_KEY` | empty | AI-assisted fixes and explanations |
+| `ANTHROPIC_API_KEY`, `CATAPHRACT_LLM_API_KEY` | empty | AI-assisted fixes and explanations |
 | `CATAPHRACT_AWS_PRINCIPAL_ARN`, AWS credentials | empty | Connecting cloud accounts |
 | `CATAPHRACT_NUCLEI_BIN` | empty | Nuclei templates |
 | `CATAPHRACT_NVD` | `0` | Suspected exposures from version banners |
@@ -378,7 +403,7 @@ Other secrets rotate at their source; none of them is stored by Cataphract in a 
 | `POSTGRES_PASSWORD` | `ALTER ROLE cataphract PASSWORD '...'` in the database, update `.env`, restart the nodes |
 | Stripe / Razorpay API keys and webhook secrets | Roll in the provider dashboard, update `.env`, restart. Webhook secrets: the provider keeps the old one valid for a while |
 | GitHub App private key, client secret | Generate a new one in the App settings, replace the file / variable, restart, then delete the old key |
-| `ANTHROPIC_API_KEY`, `CATAPHRACT_NVD_API_KEY`, SMTP password | Create the new key, update `.env`, restart, revoke the old one |
+| `ANTHROPIC_API_KEY`, `CATAPHRACT_LLM_API_KEY`, `CATAPHRACT_NVD_API_KEY`, SMTP password | Create the new key, update `.env`, restart, revoke the old one |
 | `CATAPHRACT_METRICS_TOKEN` | Change it here and in the scraper together |
 | Organization API keys | Customers revoke and create them under Settings → API keys |
 | Sessions | Stored only as hashes. To sign everyone out, `DELETE FROM sessions` |
