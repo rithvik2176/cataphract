@@ -58,7 +58,7 @@ class Simulation:
         self.emitted: List[str] = []
         self.upgraded: List[str] = []
 
-    def _upgrade_existing(self, kind: str, url: str, outcome: probes.Outcome) -> bool:
+    def _upgrade_existing(self, kind: str, url: str, outcome: probes.Outcome, code: Optional[Dict] = None) -> bool:
         """If a potential indicator for this route already exists, confirm it instead of adding a new finding."""
         path = _path(url)
         for f in self.ctx.findings.values():
@@ -67,7 +67,8 @@ class Simulation:
                 f.confidence = "certain"
                 f.evidence = dict(f.evidence or {})
                 f.evidence["simulation"] = {"detail": outcome.detail,
-                                            "probes": [e.to_dict() for e in outcome.evidence]}
+                                            "probes": [e.to_dict() for e in outcome.evidence],
+                                            **({"code": code} if code else {})}
                 f.description = (f.description.rstrip() + " "
                                  "Attack simulation confirmed this with live requests across identities.")
                 # The finding object is already in the scan's list; upgrading it in place must not add it again
@@ -81,7 +82,7 @@ class Simulation:
         if not outcome.confirmed:
             return
         url = h.params.get("url", self.ctx.origin)
-        if self._upgrade_existing(h.kind, url, outcome):
+        if self._upgrade_existing(h.kind, url, outcome, h.code):
             return
         spec = _FINDING.get(h.kind)
         if not spec:
@@ -92,12 +93,16 @@ class Simulation:
                          "with real traffic, not inferred."),
             impact="An attacker can access data or functions that authorization should have prevented.",
             evidence={"detail": outcome.detail, "boundary": h.boundary,
-                      "probes": [e.to_dict() for e in outcome.evidence]},
+                      "probes": [e.to_dict() for e in outcome.evidence],
+                      **({"code": h.code} if h.code else {})},
             references=["https://owasp.org/Top10/A01_2021-Broken_Access_Control/"],
             **spec)
         self.emitted.append(spec["check_id"])
 
-    async def run(self, identities: Optional[List] = None, previous_recipes: Optional[List[Dict]] = None) -> Dict:
+    async def run(self, identities: Optional[List] = None, previous_recipes: Optional[List[Dict]] = None,
+                  code: Optional[Dict] = None) -> Dict:
+        """`code`: code_hints.load() for the asset's linked repositories, which steers the hypotheses (agents.CodeAgent)."""
+        code = code or {"repositories": [], "hints": []}
         ctx = self.ctx
         regression: Optional[Dict] = None
         model = build_model(ctx.origin, getattr(ctx.scan, "site_summary", None) or {},
@@ -119,7 +124,7 @@ class Simulation:
             planner = None
             try:
                 used = await discover_ownership(ctx, model, cfg_headers, budget // 3)
-                planner = Planner(ctx, model, budget - used)
+                planner = Planner(ctx, model, budget - used, code_findings=code["hints"])
                 records = await planner.run(self._on_outcome)
             except ScanCancelled:
                 raise  # the user cancelled: stop now, like every other scan phase
@@ -146,6 +151,9 @@ class Simulation:
             elif model.object_routes() and not model.owned_objects:
                 notes.append("Object-level authorization (IDOR) was not tested: no object was shown to only one identity, so "
                              "ownership could not be established (objects every user sees may be shared by design).")
+            if code["repositories"] and not code["hints"]:
+                notes.append("The linked repository has no open access-control finding with a route, so repository "
+                             "analysis did not change what was tested.")
             if any(r.is_admin for r in model.routes.values()) and not model.admin_identities():
                 notes.append("Vertical privilege escalation needs an identity with an administrative role to compare against; "
                              "it was not confirmed.")
@@ -164,14 +172,17 @@ class Simulation:
             "skipped": skipped,
             "notes": notes,
             "regression": regression,
+            "code": {"repositories": len(code["repositories"]), "findings": len(code["hints"]),
+                     "hypotheses_raised": sum(1 for r in records if r["hypothesis"].get("code"))},
         }
 
 
 MAX_REPLAYS = 10  # confirmations from the previous scan re-tested per scan
 
 
-async def run_simulation(ctx, identities: Optional[List] = None, previous_recipes: Optional[List[Dict]] = None) -> Dict:
-    return await Simulation(ctx).run(identities=identities, previous_recipes=previous_recipes)
+async def run_simulation(ctx, identities: Optional[List] = None, previous_recipes: Optional[List[Dict]] = None,
+                         code: Optional[Dict] = None) -> Dict:
+    return await Simulation(ctx).run(identities=identities, previous_recipes=previous_recipes, code=code)
 
 
 def previous_recipes(org_id: str, asset_id: Optional[str], scan_id: str) -> List[Dict]:

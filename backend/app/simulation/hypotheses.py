@@ -30,11 +30,15 @@ class Hypothesis:
     writes: bool = False                  # requires an opt-in (submit_forms); default-safe otherwise
     params: Dict[str, str] = field(default_factory=dict)   # probe-specific context (identity names, ids)
     boundary: str = ""
+    code: Dict = field(default_factory=dict)   # the repository finding that raised its priority (code_hints.py)
 
     def to_dict(self) -> Dict:
-        return {"kind": self.kind, "title": self.title, "route": self.route_template,
-                "rationale": self.rationale, "priority": self.priority, "source": self.source,
-                "writes": self.writes, "boundary": self.boundary}
+        d = {"kind": self.kind, "title": self.title, "route": self.route_template,
+             "rationale": self.rationale, "priority": self.priority, "source": self.source,
+             "writes": self.writes, "boundary": self.boundary}
+        if self.code:
+            d["code"] = self.code
+        return d
 
 
 def dedupe(hyps: List[Hypothesis]) -> List[Hypothesis]:

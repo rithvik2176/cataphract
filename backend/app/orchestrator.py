@@ -392,7 +392,15 @@ class Scan:
                 identities = list(self.cfg.identities) if ctx.feature("web.attack_simulation") else []
                 recipes = (await asyncio.to_thread(sim_engine.previous_recipes, self.org_id, self.meta.get("asset_id"), self.id)
                            if identities else [])
-                self.extra["simulation"] = await sim_engine.run_simulation(ctx, identities=identities, previous_recipes=recipes)
+                code = None
+                if identities:   # the linked repository's access-control findings steer which routes are tested first
+                    from .simulation import code_hints
+                    try:
+                        code = await asyncio.to_thread(code_hints.load, self.org_id, self.meta.get("asset_id"))
+                    except Exception as e:  # repository data must never stop a scan
+                        self.log(f"Linked repository findings not loaded: {type(e).__name__}", "warn")
+                self.extra["simulation"] = await sim_engine.run_simulation(ctx, identities=identities, previous_recipes=recipes,
+                                                                           code=code)
                 c = self.extra["simulation"]["counts"]
                 self.log(f"Attack simulation: {c['hypotheses']} hypotheses probed, {c['confirmed']} confirmed "
                          f"({c['findings_added']} new, {c['findings_upgraded']} upgraded)", "info")
