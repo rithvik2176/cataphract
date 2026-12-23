@@ -1,7 +1,7 @@
 {
  "assessment": {
   "bins_with_5": 3,
-  "calibrated_bins": 2,
+  "calibrated_bins": 1,
   "calibration": [
    {
     "decile": "60-70",
@@ -17,9 +17,9 @@
    },
    {
     "decile": "80-90",
-    "gap": 0.0944,
-    "n": 18,
-    "tp_rate": 0.9444
+    "gap": 0.15,
+    "n": 31,
+    "tp_rate": 1.0
    },
    {
     "decile": "90-100",
@@ -28,20 +28,20 @@
     "tp_rate": 1.0
    }
   ],
-  "ece": 0.0917,
+  "ece": 0.1158,
   "evidence": {
-   "assessments": 64,
+   "assessments": 77,
    "coverage": 1.0,
    "errors": 0,
-   "with_verified_evidence": 64
+   "with_verified_evidence": 77
   },
   "exploit_counts": {
-   "likely": 45,
-   "possible": 10,
+   "likely": 56,
+   "possible": 13,
    "theoretical": 2
   },
-  "exploit_exact": 0.9298,
-  "exploit_labelled": 57,
+  "exploit_exact": 0.9437,
+  "exploit_labelled": 71,
   "exploit_mismatches": [
    {
     "expected": "likely",
@@ -70,7 +70,12 @@
    "labs/api_lab.py:140:authz": "likely",
    "labs/api_lab.py:152:authz": "likely",
    "labs/api_lab.py:159:sqli": "likely",
+   "labs/api_lab.py:181:mass_assignment": "likely",
    "labs/api_lab.py:193:authz": "likely",
+   "labs/api_lab.py:25:session": "likely",
+   "labs/api_lab.py:62:jwt": "likely",
+   "labs/api_lab.py:81:debug": "likely",
+   "labs/api_lab.py:91:crypto": "possible",
    "labs/chain_lab.py:103:sqli": "likely",
    "labs/chain_lab.py:193:sqli": "likely",
    "labs/chain_lab.py:33:session": "likely",
@@ -80,15 +85,22 @@
    "labs/llm_lab.py:65:secrets": "likely",
    "labs/sim_lab.py:103:authz": "likely",
    "labs/vuln_lab.py:104:redirect": "likely",
+   "labs/vuln_lab.py:204:jwt": "likely",
    "labs/vuln_lab.py:37:xss": "likely",
+   "labs/vuln_lab.py:45:debug": "likely",
+   "labs/vuln_lab.py:51:session": "possible",
    "labs/vuln_lab.py:59:xss": "likely",
+   "labs/vuln_lab.py:68:cors": "likely",
    "labs/vuln_lab.py:88:sqli": "likely",
    "twins/admin_no_role/vulnerable/accounts.py:15": "likely",
    "twins/admin_no_role_express/vulnerable/app.js:8": "likely",
    "twins/bola_flask/vulnerable/app.py:10": "likely",
    "twins/cmdi_shell/vulnerable/app.py:12": "likely",
+   "twins/cookie_no_httponly/vulnerable/app.py:11": "possible",
    "twins/cors_credentials/vulnerable/main.py:6": "likely",
+   "twins/cors_reflected_origin/vulnerable/app.py:13": "likely",
    "twins/deserialization_pickle/vulnerable/app.py:11": "possible",
+   "twins/error_detail/vulnerable/app.py:14": "likely",
    "twins/hardcoded_signing_key/vulnerable/tokens.py:4": "possible",
    "twins/js_cmdi_express/vulnerable/app.js:9": "likely",
    "twins/js_path_express/vulnerable/app.js:9": "likely",
@@ -101,7 +113,9 @@
    "twins/js_ssrf_axios/vulnerable/app.js:9": "likely",
    "twins/js_xss_express/vulnerable/app.js:8": "likely",
    "twins/jwt_no_verify/vulnerable/app.py:12": "likely",
+   "twins/jwt_none_by_hand/vulnerable/app.py:20": "likely",
    "twins/llm_output_eval/vulnerable/app.py:15": "possible",
+   "twins/mass_assignment_loop/vulnerable/app.py:12": "likely",
    "twins/missing_auth_sibling/vulnerable/app.py:20": "likely",
    "twins/path_traversal/vulnerable/app.py:12": "likely",
    "twins/redirect_guard/vulnerable/app.py:11": "likely",
@@ -127,9 +141,9 @@
  },
  "by_engine": {
   "rules": {
-   "fp": 2,
-   "precision": 0.95,
-   "tp": 38
+   "fp": 1,
+   "precision": 0.9811,
+   "tp": 52
   },
   "secrets": {
    "precision": 1.0,
@@ -169,23 +183,25 @@
    "tp_findings": 1
   },
   "cors": {
-   "expected": 2,
-   "found": 1,
+   "expected": 3,
+   "found": 3,
    "precision": 1.0,
-   "recall": 0.5,
-   "tp_findings": 1
+   "recall": 1.0,
+   "tp_findings": 3
   },
   "crypto": {
    "expected": 2,
-   "found": 1,
+   "found": 2,
    "precision": 1.0,
-   "recall": 0.5,
-   "tp_findings": 1
+   "recall": 1.0,
+   "tp_findings": 2
   },
   "debug": {
-   "expected": 2,
-   "precision": null,
-   "recall": 0.0
+   "expected": 3,
+   "found": 3,
+   "precision": 1.0,
+   "recall": 1.0,
+   "tp_findings": 3
   },
   "deserialization": {
    "expected": 2,
@@ -195,11 +211,11 @@
    "tp_findings": 2
   },
   "jwt": {
-   "expected": 3,
-   "found": 1,
+   "expected": 4,
+   "found": 4,
    "precision": 1.0,
-   "recall": 0.3333,
-   "tp_findings": 1
+   "recall": 1.0,
+   "tp_findings": 3
   },
   "llm": {
    "expected": 1,
@@ -209,9 +225,11 @@
    "tp_findings": 1
   },
   "mass_assignment": {
-   "expected": 1,
-   "precision": null,
-   "recall": 0.0
+   "expected": 2,
+   "found": 2,
+   "precision": 1.0,
+   "recall": 1.0,
+   "tp_findings": 2
   },
   "path": {
    "expected": 2,
@@ -235,17 +253,16 @@
    "tp_findings": 3
   },
   "session": {
-   "expected": 4,
-   "found": 2,
+   "expected": 5,
+   "found": 5,
    "precision": 1.0,
-   "recall": 0.5,
-   "tp_findings": 2
+   "recall": 1.0,
+   "tp_findings": 6
   },
   "sqli": {
    "expected": 17,
    "found": 17,
-   "fp_findings": 1,
-   "precision": 0.9444,
+   "precision": 1.0,
    "recall": 1.0,
    "tp_findings": 17
   },
@@ -280,17 +297,17 @@
   "labels": {
    "absent": 4,
    "ambiguous": 4,
-   "true": 71
+   "true": 76
   },
-  "python_loc": 1612,
-  "roots": 79,
-  "twin_cases": 39
+  "python_loc": 1745,
+  "roots": 89,
+  "twin_cases": 44
  },
  "demotion_error": 0,
  "determinism": {
   "identical": true,
   "runs": 2,
-  "sha256": "0710185d6de7c8c3d75e44c9c30e2ef93f9f003b6a1c5fd3fded442c55e566d5"
+  "sha256": "9e48f71ffd74ab4fa7ce992c5cf5d8d3f1aaaacc16aaa32ecd52587a29e669cc"
  },
  "engine_version": "0.1.6",
  "false_positives": [
@@ -305,25 +322,13 @@
    "root": "labs",
    "rule": "route-missing-auth",
    "trap": "labs/api_lab.py:157:authz"
-  },
-  {
-   "engines": [
-    "rules"
-   ],
-   "family": "sqli",
-   "file": "app.py",
-   "key": "twins/sqli_int_cast/fixed:app.py:sql-python-format:89950102a28abe97",
-   "line": 11,
-   "root": "twins/sqli_int_cast/fixed",
-   "rule": "sql-python-format",
-   "trap": null
   }
  ],
  "fixed_twins": {
-  "fp_findings": 1,
-  "rate": 0.0256,
-  "variants": 39,
-  "with_fp": 1
+  "fp_findings": 0,
+  "rate": 0.0,
+  "variants": 44,
+  "with_fp": 0
  },
  "hit_labels": [
   "labs/api_lab.py:106:bola",
@@ -331,7 +336,12 @@
   "labs/api_lab.py:140:authz",
   "labs/api_lab.py:152:authz",
   "labs/api_lab.py:159:sqli",
+  "labs/api_lab.py:181:mass_assignment",
   "labs/api_lab.py:193:authz",
+  "labs/api_lab.py:25:session",
+  "labs/api_lab.py:62:jwt",
+  "labs/api_lab.py:81:debug",
+  "labs/api_lab.py:91:crypto",
   "labs/chain_lab.py:103:sqli",
   "labs/chain_lab.py:193:sqli",
   "labs/chain_lab.py:33:session",
@@ -341,15 +351,22 @@
   "labs/llm_lab.py:65:secrets",
   "labs/sim_lab.py:103:authz",
   "labs/vuln_lab.py:104:redirect",
+  "labs/vuln_lab.py:204:jwt",
   "labs/vuln_lab.py:37:xss",
+  "labs/vuln_lab.py:45:debug",
+  "labs/vuln_lab.py:51:session",
   "labs/vuln_lab.py:59:xss",
+  "labs/vuln_lab.py:68:cors",
   "labs/vuln_lab.py:88:sqli",
   "twins/admin_no_role/vulnerable/accounts.py:15",
   "twins/admin_no_role_express/vulnerable/app.js:8",
   "twins/bola_flask/vulnerable/app.py:10",
   "twins/cmdi_shell/vulnerable/app.py:12",
+  "twins/cookie_no_httponly/vulnerable/app.py:11",
   "twins/cors_credentials/vulnerable/main.py:6",
+  "twins/cors_reflected_origin/vulnerable/app.py:13",
   "twins/deserialization_pickle/vulnerable/app.py:11",
+  "twins/error_detail/vulnerable/app.py:14",
   "twins/hardcoded_signing_key/vulnerable/tokens.py:4",
   "twins/js_cmdi_express/vulnerable/app.js:9",
   "twins/js_path_express/vulnerable/app.js:9",
@@ -362,7 +379,9 @@
   "twins/js_ssrf_axios/vulnerable/app.js:9",
   "twins/js_xss_express/vulnerable/app.js:8",
   "twins/jwt_no_verify/vulnerable/app.py:12",
+  "twins/jwt_none_by_hand/vulnerable/app.py:20",
   "twins/llm_output_eval/vulnerable/app.py:15",
+  "twins/mass_assignment_loop/vulnerable/app.py:12",
   "twins/missing_auth_sibling/vulnerable/app.py:20",
   "twins/path_traversal/vulnerable/app.py:12",
   "twins/redirect_guard/vulnerable/app.py:11",
@@ -398,13 +417,13 @@
  },
  "label_verdicts": {
   "exploit": {
-   "likely": 61,
-   "possible": 8,
+   "likely": 65,
+   "possible": 9,
    "theoretical": 2
   },
   "reach": {
-   "authenticated": 10,
-   "public": 46,
+   "authenticated": 11,
+   "public": 50,
    "test_only": 1,
    "unknown": 2,
    "unlabelled": 11,
@@ -412,57 +431,48 @@
   }
  },
  "missed_labels": [
-  "labs/api_lab.py:181:mass_assignment",
-  "labs/api_lab.py:25:session",
-  "labs/api_lab.py:62:jwt",
-  "labs/api_lab.py:81:debug",
-  "labs/api_lab.py:91:crypto",
   "labs/sim_lab.py:77:bola",
   "labs/sim_lab.py:91:authz",
   "labs/vuln_lab.py:147:secrets",
   "labs/vuln_lab.py:173:upload",
-  "labs/vuln_lab.py:198:authz",
-  "labs/vuln_lab.py:204:jwt",
-  "labs/vuln_lab.py:45:debug",
-  "labs/vuln_lab.py:51:session",
-  "labs/vuln_lab.py:68:cors"
+  "labs/vuln_lab.py:198:authz"
  ],
  "model_version": "si-0.1",
  "python": {
-  "expected": 59,
-  "f1": 0.8494,
-  "fp_findings": 2,
-  "hits": 45,
+  "expected": 64,
+  "f1": 0.9518,
+  "fp_findings": 1,
+  "hits": 59,
   "ignored_findings": 4,
-  "misses": 14,
-  "precision": 0.9583,
-  "recall": 0.7627,
-  "roots": 55,
-  "tp_findings": 46
+  "misses": 5,
+  "precision": 0.9836,
+  "recall": 0.9219,
+  "roots": 65,
+  "tp_findings": 60
  },
  "ranking": {
-  "findings": 60,
-  "ndcg_v1": 0.9679,
-  "ndcg_v2": 0.994,
-  "per_tree_v1": 0.9912,
-  "per_tree_v2": 0.9894,
+  "findings": 73,
+  "ndcg_v1": 0.9755,
+  "ndcg_v2": 0.9953,
+  "per_tree_v1": 0.9913,
+  "per_tree_v2": 0.9918,
   "trees": 1,
-  "uplift": 0.0261
+  "uplift": 0.0198
  },
  "reach": {
   "access_accuracy": 1.0,
-  "agreement": 0.9833,
+  "agreement": 0.9846,
   "call_resolution": {
-   "call_sites": 945,
-   "rate": 0.9979,
-   "resolved": 943,
+   "call_sites": 1022,
+   "rate": 0.998,
+   "resolved": 1020,
    "unresolved_reasons": {
     "higher-order call (a parameter or local variable)": 2
    }
   },
   "demoted_labels": [],
   "demotion_error": 0,
-  "labelled": 60,
+  "labelled": 65,
   "mismatches": [
    {
     "expected": "reachable_authenticated",
@@ -470,10 +480,10 @@
     "label": "twins/admin_no_role_express/vulnerable/app.js:8"
    }
   ],
-  "reachable_recall": 0.9821,
+  "reachable_recall": 0.9836,
   "verdict_counts": {
-   "reachable_authenticated": 9,
-   "reachable_public": 46,
+   "reachable_authenticated": 10,
+   "reachable_public": 50,
    "test_only": 1,
    "unknown": 14,
    "unreachable": 1
@@ -515,8 +525,11 @@
    "twins/admin_no_role_express/vulnerable/app.js:8": "unknown",
    "twins/bola_flask/vulnerable/app.py:10": "reachable_authenticated",
    "twins/cmdi_shell/vulnerable/app.py:12": "reachable_public",
+   "twins/cookie_no_httponly/vulnerable/app.py:11": "reachable_public",
    "twins/cors_credentials/vulnerable/main.py:6": "reachable_public",
+   "twins/cors_reflected_origin/vulnerable/app.py:13": "reachable_public",
    "twins/deserialization_pickle/vulnerable/app.py:11": "reachable_public",
+   "twins/error_detail/vulnerable/app.py:14": "reachable_public",
    "twins/hardcoded_signing_key/vulnerable/tokens.py:4": "unknown",
    "twins/js_cmdi_express/vulnerable/app.js:9": "unknown",
    "twins/js_path_express/vulnerable/app.js:9": "unknown",
@@ -529,7 +542,9 @@
    "twins/js_ssrf_axios/vulnerable/app.js:9": "unknown",
    "twins/js_xss_express/vulnerable/app.js:8": "unknown",
    "twins/jwt_no_verify/vulnerable/app.py:12": "reachable_public",
+   "twins/jwt_none_by_hand/vulnerable/app.py:20": "reachable_public",
    "twins/llm_output_eval/vulnerable/app.py:15": "reachable_public",
+   "twins/mass_assignment_loop/vulnerable/app.py:12": "reachable_authenticated",
    "twins/missing_auth_sibling/vulnerable/app.py:20": "reachable_public",
    "twins/path_traversal/vulnerable/app.py:12": "reachable_public",
    "twins/redirect_guard/vulnerable/app.py:11": "reachable_public",
@@ -555,15 +570,15 @@
  },
  "semgrep": false,
  "totals": {
-  "expected": 71,
-  "f1": 0.8772,
-  "fp_findings": 2,
-  "hits": 57,
+  "expected": 76,
+  "f1": 0.9595,
+  "fp_findings": 1,
+  "hits": 71,
   "ignored_findings": 4,
-  "misses": 14,
-  "precision": 0.9667,
-  "recall": 0.8028,
-  "tp_findings": 58
+  "misses": 5,
+  "precision": 0.9863,
+  "recall": 0.9342,
+  "tp_findings": 72
  },
  "traps": {
   "absent_labels": 4,

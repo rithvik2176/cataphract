@@ -292,7 +292,7 @@ Add an `api` object to the scan config. The target is the API's base URL.
 |---|---|
 | `spec_url` | Where to fetch the OpenAPI 3 / Swagger 2 spec (JSON or YAML). Omit both this and `spec_text` to auto-discover common spec paths |
 | `spec_text` | The spec itself, up to 5 MB |
-| `identities` | Up to 5 test accounts: `{"name", "role", "headers"}`. Two or more enable cross-user tests. More than one identity needs Professional (`web.api_advanced`) |
+| `identities` | Up to 5 test accounts: `{"name", "role", "headers"}`, or `login` in place of `headers` to [sign in](attack-simulation.md#identities-that-sign-in) with a user name and password. Two or more enable cross-user tests. More than one identity needs Professional (`web.api_advanced`) |
 | `allow_write_tests` | Send PATCH/PUT/POST for the write authorization tests below, mass assignment and body tests (reverted afterwards where possible). DELETE is never sent |
 
 ```json

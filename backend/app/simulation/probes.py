@@ -72,11 +72,17 @@ async def request_as(ctx, method: str, url: str, identity, cfg_headers: Dict[str
     if (sp.scheme, sp.hostname, sp.port) != (op.scheme, op.hostname, op.port):
         ctx.log(f"Attack simulation refused an off-origin URL: {url[:120]}", "warn")
         return None              # probes never leave the scanned origin
-    headers = dict(getattr(identity, "headers", {}) or {})
-    for k in cfg_headers or {}:
-        if k not in headers and not any(h.lower() == k.lower() for h in headers):
-            headers[k] = None            # None removes the header in SafeClient
-    return await ctx.req(method, url, headers=headers, send_cookies=False, follow_redirects=False)
+    live = getattr(identity, "live", None)
+
+    async def send():
+        headers = dict(getattr(identity, "headers", {}) or {})
+        for k in cfg_headers or {}:
+            if k not in headers and not any(h.lower() == k.lower() for h in headers):
+                headers[k] = None        # None removes the header in SafeClient
+        return await ctx.req(method, url, headers=headers, send_cookies=False, follow_redirects=False)
+    generation = live.generation if live else 0
+    r = await send()
+    return await send() if live and await live.renewed(r, generation) else r
 
 
 def _accessible(resp) -> bool:

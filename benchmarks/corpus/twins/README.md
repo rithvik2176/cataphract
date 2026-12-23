@@ -26,6 +26,11 @@ Fixed variants carry no markers: every finding there is a false positive.
 | `missing_auth_sibling` | A route that skips the authentication its siblings use. |
 | `admin_no_role` | An administrative route that checks sign-in but no role; `/admin` comes from `include_router` in another file, and the fixed twin checks the role in a dependency whose name does not say so. |
 | `admin_no_role_express` | The same weakness in an Express handler. |
+| `cors_reflected_origin` | The request's Origin copied into the response with credentials; the fixed twin compares it with a set. |
+| `error_detail` | A stack trace held in a variable and returned; the fixed twin only logs it. |
+| `jwt_none_by_hand` | Hand-written token verification that accepts the algorithm `none`. |
+| `mass_assignment_loop` | A loop that copies every request field but the id onto the user. |
+| `cookie_no_httponly` | A session cookie set without HttpOnly, next to a harmless one. |
 | `role_check_skipped` | `if user and user.role != ...`: a request without a session skips the check. |
 | `sqli_dead_code` | A real weakness in code nothing calls (reachability: unreachable). |
 | `sqli_authenticated` | SQL injection behind a login (reachability: authenticated). |
