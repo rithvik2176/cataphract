@@ -12,6 +12,7 @@ identity or not at all.
 """
 from __future__ import annotations
 
+import json
 import re
 from collections import deque
 from dataclasses import dataclass, field
@@ -69,12 +70,56 @@ def listing_pages(model: ApplicationModel) -> List[str]:
     return out
 
 
+MAX_JSON = 1_000_000
+ID_KEYS = ("id", "_id", "uuid")
+URL_KEYS = ("url", "href", "self", "link", "uri")
+
+
+def _json_refs(resp, url: str) -> Set[str]:
+    """Objects a JSON answer shows: a list of records with ids under a collection (/api/orders -> /api/orders/{id}), and
+    addresses in url, href or self fields (the crawl keeps same-site ones). Single-page applications show their objects this way, not in links.
+    A guessed address that doesn't exist is harmless: the owner must be able to open it before anything is concluded."""
+    if len(resp.body or b"") > MAX_JSON:
+        return set()
+    try:
+        data = json.loads(resp.text)
+    except ValueError:
+        return set()
+    base = url.split("?")[0].rstrip("/")
+    out: Set[str] = set()
+    items = data if isinstance(data, list) else next((v for v in data.values() if isinstance(v, list)), []) if isinstance(data, dict) else []
+    if not template_of(urlsplit(base).path).endswith("{id}"):          # a collection, not one record
+        for it in items[:100]:
+            key = next((k for k in ID_KEYS if isinstance(it, dict) and isinstance(it.get(k), (int, str)) and not isinstance(it.get(k), bool)), None)
+            if key is not None and re.fullmatch(r"[\w-]{1,64}", str(it[key])):
+                out.add(f"{base}/{it[key]}")
+    stack, seen = [(data, 0)], 0
+    while stack and seen < 2000:
+        node, depth = stack.pop()
+        seen += 1
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if isinstance(v, str) and k.lower() in URL_KEYS and (v.startswith("/") and not v.startswith("//") or v.startswith(("http://", "https://"))):
+                    try:
+                        out.add(clean_url(urljoin(url, v)))
+                    except ValueError:
+                        pass
+                elif isinstance(v, (dict, list)) and depth < 4:
+                    stack.append((v, depth + 1))
+        elif isinstance(node, list) and depth < 4:
+            stack.extend((v, depth + 1) for v in node[:100])
+    return out
+
+
 def _links(resp, url: str) -> Tuple[Set[str], Set[str]]:
     """(links a user could click, every URL the page refers to)."""
     if resp.status in (301, 302, 303, 307, 308):
         to = resp.headers.get("location")
         found = {clean_url(urljoin(url, to))} if to else set()
         return found, found
+    if "json" in resp.content_type:
+        refs = _json_refs(resp, url)
+        return set(), refs
     if not resp.is_html:
         return set(), set()
     try:

@@ -151,3 +151,67 @@ def test_robots_rules_apply_when_the_scan_respects_them():
     ctx.cfg.respect_robots = True
     _run(engine.run_simulation(ctx, identities=[ALICE, ROOT_ADMIN]))
     assert "/finance" in hits and "/insights" not in hits
+
+
+ORDERS = {301: ("alice", "Brass hinges, 40 pieces", "4111"), 302: ("bob", "Oak veneer, 12 sheets", "5500"), 303: ("bob", "Linseed oil", "5500")}
+
+
+def _spa(vulnerable=True):
+    """A single-page shop: the page has no object links; its script asks /api/orders, which lists the user's orders."""
+    from fastapi.responses import JSONResponse
+    app = FastAPI()
+
+    def who(request):
+        return {"sid-alice": "alice", "sid-bob": "bob"}.get(request.cookies.get("sid", ""))
+
+    @app.get("/")
+    def shell():
+        return HTMLResponse("<html><body><div id=app></div><script>fetch('/api/orders').then(r => r.json()).then(show)</script></body></html>")
+
+    @app.get("/api/orders")
+    def orders(request: Request):
+        u = who(request)
+        if not u:
+            return JSONResponse({"error": "sign in"}, 401)
+        return {"orders": [{"id": n, "item": item, "links": {"self": f"/api/orders/{n}"}} for n, (o, item, _) in ORDERS.items() if o == u]}
+
+    @app.get("/api/orders/{oid}")
+    def order(oid: int, request: Request):
+        u = who(request)
+        if not u:
+            return JSONResponse({"error": "sign in"}, 401)
+        if oid not in ORDERS:
+            return JSONResponse({"error": "none"}, 404)
+        owner, item, card = ORDERS[oid]
+        if not vulnerable and owner != u:
+            return JSONResponse({"error": "not yours"}, 403)
+        return {"id": oid, "owner": owner, "item": item, "card_last4": card, "total": 120 + oid}
+    return app
+
+
+@pytest.mark.parametrize("vulnerable", [True, False])
+def test_objects_a_single_page_app_lists_in_json_are_tested(vulnerable):
+    summary = {**SUMMARY, "js_endpoints": [T + "/api/orders"]}
+    ctx, scan = _ctx(vulnerable=True, summary=summary, app=_spa(vulnerable))
+    res = _run(engine.run_simulation(ctx, identities=[ALICE, BOB]))
+    idor = [f for f in scan.findings if f.check_id == "SIM-IDOR-CONFIRMED"]
+    assert res["model"]["counts"]["owned_objects"] >= 2
+    if vulnerable:
+        assert idor and all("/api/orders/30" in f.url for f in idor) and idor[0].status == CONFIRMED
+    else:
+        assert not idor
+
+
+def test_which_json_answers_name_objects():
+    from types import SimpleNamespace
+    import json as js
+
+    def refs(data, url=T + "/api/orders"):
+        body = js.dumps(data).encode()
+        return recon._json_refs(SimpleNamespace(body=body, text=body.decode(), content_type="application/json"), url)
+    assert refs([{"id": 7}, {"id": "a-9"}, {"id": True}, {"name": "x"}]) == {T + "/api/orders/7", T + "/api/orders/a-9"}
+    assert refs({"data": [{"uuid": "5f1c"}]}) == {T + "/api/orders/5f1c"}
+    assert refs({"id": 7, "item": "x"}, T + "/api/orders/7") == set()          # one record, not a list
+    assert refs({"next": {"href": "/api/orders?page=2"}, "links": [{"url": "https://elsewhere.test/x"}, {"self": "//cdn.test/a"}]}) \
+        == {T + "/api/orders?page=2", "https://elsewhere.test/x"}
+    assert refs([{"id": "../../admin"}]) == set()

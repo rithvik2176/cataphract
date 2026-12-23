@@ -171,8 +171,10 @@ real scanning primitives — none generate free text:</p>
 <li><strong>One other user per owner.</strong> Each object is tried as one identity that doesn't own it, not as every identity.</li>
 <li><strong>Reads only.</strong> Changing another user's data is tested in API scans only, with
   <a href="/docs/web-and-api-security">write tests</a> allowed. Deleting is never tested.</li>
-<li><strong>Links only.</strong> Pages and objects known only from JavaScript or request bodies are not tested. API scans cover the operations
-  in an OpenAPI document instead.</li>
+<li><strong>Links and JSON lists.</strong> Objects are learned from links and from JSON answers to the addresses the scan found, including
+  those its pages' scripts call: a list of records with an <code>id</code>, <code>_id</code> or <code>uuid</code> under a collection (<code>/api/orders</code> gives
+  <code>/api/orders/{id}</code>), and same-site <code>url</code>, <code>href</code> or <code>self</code> fields. Objects named only in request bodies, or under
+  addresses that follow another pattern, are not tested. API scans cover the operations in an OpenAPI document instead.</li>
 <li><strong>Pasted sessions aren't renewed.</strong> One that expires during the scan isn't detected. Identities that
   <a href="#identities-that-sign-in">sign in themselves</a> are kept signed in.</li>
 </ul>
