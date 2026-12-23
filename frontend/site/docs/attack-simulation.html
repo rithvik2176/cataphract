@@ -168,7 +168,8 @@ real scanning primitives — none generate free text:</p>
   by scanning again with the same identities.</li>
 <li><strong>Roles are compared by rule or by path.</strong> Without an <a href="#access-rules">access rule</a>, escalation is confirmed only on
   routes whose path looks administrative; every other role is tried against the administrator's view.</li>
-<li><strong>One other user per owner.</strong> Each object is tried as one identity that doesn't own it, not as every identity.</li>
+<li><strong>One other user per object.</strong> Up to two objects per route and owner are tried, each as a different identity that
+  doesn't own it, not as every identity.</li>
 <li><strong>Reads only.</strong> Changing another user's data is tested in API scans only, with
   <a href="/docs/web-and-api-security">write tests</a> allowed. Deleting is never tested.</li>
 <li><strong>Links and JSON lists.</strong> Objects are learned from links and from JSON answers to the addresses the scan found, including

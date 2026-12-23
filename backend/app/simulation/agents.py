@@ -114,12 +114,14 @@ class ApiAgent:
         from .model import template_of
         from urllib.parse import urlsplit
         for owner in users:
-            attacker = next(u for u in users if u is not owner)
+            others = [u for u in users if u is not owner]
             per_route: Dict[str, int] = {}
             for url in sorted(model.owned_objects.get(owner.name, ())):
                 tmpl = template_of(urlsplit(url).path or "/")
                 if per_route.get(tmpl, 0) >= 2:
                     continue
+                # A different user for each object of a route: one may be allowed in (a colleague), the next may not.
+                attacker = others[per_route.get(tmpl, 0) % len(others)]
                 per_route[tmpl] = per_route.get(tmpl, 0) + 1
                 hyps.append(Hypothesis(
                     CROSS_IDENTITY, f"Object-level authorization on {tmpl}", tmpl,

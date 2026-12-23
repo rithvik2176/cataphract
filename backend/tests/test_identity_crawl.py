@@ -215,3 +215,12 @@ def test_which_json_answers_name_objects():
     assert refs({"next": {"href": "/api/orders?page=2"}, "links": [{"url": "https://elsewhere.test/x"}, {"self": "//cdn.test/a"}]}) \
         == {T + "/api/orders?page=2", "https://elsewhere.test/x"}
     assert refs([{"id": "../../admin"}]) == set()
+
+
+def test_each_object_of_a_route_is_tried_by_a_different_user():
+    from app.simulation.agents import ApiAgent
+    carol = ApiIdentity(name="carol", role="user", headers={"Cookie": "sid=sid-carol"})
+    m = build_model(T, SUMMARY, [], identities=[ALICE, BOB, carol])
+    m.owned_objects = {"alice": {T + "/orders/1", T + "/orders/2", T + "/orders/3"}, "bob": {T + "/orders/9"}}
+    tried = sorted((h.params["owner"], h.params["url"][len(T):], h.params["attacker"]) for h in ApiAgent().propose(m))
+    assert tried == [("alice", "/orders/1", "bob"), ("alice", "/orders/2", "carol"), ("bob", "/orders/9", "alice")]
