@@ -105,6 +105,31 @@ def test_sql_made_only_of_numbers_and_constants_is_dropped(code, kept):
     assert bool(pychecks.refute(found, PyIndex(texts))) is kept
 
 
+UPLOAD = """
+@app.post("/avatar")
+async def avatar(request):
+    form = await request.form()
+    f = form.get("avatar")
+    name = re.sub(r"[^\\w.-]", "_", f.filename)
+    %s
+"""
+
+
+@pytest.mark.parametrize("store", ["UPLOADS[name] = await f.read()", "f.save(os.path.join(DIR, name))",
+                                   "path = os.path.join(DIR, name)\n    with open(path, 'wb') as out:\n        out.write(await f.read())",
+                                   "(Path(DIR) / name).write_bytes(await f.read())"])
+def test_upload_stored_under_the_clients_name(store):
+    assert hits(UPLOAD % store) == ["upload-any-type"]
+
+
+@pytest.mark.parametrize("safe", ["if not name.endswith('.png'):\n        return 400\n    UPLOADS[name] = await f.read()",
+                                  "if f.content_type not in ALLOWED:\n        return 400\n    UPLOADS[name] = await f.read()",
+                                  "UPLOADS[uuid4().hex] = await f.read()",
+                                  "log.info('got %s', name)"])
+def test_upload_checked_or_renamed(safe):
+    assert hits(UPLOAD % safe) == []
+
+
 def test_a_key_that_falls_back_to_a_literal():
     use = "def sign(b):\n    return hmac.new(KEY.encode(), b, 'sha256').hexdigest()\n"
     for weak in ('os.environ.get("HOOK", "orchard")', 'os.getenv("HOOK") or "orchard"', 'os.getenv("HOOK", default="orchard")'):

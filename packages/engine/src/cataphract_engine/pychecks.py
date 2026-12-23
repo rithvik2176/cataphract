@@ -11,6 +11,7 @@ engines see is one finding.
   jwt-alg-none                           hand-written verification that accepts a token whose algorithm is "none"
   mass-assignment                        a loop that copies every field the client sent onto a record
   plaintext-password-compare             a stored password compared with the submitted one
+  upload-any-type                        an upload stored under the client's file name, with nothing checking its type
   named-signing-key                      a literal used as the key of hmac or jwt, whatever it is called, or used when the setting is missing
 """
 from __future__ import annotations
@@ -27,7 +28,14 @@ ERROR_DETAIL = Rule(
     "Stack traces show file paths, library versions, queries and sometimes values, which make other weaknesses easier to find and use.",
     "Log the exception with a request id on the server and return a generic message that carries only that id.",
     "log.exception('request %s failed', rid)\nreturn JSONResponse({'error': 'internal', 'request_id': rid}, 500)", confidence="firm")
-RULES = [ERROR_DETAIL]
+UPLOAD_ANY_TYPE = Rule(
+    "upload-any-type", "Uploaded file kept under the client's name without checking its type", PY, "", "high", "CWE-434", "design", "upload",
+    "Whatever the client sends is kept with the name and extension it chose. An .html or .svg file served back from the site runs its "
+    "scripts there; served by a server that runs files, it can be a program.",
+    "Allow-list the extensions and check the content (for images, open them with an image library), store under a name you generate, and serve "
+    "uploads from another domain or with Content-Disposition: attachment.",
+    "ext = Path(f.filename).suffix.lower()\nif ext not in {'.png', '.jpg'}:\n    abort(400)\nname = f'{uuid4().hex}{ext}'", confidence="firm")
+RULES = [ERROR_DETAIL, UPLOAD_ANY_TYPE]
 
 _RESPONSE = re.compile(r"(?:Response|jsonify|HTTPException|make_response|abort|render_template)$")
 _HANDLER = re.compile(r"\.(?:exception_handler|errorhandler|app_errorhandler|route|get|post|put|patch|delete)$")
@@ -307,6 +315,37 @@ def _copied_fields(fn, open_models: Set[str], report) -> None:
                 break
 
 
+# ------------------------------------------------------------------------------------------------------------- uploads
+_TYPE_CHECK = re.compile(r"endswith|splitext|suffix|content_type|mimetype|mime_type|guess_type|imghdr|filetype|magic|Image\.open|ALLOWED|allowed|EXTENSIONS|"
+                         r"extension|whitelist|allowlist|accept", re.I)
+
+
+def _uploads(fn, _models, report) -> None:
+    """A name taken from an upload's filename (directly, or through secure_filename or a substitution) that a file is
+    stored under, in a function where nothing looks at the extension or the content type."""
+    held: Set[str] = set()
+    for _ in range(2):                       # name = secure_filename(f.filename); path = os.path.join(DIR, name)
+        for n in _own(fn):
+            if isinstance(n, ast.Assign) and any(isinstance(x, ast.Attribute) and x.attr == "filename" for x in ast.walk(n.value)) | bool(held & _names(n.value)):
+                held |= {t.id for t in n.targets if isinstance(t, ast.Name)}
+    if not held or any(_TYPE_CHECK.search(ast.unparse(n.test)) for n in _own(fn) if isinstance(n, (ast.If, ast.IfExp, ast.Assert, ast.While))) \
+            or any(isinstance(n, ast.Call) and _TYPE_CHECK.search(dotted(n.func)) for n in _own(fn)):
+        return
+    for n in _own(fn):
+        stored = None
+        if isinstance(n, ast.Assign):
+            stored = next((t for t in n.targets if isinstance(t, ast.Subscript) and held & _names(t.slice)), None)
+        elif isinstance(n, ast.Call) and (dotted(n.func).split(".")[-1] in ("save", "write_bytes", "upload_fileobj", "put_object") or
+                                          (dotted(n.func) == "open" and len(n.args) > 1 and isinstance(n.args[1], ast.Constant) and "w" in str(n.args[1].value))):
+            stored = n if held & {x for a in n.args + [k.value for k in n.keywords] for x in _names(a)} else None
+            if stored is None and isinstance(n.func, ast.Attribute) and held & _names(n.func.value):
+                stored = n                   # Path(DIR / name).write_bytes(...)
+        if stored is not None:
+            report(UPLOAD_ANY_TYPE, n, f"{fn.name}() stores the upload under the name the client gave it, and nothing in it checks the file's "
+                                       "extension or content type.")
+            return
+
+
 # ----------------------------------------------------------------------------------------------------------- passwords
 def _last(node: ast.AST) -> str:
     if isinstance(node, ast.Name):
@@ -333,7 +372,8 @@ def _passwords(tree, _lines, report) -> None:
 
 
 _PER_FUNCTION = [(re.compile(r"format_(?:exc|tb)"), _traces), (re.compile(r"access-control-allow-origin", re.I), _reflected_origin),
-                 (re.compile(r"[\"']none[\"']", re.I), _unsigned_tokens), (re.compile(r"\.items\(\)"), _copied_fields)]
+                 (re.compile(r"[\"']none[\"']", re.I), _unsigned_tokens), (re.compile(r"\.items\(\)"), _copied_fields),
+                 (re.compile(r"\.filename\b"), _uploads)]
 _PER_MODULE = [(re.compile(r"set_cookie"), _cookies), (re.compile(r"passwd|password|pwd", re.I), _passwords), (re.compile(r"hmac|jwt"), _literal_keys)]
 
 

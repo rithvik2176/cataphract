@@ -18,7 +18,7 @@
    {
     "decile": "80-90",
     "gap": 0.15,
-    "n": 35,
+    "n": 37,
     "tp_rate": 1.0
    },
    {
@@ -28,20 +28,20 @@
     "tp_rate": 1.0
    }
   ],
-  "ece": 0.1175,
+  "ece": 0.1184,
   "evidence": {
-   "assessments": 81,
+   "assessments": 83,
    "coverage": 1.0,
    "errors": 0,
-   "with_verified_evidence": 81
+   "with_verified_evidence": 83
   },
   "exploit_counts": {
-   "likely": 56,
+   "likely": 58,
    "possible": 13,
    "theoretical": 2
   },
-  "exploit_exact": 0.9437,
-  "exploit_labelled": 71,
+  "exploit_exact": 0.9452,
+  "exploit_labelled": 73,
   "exploit_mismatches": [
    {
     "expected": "likely",
@@ -85,6 +85,7 @@
    "labs/llm_lab.py:65:secrets": "likely",
    "labs/sim_lab.py:103:authz": "likely",
    "labs/vuln_lab.py:104:redirect": "likely",
+   "labs/vuln_lab.py:173:upload": "likely",
    "labs/vuln_lab.py:204:jwt": "likely",
    "labs/vuln_lab.py:37:xss": "likely",
    "labs/vuln_lab.py:45:debug": "likely",
@@ -132,6 +133,7 @@
    "twins/ssrf_indirect/vulnerable/app.py:12": "likely",
    "twins/ssti/vulnerable/app.py:12": "likely",
    "twins/ts_xss_next/vulnerable/pages/api/greet.ts:7": "likely",
+   "twins/upload_any_type/vulnerable/app.py:16": "likely",
    "twins/weak_password_hash/vulnerable/accounts.py:6": "possible",
    "twins/xss_fastapi_htmlresponse/vulnerable/app.py:10": "likely",
    "twins/xss_flask_return/vulnerable/app.py:10": "likely",
@@ -142,8 +144,8 @@
  "by_engine": {
   "rules": {
    "fp": 1,
-   "precision": 0.9825,
-   "tp": 56
+   "precision": 0.9831,
+   "tp": 58
   },
   "secrets": {
    "precision": 1.0,
@@ -281,9 +283,11 @@
    "tp_findings": 1
   },
   "upload": {
-   "expected": 1,
-   "precision": null,
-   "recall": 0.0
+   "expected": 2,
+   "found": 2,
+   "precision": 1.0,
+   "recall": 1.0,
+   "tp_findings": 2
   },
   "xss": {
    "expected": 7,
@@ -297,17 +301,17 @@
   "labels": {
    "absent": 4,
    "ambiguous": 4,
-   "true": 80
+   "true": 81
   },
-  "python_loc": 1745,
-  "roots": 97,
-  "twin_cases": 48
+  "python_loc": 1773,
+  "roots": 99,
+  "twin_cases": 49
  },
  "demotion_error": 0,
  "determinism": {
   "identical": true,
   "runs": 2,
-  "sha256": "4a68ee714babf53b8950f1ee7f06db658b6de2003930a21ef8b78ea6c802ef7e"
+  "sha256": "740527547e25e2c5b278892bcf2edb0b12f258a12c3b123c4dec998e41fc82a6"
  },
  "engine_version": "0.1.6",
  "false_positives": [
@@ -327,7 +331,7 @@
  "fixed_twins": {
   "fp_findings": 0,
   "rate": 0.0,
-  "variants": 48,
+  "variants": 49,
   "with_fp": 0
  },
  "hit_labels": [
@@ -351,6 +355,7 @@
   "labs/llm_lab.py:65:secrets",
   "labs/sim_lab.py:103:authz",
   "labs/vuln_lab.py:104:redirect",
+  "labs/vuln_lab.py:173:upload",
   "labs/vuln_lab.py:204:jwt",
   "labs/vuln_lab.py:37:xss",
   "labs/vuln_lab.py:45:debug",
@@ -402,6 +407,7 @@
   "twins/ssrf_indirect/vulnerable/app.py:12",
   "twins/ssti/vulnerable/app.py:12",
   "twins/ts_xss_next/vulnerable/pages/api/greet.ts:7",
+  "twins/upload_any_type/vulnerable/app.py:16",
   "twins/weak_password_hash/vulnerable/accounts.py:6",
   "twins/xss_fastapi_htmlresponse/vulnerable/app.py:10",
   "twins/xss_flask_return/vulnerable/app.py:10",
@@ -421,14 +427,14 @@
  },
  "label_verdicts": {
   "exploit": {
-   "likely": 65,
+   "likely": 66,
    "possible": 9,
    "theoretical": 2,
    "unlabelled": 4
   },
   "reach": {
    "authenticated": 11,
-   "public": 50,
+   "public": 51,
    "test_only": 1,
    "unknown": 2,
    "unlabelled": 15,
@@ -439,45 +445,44 @@
   "labs/sim_lab.py:77:bola",
   "labs/sim_lab.py:91:authz",
   "labs/vuln_lab.py:147:secrets",
-  "labs/vuln_lab.py:173:upload",
   "labs/vuln_lab.py:198:authz"
  ],
  "model_version": "si-0.1",
  "python": {
-  "expected": 64,
-  "f1": 0.9518,
+  "expected": 65,
+  "f1": 0.9608,
   "fp_findings": 1,
-  "hits": 59,
+  "hits": 61,
   "ignored_findings": 4,
-  "misses": 5,
-  "precision": 0.9836,
-  "recall": 0.9219,
-  "roots": 65,
-  "tp_findings": 60
+  "misses": 4,
+  "precision": 0.9841,
+  "recall": 0.9385,
+  "roots": 67,
+  "tp_findings": 62
  },
  "ranking": {
-  "findings": 77,
-  "ndcg_v1": 0.9703,
-  "ndcg_v2": 0.9949,
-  "per_tree_v1": 0.9913,
-  "per_tree_v2": 0.9918,
+  "findings": 79,
+  "ndcg_v1": 0.9715,
+  "ndcg_v2": 0.9953,
+  "per_tree_v1": 0.9921,
+  "per_tree_v2": 0.9926,
   "trees": 1,
-  "uplift": 0.0246
+  "uplift": 0.0238
  },
  "reach": {
   "access_accuracy": 1.0,
-  "agreement": 0.9846,
+  "agreement": 0.9848,
   "call_resolution": {
-   "call_sites": 1022,
-   "rate": 0.998,
-   "resolved": 1020,
+   "call_sites": 1038,
+   "rate": 0.9981,
+   "resolved": 1036,
    "unresolved_reasons": {
     "higher-order call (a parameter or local variable)": 2
    }
   },
   "demoted_labels": [],
   "demotion_error": 0,
-  "labelled": 65,
+  "labelled": 66,
   "mismatches": [
    {
     "expected": "reachable_authenticated",
@@ -485,10 +490,10 @@
     "label": "twins/admin_no_role_express/vulnerable/app.js:8"
    }
   ],
-  "reachable_recall": 0.9836,
+  "reachable_recall": 0.9839,
   "verdict_counts": {
    "reachable_authenticated": 10,
-   "reachable_public": 50,
+   "reachable_public": 51,
    "test_only": 1,
    "unknown": 18,
    "unreachable": 1
@@ -570,6 +575,7 @@
    "twins/ssrf_indirect/vulnerable/app.py:12": "reachable_public",
    "twins/ssti/vulnerable/app.py:12": "reachable_public",
    "twins/ts_xss_next/vulnerable/pages/api/greet.ts:7": "unknown",
+   "twins/upload_any_type/vulnerable/app.py:16": "reachable_public",
    "twins/weak_password_hash/vulnerable/accounts.py:6": "unknown",
    "twins/xss_fastapi_htmlresponse/vulnerable/app.py:10": "reachable_public",
    "twins/xss_flask_return/vulnerable/app.py:10": "reachable_public",
@@ -579,15 +585,15 @@
  },
  "semgrep": false,
  "totals": {
-  "expected": 80,
-  "f1": 0.9616,
+  "expected": 81,
+  "f1": 0.9686,
   "fp_findings": 1,
-  "hits": 75,
+  "hits": 77,
   "ignored_findings": 4,
-  "misses": 5,
-  "precision": 0.987,
-  "recall": 0.9375,
-  "tp_findings": 76
+  "misses": 4,
+  "precision": 0.9873,
+  "recall": 0.9506,
+  "tp_findings": 78
  },
  "traps": {
   "absent_labels": 4,

@@ -1,19 +1,19 @@
 # Security-intelligence benchmark baseline
 
-Engine 0.1.6, model si-0.1, Semgrep off. Corpus: 97 source trees (48 twin cases plus the testlab apps), 1745 lines of Python, labels {'true': 80, 'ambiguous': 4, 'absent': 4}.
+Engine 0.1.6, model si-0.1, Semgrep off. Corpus: 99 source trees (49 twin cases plus the testlab apps), 1773 lines of Python, labels {'true': 81, 'ambiguous': 4, 'absent': 4}.
 
 | Metric | Value |
 |---|---|
-| Expected weaknesses | 80 |
-| Found (recall) | 75 (93.8%) |
-| Findings: true / false positive / not counted | 76 / 1 / 4 |
+| Expected weaknesses | 81 |
+| Found (recall) | 77 (95.1%) |
+| Findings: true / false positive / not counted | 78 / 1 / 4 |
 | Precision | 98.7% |
-| F1 | 0.9616 |
-| Fixed twins with a false positive | 0 of 48 (0.0%), 0 findings |
+| F1 | 0.9686 |
+| Fixed twins with a false positive | 0 of 49 (0.0%), 0 findings |
 | False-positive traps triggered | 1 of 4 |
 | Demotion error | 0 |
 | Deterministic over 2 runs | yes |
-| Time (last run) | 1.92 s, 1.1 s per kLOC |
+| Time (last run) | 2.05 s, 1.16 s per kLOC |
 
 ## By weakness class
 
@@ -37,14 +37,14 @@ Engine 0.1.6, model si-0.1, Semgrep off. Corpus: 97 source trees (48 twin cases 
 | sqli | 17 | 17 | 100.0% | 17 | 0 | 100.0% |
 | ssrf | 2 | 2 | 100.0% | 2 | 0 | 100.0% |
 | ssti | 1 | 1 | 100.0% | 1 | 0 | 100.0% |
-| upload | 1 | 0 | 0.0% | 0 | 0 | n/a |
+| upload | 2 | 2 | 100.0% | 2 | 0 | 100.0% |
 | xss | 7 | 7 | 100.0% | 7 | 0 | 100.0% |
 
 ## By engine
 
 | Engine | TP findings | FP findings | Precision |
 |---|---|---|---|
-| rules | 56 | 1 | 98.2% |
+| rules | 58 | 1 | 98.3% |
 | secrets | 3 | 0 | 100.0% |
 | taint | 31 | 0 | 100.0% |
 
@@ -57,12 +57,12 @@ Computed at every expected-weakness label, whether or not a finding fired there.
 | Demotion error | 0 | 0 |
 | Reachable labels judged reachable | 98.4% | >= 95% |
 | Access level correct (public / authenticated / internal) | 100.0% | >= 90% |
-| Verdict equals the label | 98.5% of 65 | |
+| Verdict equals the label | 98.5% of 66 | |
 | Verdicts with a witness | 100.0% | 100% |
-| Call sites resolved | 99.8% of 1022 | >= 90% |
-| Time | 0.64 s | |
+| Call sites resolved | 99.8% of 1038 | >= 90% |
+| Time | 0.77 s | |
 
-Verdicts: {'reachable_authenticated': 10, 'reachable_public': 50, 'test_only': 1, 'unknown': 18, 'unreachable': 1}. Unresolved call reasons: {'higher-order call (a parameter or local variable)': 2}.
+Verdicts: {'reachable_authenticated': 10, 'reachable_public': 51, 'test_only': 1, 'unknown': 18, 'unreachable': 1}. Unresolved call reasons: {'higher-order call (a parameter or local variable)': 2}.
 
 Mismatches:
 
@@ -74,14 +74,14 @@ Exploitability is scored at every labelled weakness some finding covers (the bes
 
 | Metric | Value | Target |
 |---|---|---|
-| Exploitability equals the label | 94.4% of 71 | >= 80% |
+| Exploitability equals the label | 94.5% of 73 | >= 80% |
 | Within one level | 100.0% | >= 95% |
-| Assessments with verified evidence | 100.0% of 81 | 100% |
-| Detection-confidence ECE | 0.1175 | |
+| Assessments with verified evidence | 100.0% of 83 | 100% |
+| Detection-confidence ECE | 0.1184 | |
 | Deciles within 10 points (of those with 5+ findings) | 1 of 3 | all |
-| Time | 0.68 s | |
+| Time | 0.98 s | |
 
-Verdicts: {'likely': 56, 'possible': 13, 'theoretical': 2}.
+Verdicts: {'likely': 58, 'possible': 13, 'theoretical': 2}.
 
 Confidence calibration:
 
@@ -89,7 +89,7 @@ Confidence calibration:
 |---|---|---|
 | 60-70 | 1 | 100.0% |
 | 70-80 | 12 | 91.7% |
-| 80-90 | 35 | 100.0% |
+| 80-90 | 37 | 100.0% |
 | 90-100 | 29 | 100.0% |
 
 Mismatches:
@@ -101,7 +101,7 @@ Mismatches:
 
 ## Python subset
 
-65 trees, 64 expected labels: recall 92.2%, precision 98.4%.
+67 trees, 65 expected labels: recall 93.8%, precision 98.4%.
 
 ## Javascript subset
 
@@ -109,14 +109,13 @@ Mismatches:
 
 ## Ranking (priority v2)
 
-NDCG against the labels' expected exploitability, all 77 counted findings as one backlog: **0.9949** with priority v2, 0.9703 with v1 (uplift +0.0246).
+NDCG against the labels' expected exploitability, all 79 counted findings as one backlog: **0.9953** with priority v2, 0.9715 with v1 (uplift +0.0238).
 
 ## Missed
 
 - `labs/sim_lab.py:77:bola`
 - `labs/sim_lab.py:91:authz`
 - `labs/vuln_lab.py:147:secrets`
-- `labs/vuln_lab.py:173:upload`
 - `labs/vuln_lab.py:198:authz`
 
 ## False positives
@@ -125,5 +124,5 @@ NDCG against the labels' expected exploitability, all 77 counted findings as one
 
 ## Expected verdicts in the labels (for SI-S1 and SI-S3)
 
-- reachability: {'authenticated': 11, 'public': 50, 'unknown': 2, 'unlabelled': 15, 'unreachable': 1, 'test_only': 1}
-- exploitability: {'likely': 65, 'possible': 9, 'unlabelled': 4, 'theoretical': 2}
+- reachability: {'authenticated': 11, 'public': 51, 'unknown': 2, 'unlabelled': 15, 'unreachable': 1, 'test_only': 1}
+- exploitability: {'likely': 66, 'possible': 9, 'unlabelled': 4, 'theoretical': 2}
