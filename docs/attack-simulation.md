@@ -172,7 +172,8 @@ What a simulation doesn't test, so "nothing confirmed" isn't read as "nothing th
   by scanning again with the same identities.
 - **Roles are compared by rule or by path.** Without an [access rule](#access-rules), escalation is confirmed only on
   routes whose path looks administrative; every other role is tried against the administrator's view.
-- **One other user per owner.** Each object is tried as one identity that doesn't own it, not as every identity.
+- **One other user per object.** Up to two objects per route and owner are tried, each as a different identity that
+  doesn't own it, not as every identity.
 - **Reads only.** Changing another user's data is tested in API scans only, with
   [write tests](web-and-api-security.md) allowed. Deleting is never tested.
 - **Links and JSON lists.** Objects are learned from links and from JSON answers to the addresses the scan found, including
