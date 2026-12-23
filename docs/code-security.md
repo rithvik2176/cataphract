@@ -32,10 +32,12 @@ They read Python (FastAPI, Flask, Django); in JavaScript, Express routes with an
 might be the missing check is present, such as a helper named for a permission or middleware that refuses requests, they
 stay quiet. They need the whole repository, so the CLI skips them when it scans only changed files.
 
-In Python, some weaknesses are also found when they are spread over several lines: a stack trace put in a variable and
+In Python, JavaScript and TypeScript, some weaknesses are also found when they are spread over several lines: a stack trace put in a variable and
 returned, the request's `Origin` copied into the response with credentials, a session cookie without HttpOnly,
-hand-written token checks that accept the algorithm `none`, a literal used as an `hmac` or JWT key whatever it is called,
-a loop that copies every request field onto a record, and a stored password compared with the submitted one.
+hand-written token checks that accept the algorithm `none`, a literal used as an `hmac` or JWT key whatever it is called
+(also when it only stands in for a missing environment variable and nothing stops the program),
+a loop that copies every request field onto a record, and a stored password compared with the submitted one. In JavaScript these read Express, Koa and Fastify style code and need
+`tree-sitter-language-pack`, as data-flow tracing does.
 
 Languages: Python, JavaScript and TypeScript (including JSX/TSX), Java and Kotlin, Go, PHP, Ruby and C#. Not every
 rule applies to every language; the full rule list, with languages and CWE, is at `GET /api/code-rules`.

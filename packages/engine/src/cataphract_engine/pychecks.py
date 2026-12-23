@@ -11,7 +11,7 @@ engines see is one finding.
   jwt-alg-none                           hand-written verification that accepts a token whose algorithm is "none"
   mass-assignment                        a loop that copies every field the client sent onto a record
   plaintext-password-compare             a stored password compared with the submitted one
-  named-signing-key                      a literal used as the key of hmac or jwt, whatever it is called
+  named-signing-key                      a literal used as the key of hmac or jwt, whatever it is called, or used when the setting is missing
 """
 from __future__ import annotations
 
@@ -225,12 +225,33 @@ def _literal_keys(tree, lines, report) -> None:
                 if literal(defaults.get(key.id)):
                     report(RULE_BY_ID["named-signing-key"], fn, f"The parameter '{key.id}' defaults to a literal and is the key of {use}: a caller that "
                                                                 "leaves it out signs with a key anyone can read in the source.")
+            elif key.id in module and key.id not in rebound and (var := _env_fallback(module[key.id].value, literal)):
+                if not _must_be_set(tree, var, key.id):
+                    report(RULE_BY_ID["named-signing-key"], module[key.id], f"When {var} is not set, the key of {use} is a literal in the source, so anyone "
+                           "with the code can forge what it signs. Nothing in this file stops the program when the variable is missing.")
             elif key.id in module and key.id not in rebound and literal(module[key.id].value):
                 st = module[key.id]
                 if re.match(r"\s*(?:app\.)?secret_key\s*=", lines[st.lineno - 1], re.I):
                     continue                 # session-hardcoded-secret reports these
                 report(RULE_BY_ID["named-signing-key"], st, f"'{key.id}' is a literal in the source and is the key of {use}, so anyone with the code can "
                                                             "forge what it signs.")
+
+
+def _env_fallback(v, literal) -> str:
+    """X in `os.environ.get("X", "literal")`, `os.getenv("X", "literal")` or `os.getenv("X") or "literal"`."""
+    spare = None
+    if isinstance(v, ast.BoolOp) and isinstance(v.op, ast.Or) and len(v.values) == 2:
+        v, spare = v.values
+    if not (isinstance(v, ast.Call) and re.search(r"(?:^|\.)(?:environ\.get|getenv)$", dotted(v.func)) and v.args and isinstance(v.args[0], ast.Constant)):
+        return ""
+    spare = spare or (v.args[1] if len(v.args) > 1 else next((k.value for k in v.keywords if k.arg == "default"), None))
+    return str(v.args[0].value) if literal(spare) else ""
+
+
+def _must_be_set(tree, var: str, name: str) -> bool:
+    """Does the file stop when the variable is missing or the key is still the one in the source?"""
+    return any(isinstance(n, ast.If) and re.search(rf"\b(?:{re.escape(var)}|{re.escape(name)})\b", ast.unparse(n.test))
+               and any(isinstance(x, ast.Raise) or (isinstance(x, ast.Call) and dotted(x.func) in ("sys.exit", "exit")) for x in ast.walk(n)) for n in ast.walk(tree))
 
 
 # ------------------------------------------------------------------------------------------------------ mass assignment

@@ -103,3 +103,12 @@ def test_sql_made_only_of_numbers_and_constants_is_dropped(code, kept):
     found = sast.scan(texts)
     assert [f["rule"] for f in found] == ["sql-python-format"]
     assert bool(pychecks.refute(found, PyIndex(texts))) is kept
+
+
+def test_a_key_that_falls_back_to_a_literal():
+    use = "def sign(b):\n    return hmac.new(KEY.encode(), b, 'sha256').hexdigest()\n"
+    for weak in ('os.environ.get("HOOK", "orchard")', 'os.getenv("HOOK") or "orchard"', 'os.getenv("HOOK", default="orchard")'):
+        assert hits(f"import hmac, os\nKEY = {weak}\n" + use) == ["named-signing-key"], weak
+    for safe in ('KEY = os.environ["HOOK"]\n', 'KEY = os.environ.get("HOOK", "")\n',
+                 'KEY = os.getenv("HOOK", "orchard")\nif PROD and KEY == "orchard":\n    raise SystemExit("set HOOK")\n'):
+        assert hits("import hmac, os\n" + safe + use) == [], safe

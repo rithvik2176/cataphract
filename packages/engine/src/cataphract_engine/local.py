@@ -18,7 +18,7 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from . import authz, code_findings, files, iac, pychecks, sast, secrets_scan
+from . import authz, code_findings, files, iac, jschecks, pychecks, sast, secrets_scan
 
 
 def scan(root: Path, custom_rules: Optional[List[Dict]] = None, only: Optional[List[str]] = None,
@@ -62,6 +62,10 @@ def scan(root: Path, custom_rules: Optional[List[Dict]] = None, only: Optional[L
                 from_tree += pychecks.scan(texts, index)
             except Exception as e:
                 errors.append(f"Python checks: {type(e).__name__}")
+        try:
+            from_tree += jschecks.scan(texts)
+        except Exception as e:
+            errors.append(f"JavaScript checks: {type(e).__name__}")
     findings = code_findings.merge([taint, from_rules + from_tree, secrets_scan.scan_tree(root), code_findings.from_iac(iac_result)])
     if only is not None:
         wanted = set(only)

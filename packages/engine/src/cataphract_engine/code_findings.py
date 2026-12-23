@@ -176,7 +176,7 @@ def build(ci, root, history: bool = False, custom_rules: Optional[List[Dict]] = 
           git=None) -> Dict:
     """Run every engine against a CodeIntel instance (already parsed, server side) and the worktree at `root`.
     `git` is the runner for the history pass (secrets_scan.run_git when omitted)."""
-    from . import authz, pychecks, sast, secrets_scan
+    from . import authz, jschecks, pychecks, sast, secrets_scan
     t0 = time.time()
     rules, errors = _custom(custom_rules)
     rule_findings = sast.scan(ci.texts, rules)
@@ -188,6 +188,10 @@ def build(ci, root, history: bool = False, custom_rules: Optional[List[Dict]] = 
         rule_findings = pychecks.refute(rule_findings, ci.py) + pychecks.scan(ci.texts, ci.py)
     except Exception as e:
         errors.append(f"Python checks: {type(e).__name__}")
+    try:
+        rule_findings += jschecks.scan(ci.texts)
+    except Exception as e:
+        errors.append(f"JavaScript checks: {type(e).__name__}")
     tree_secrets = secrets_scan.scan_tree(root)
     hist, hist_stats = ([], {"skipped": "not in plan"})
     if history:

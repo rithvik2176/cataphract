@@ -18,7 +18,7 @@
    {
     "decile": "80-90",
     "gap": 0.15,
-    "n": 31,
+    "n": 35,
     "tp_rate": 1.0
    },
    {
@@ -28,12 +28,12 @@
     "tp_rate": 1.0
    }
   ],
-  "ece": 0.1158,
+  "ece": 0.1175,
   "evidence": {
-   "assessments": 77,
+   "assessments": 81,
    "coverage": 1.0,
    "errors": 0,
-   "with_verified_evidence": 77
+   "with_verified_evidence": 81
   },
   "exploit_counts": {
    "likely": 56,
@@ -142,8 +142,8 @@
  "by_engine": {
   "rules": {
    "fp": 1,
-   "precision": 0.9811,
-   "tp": 52
+   "precision": 0.9825,
+   "tp": 56
   },
   "secrets": {
    "precision": 1.0,
@@ -183,11 +183,11 @@
    "tp_findings": 1
   },
   "cors": {
-   "expected": 3,
-   "found": 3,
+   "expected": 4,
+   "found": 4,
    "precision": 1.0,
    "recall": 1.0,
-   "tp_findings": 3
+   "tp_findings": 4
   },
   "crypto": {
    "expected": 2,
@@ -197,11 +197,11 @@
    "tp_findings": 2
   },
   "debug": {
-   "expected": 3,
-   "found": 3,
+   "expected": 4,
+   "found": 4,
    "precision": 1.0,
    "recall": 1.0,
-   "tp_findings": 3
+   "tp_findings": 4
   },
   "deserialization": {
    "expected": 2,
@@ -225,11 +225,11 @@
    "tp_findings": 1
   },
   "mass_assignment": {
-   "expected": 2,
-   "found": 2,
+   "expected": 3,
+   "found": 3,
    "precision": 1.0,
    "recall": 1.0,
-   "tp_findings": 2
+   "tp_findings": 3
   },
   "path": {
    "expected": 2,
@@ -253,11 +253,11 @@
    "tp_findings": 3
   },
   "session": {
-   "expected": 5,
-   "found": 5,
+   "expected": 6,
+   "found": 6,
    "precision": 1.0,
    "recall": 1.0,
-   "tp_findings": 6
+   "tp_findings": 7
   },
   "sqli": {
    "expected": 17,
@@ -297,17 +297,17 @@
   "labels": {
    "absent": 4,
    "ambiguous": 4,
-   "true": 76
+   "true": 80
   },
   "python_loc": 1745,
-  "roots": 89,
-  "twin_cases": 44
+  "roots": 97,
+  "twin_cases": 48
  },
  "demotion_error": 0,
  "determinism": {
   "identical": true,
   "runs": 2,
-  "sha256": "9e48f71ffd74ab4fa7ce992c5cf5d8d3f1aaaacc16aaa32ecd52587a29e669cc"
+  "sha256": "4a68ee714babf53b8950f1ee7f06db658b6de2003930a21ef8b78ea6c802ef7e"
  },
  "engine_version": "0.1.6",
  "false_positives": [
@@ -327,7 +327,7 @@
  "fixed_twins": {
   "fp_findings": 0,
   "rate": 0.0,
-  "variants": 44,
+  "variants": 48,
   "with_fp": 0
  },
  "hit_labels": [
@@ -369,6 +369,10 @@
   "twins/error_detail/vulnerable/app.py:14",
   "twins/hardcoded_signing_key/vulnerable/tokens.py:4",
   "twins/js_cmdi_express/vulnerable/app.js:9",
+  "twins/js_cors_reflected/vulnerable/app.js:9",
+  "twins/js_error_stack/vulnerable/app.js:11",
+  "twins/js_key_fallback/vulnerable/app.js:4",
+  "twins/js_mass_assignment_loop/vulnerable/app.js:9",
   "twins/js_path_express/vulnerable/app.js:9",
   "twins/js_redirect_express/vulnerable/app.js:7",
   "twins/js_sqli_class_mounted/vulnerable/invoiceStore.js:6",
@@ -404,29 +408,30 @@
   "twins/yaml_load/vulnerable/app.py:11"
  ],
  "javascript": {
-  "expected": 12,
+  "expected": 16,
   "f1": 1.0,
   "fp_findings": 0,
-  "hits": 12,
+  "hits": 16,
   "ignored_findings": 0,
   "misses": 0,
   "precision": 1.0,
   "recall": 1.0,
-  "roots": 24,
-  "tp_findings": 12
+  "roots": 32,
+  "tp_findings": 16
  },
  "label_verdicts": {
   "exploit": {
    "likely": 65,
    "possible": 9,
-   "theoretical": 2
+   "theoretical": 2,
+   "unlabelled": 4
   },
   "reach": {
    "authenticated": 11,
    "public": 50,
    "test_only": 1,
    "unknown": 2,
-   "unlabelled": 11,
+   "unlabelled": 15,
    "unreachable": 1
   }
  },
@@ -451,13 +456,13 @@
   "tp_findings": 60
  },
  "ranking": {
-  "findings": 73,
-  "ndcg_v1": 0.9755,
-  "ndcg_v2": 0.9953,
+  "findings": 77,
+  "ndcg_v1": 0.9703,
+  "ndcg_v2": 0.9949,
   "per_tree_v1": 0.9913,
   "per_tree_v2": 0.9918,
   "trees": 1,
-  "uplift": 0.0198
+  "uplift": 0.0246
  },
  "reach": {
   "access_accuracy": 1.0,
@@ -485,7 +490,7 @@
    "reachable_authenticated": 10,
    "reachable_public": 50,
    "test_only": 1,
-   "unknown": 14,
+   "unknown": 18,
    "unreachable": 1
   },
   "verdicts": {
@@ -532,6 +537,10 @@
    "twins/error_detail/vulnerable/app.py:14": "reachable_public",
    "twins/hardcoded_signing_key/vulnerable/tokens.py:4": "unknown",
    "twins/js_cmdi_express/vulnerable/app.js:9": "unknown",
+   "twins/js_cors_reflected/vulnerable/app.js:9": "unknown",
+   "twins/js_error_stack/vulnerable/app.js:11": "unknown",
+   "twins/js_key_fallback/vulnerable/app.js:4": "unknown",
+   "twins/js_mass_assignment_loop/vulnerable/app.js:9": "unknown",
    "twins/js_path_express/vulnerable/app.js:9": "unknown",
    "twins/js_redirect_express/vulnerable/app.js:7": "unknown",
    "twins/js_sqli_class_mounted/vulnerable/invoiceStore.js:6": "unknown",
@@ -570,15 +579,15 @@
  },
  "semgrep": false,
  "totals": {
-  "expected": 76,
-  "f1": 0.9595,
+  "expected": 80,
+  "f1": 0.9616,
   "fp_findings": 1,
-  "hits": 71,
+  "hits": 75,
   "ignored_findings": 4,
   "misses": 5,
-  "precision": 0.9863,
-  "recall": 0.9342,
-  "tp_findings": 72
+  "precision": 0.987,
+  "recall": 0.9375,
+  "tp_findings": 76
  },
  "traps": {
   "absent_labels": 4,
