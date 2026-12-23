@@ -115,10 +115,10 @@ async def finish(live: List[LiveIdentity], note: Callable[[str], None]) -> List[
     return out
 
 
-def _client(client, target_url: str, cfg) -> SafeClient:
-    """A client like the scan's, without the scan's session, that shares its pace and request budget."""
+def _client(client, target_url: str, cfg, headers: Optional[Dict[str, str]] = None) -> SafeClient:
+    """A client like the scan's, without the scan's session (with `headers` instead), that shares its pace and request budget."""
     bare = copy.copy(cfg)
-    object.__setattr__(bare, "custom_headers", {})
+    object.__setattr__(bare, "custom_headers", dict(headers or {}))
     c = _Counted(target_url, bare, client.cancel)
     c.parent, c.sem, c._dns = client, client.sem, client._dns
     return c

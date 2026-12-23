@@ -74,7 +74,14 @@ def build(lasts):
 
     @app.get("/staff")
     def staff(request: Request):
-        return shell("root", "<h1>Staff</h1>") if who(request.cookies.get("sid")) == "root" else RedirectResponse("/login", 302)
+        return shell("root", "<h1>Staff</h1><a href='/staff/search?q=march'>Search</a>") if who(request.cookies.get("sid")) == "root" \
+            else RedirectResponse("/login", 302)
+
+    @app.get("/staff/search")
+    def search(request: Request, q: str = ""):
+        if who(request.cookies.get("sid")) != "root":
+            return RedirectResponse("/login", 302)
+        return shell("root", f"<h1>Results for {q}</h1>")        # the flaw: q is not escaped
 
     # ---- the same as an API with bearer tokens
     @app.post("/api/token")
@@ -169,6 +176,23 @@ def test_a_web_scan_signs_each_identity_in_and_proves_the_flaw_across_expiring_s
     assert set(who) == {"alice", "bob", "root"} and max(i["sign_ins"] for i in who.values()) >= 2
     assert not any(i["gave_up"] for i in who.values())
     assert not any(p in str(doc) for p in PASSWORDS.values())
+
+
+def test_inputs_only_an_identity_reaches_are_tested_as_that_identity(lab):
+    base, _ = lab
+    doc = scan(base, modules=["A01", "A05"], identities=[ident(base, "alice"), ident(base, "root", "admin")])
+    xss = [f for f in doc["findings"] if f["check_id"] == "A05-XSS-REFLECTED"]
+    assert len(xss) == 1 and "/staff/search" in xss[0]["url"] and xss[0]["evidence"]["identity"] == "root"
+    assert "test identity 'root'" in xss[0]["description"]
+    assert doc["extra"]["identity_inputs"]["identities"]["root"] == 1
+    from fastapi import HTTPException
+
+    from app.verify import retest_config
+    with pytest.raises(HTTPException):
+        retest_config(doc, xss[0])
+    quiet = scan(base, modules=["A01", "A05"], max_injection_points=0, identities=[ident(base, "root", "admin")])
+    assert not [f for f in quiet["findings"] if f["check_id"].startswith("A05-XSS")]
+    assert not quiet["extra"].get("identity_inputs", {}).get("points")
 
 
 def test_an_identity_that_cannot_sign_in_is_left_out_and_reported(lab):

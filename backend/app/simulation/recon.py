@@ -41,6 +41,7 @@ class CrawlResult:
     pages: int = 0
     left: int = 0                              # discovered pages the budget or page limit did not reach
     new_routes: List[str] = field(default_factory=list)
+    found: List = field(default_factory=list)  # (identity, url, response) on routes the scan's own crawl had not reached
 
 
 def _same_origin(url: str, origin: str) -> bool:
@@ -150,6 +151,8 @@ async def crawl_as_identities(ctx, model: ApplicationModel, cfg_headers: Dict[st
                     continue
                 access.opened.add(ident.name)
                 access.url = access.url or page
+                if tmpl not in known and len(res.found) < MAX_PAGES:
+                    res.found.append((ident.name, page, resp))      # for identity_inputs.py
                 r = _route_for(model, page)
                 r.methods.add("GET")
                 r.params |= {k for k, _ in parse_qsl(urlsplit(page).query, keep_blank_values=True)}

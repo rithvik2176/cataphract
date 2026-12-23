@@ -141,6 +141,7 @@ class Simulation:
                 seen = await crawl_as_identities(ctx, model, cfg_headers, min(CRAWL_BUDGET, budget // 2),
                                                  seeds=roles.seeds(model, rules))
                 used = seen.requests
+                ctx.shared["identity_pages"] = seen.found
                 crawl = {"pages": seen.pages, "requests": seen.requests, "not_visited": seen.left, "new_routes": seen.new_routes[:100]}
                 ctx.log(f"Attack simulation: loaded {seen.pages} pages as each of {len(model.non_anon_identities())} identities; "
                         f"{len(seen.new_routes)} routes the scan's own crawl had not reached.", "info")

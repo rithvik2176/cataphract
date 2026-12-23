@@ -410,6 +410,12 @@ class Scan:
                 c = self.extra["simulation"]["counts"]
                 self.log(f"Attack simulation: {c['hypotheses']} hypotheses probed, {c['confirmed']} confirmed "
                          f"({c['findings_added']} new, {c['findings_upgraded']} upgraded)", "info")
+                if "A05" in self.modules and ctx.shared.get("identity_pages"):
+                    from . import identity_inputs
+                    try:
+                        self.extra["identity_inputs"] = await identity_inputs.run(ctx, identities, ctx.shared["identity_pages"])
+                    except BudgetExceeded:
+                        coverage.note(self.extra, "Inputs only test identities reach", "The request budget ran out")
             except BudgetExceeded:
                 self.log("Request budget exhausted during attack simulation", "warn")
                 coverage.note(self.extra, "Attack simulation", "The request budget ran out")
