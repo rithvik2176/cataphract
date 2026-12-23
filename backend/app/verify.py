@@ -54,6 +54,9 @@ def retest_config(doc: Dict, finding: Dict):
         # cannot reproduce them and would wrongly report them fixed.
         raise HTTPException(400, "Attack-simulation findings are verified by re-running a scan of this asset with the "
                                  "same test identities (config.identities).")
+    if (finding.get("evidence") or {}).get("identity"):
+        raise HTTPException(400, "This finding was found signed in as a test identity, on a page the scan's own session does not reach; "
+                                 "verify it by re-running a scan of this asset with the same test identities.")
     if doc.get("kind") == "api":
         raise HTTPException(400, "API findings are verified by re-running the API scan with its specification and identities; "
                                  "start a new API scan of this asset.")

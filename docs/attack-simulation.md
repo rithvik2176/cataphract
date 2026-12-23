@@ -165,8 +165,11 @@ real scanning primitives — none generate free text:
 
 What a simulation doesn't test, so "nothing confirmed" isn't read as "nothing there":
 
-- **Pages found only as an identity get authorization tests only.** The scan's other checks (injection, XSS and so on)
-  run on what the scan's own session reached.
+- **Pages found only as an identity get authorization and input tests.** Their query parameters and forms (up to 20 inputs)
+  get the injection module's per-input tests as the identity that found them: reflected XSS, error- and boolean-based SQL
+  injection, NoSQL operators, command and template canaries and CRLF. Time-based SQL injection, stored XSS, XXE and the
+  other modules run only on what the scan's own session reached. A finding says which identity found it, and is verified
+  by scanning again with the same identities.
 - **Roles are compared by rule or by path.** Without an [access rule](#access-rules), escalation is confirmed only on
   routes whose path looks administrative; every other role is tried against the administrator's view.
 - **One other user per owner.** Each object is tried as one identity that doesn't own it, not as every identity.
