@@ -11,9 +11,9 @@
    },
    {
     "decile": "70-80",
-    "gap": 0.1667,
-    "n": 12,
-    "tp_rate": 0.9167
+    "gap": 0.25,
+    "n": 11,
+    "tp_rate": 1.0
    },
    {
     "decile": "80-90",
@@ -28,12 +28,12 @@
     "tp_rate": 1.0
    }
   ],
-  "ece": 0.1184,
+  "ece": 0.1295,
   "evidence": {
-   "assessments": 83,
+   "assessments": 82,
    "coverage": 1.0,
    "errors": 0,
-   "with_verified_evidence": 83
+   "with_verified_evidence": 82
   },
   "exploit_counts": {
    "likely": 58,
@@ -143,8 +143,7 @@
  },
  "by_engine": {
   "rules": {
-   "fp": 1,
-   "precision": 0.9831,
+   "precision": 1.0,
    "tp": 58
   },
   "secrets": {
@@ -160,8 +159,7 @@
   "authz": {
    "expected": 10,
    "found": 8,
-   "fp_findings": 1,
-   "precision": 0.8889,
+   "precision": 1.0,
    "recall": 0.8,
    "tp_findings": 8
   },
@@ -311,23 +309,10 @@
  "determinism": {
   "identical": true,
   "runs": 2,
-  "sha256": "740527547e25e2c5b278892bcf2edb0b12f258a12c3b123c4dec998e41fc82a6"
+  "sha256": "948f3ea27890a394b27cd9e1ae6df10b6752dca4875fcb6974a554d3720b4315"
  },
  "engine_version": "0.1.6",
- "false_positives": [
-  {
-   "engines": [
-    "rules"
-   ],
-   "family": "authz",
-   "file": "api_lab.py",
-   "key": "labs:api_lab.py:route-missing-auth:12c5d7c02b9a9ef0",
-   "line": 157,
-   "root": "labs",
-   "rule": "route-missing-auth",
-   "trap": "labs/api_lab.py:157:authz"
-  }
- ],
+ "false_positives": [],
  "fixed_twins": {
   "fp_findings": 0,
   "rate": 0.0,
@@ -450,24 +435,24 @@
  "model_version": "si-0.1",
  "python": {
   "expected": 65,
-  "f1": 0.9608,
-  "fp_findings": 1,
+  "f1": 0.9683,
+  "fp_findings": 0,
   "hits": 61,
   "ignored_findings": 4,
   "misses": 4,
-  "precision": 0.9841,
+  "precision": 1.0,
   "recall": 0.9385,
   "roots": 67,
   "tp_findings": 62
  },
  "ranking": {
-  "findings": 79,
-  "ndcg_v1": 0.9715,
-  "ndcg_v2": 0.9953,
-  "per_tree_v1": 0.9921,
-  "per_tree_v2": 0.9926,
+  "findings": 78,
+  "ndcg_v1": 0.9724,
+  "ndcg_v2": 0.9975,
+  "per_tree_v1": 0.9962,
+  "per_tree_v2": 0.9992,
   "trees": 1,
-  "uplift": 0.0238
+  "uplift": 0.0251
  },
  "reach": {
   "access_accuracy": 1.0,
@@ -586,19 +571,17 @@
  "semgrep": false,
  "totals": {
   "expected": 81,
-  "f1": 0.9686,
-  "fp_findings": 1,
+  "f1": 0.9747,
+  "fp_findings": 0,
   "hits": 77,
   "ignored_findings": 4,
   "misses": 4,
-  "precision": 0.9873,
+  "precision": 1.0,
   "recall": 0.9506,
   "tp_findings": 78
  },
  "traps": {
   "absent_labels": 4,
-  "triggered": [
-   "labs/api_lab.py:157:authz"
-  ]
+  "triggered": []
  }
 }
