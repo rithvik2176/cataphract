@@ -73,7 +73,8 @@ stay quiet. They need the whole repository, so the CLI skips them when it scans 
 returned, the request's <code>Origin</code> copied into the response with credentials, a session cookie without HttpOnly,
 hand-written token checks that accept the algorithm <code>none</code>, a literal used as an <code>hmac</code> or JWT key whatever it is called
 (also when it only stands in for a missing environment variable and nothing stops the program),
-a loop that copies every request field onto a record, and a stored password compared with the submitted one. In JavaScript these read Express, Koa and Fastify style code and need
+a loop that copies every request field onto a record, an upload stored under the name the client gave it when nothing
+checks its type, and a stored password compared with the submitted one. In JavaScript these read Express, Koa and Fastify style code and need
 <code>tree-sitter-language-pack</code>, as data-flow tracing does.</p>
 <p>Languages: Python, JavaScript and TypeScript (including JSX/TSX), Java and Kotlin, Go, PHP, Ruby and C#. Not every
 rule applies to every language; the full rule list, with languages and CWE, is at <code>GET /api/code-rules</code>.</p>

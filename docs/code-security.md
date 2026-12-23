@@ -36,7 +36,8 @@ In Python, JavaScript and TypeScript, some weaknesses are also found when they a
 returned, the request's `Origin` copied into the response with credentials, a session cookie without HttpOnly,
 hand-written token checks that accept the algorithm `none`, a literal used as an `hmac` or JWT key whatever it is called
 (also when it only stands in for a missing environment variable and nothing stops the program),
-a loop that copies every request field onto a record, and a stored password compared with the submitted one. In JavaScript these read Express, Koa and Fastify style code and need
+a loop that copies every request field onto a record, an upload stored under the name the client gave it when nothing
+checks its type, and a stored password compared with the submitted one. In JavaScript these read Express, Koa and Fastify style code and need
 `tree-sitter-language-pack`, as data-flow tracing does.
 
 Languages: Python, JavaScript and TypeScript (including JSX/TSX), Java and Kotlin, Go, PHP, Ruby and C#. Not every
