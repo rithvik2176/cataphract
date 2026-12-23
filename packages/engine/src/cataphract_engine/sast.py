@@ -376,6 +376,11 @@ PY_ROUTE = re.compile(r"^([ 	]*)@(?:\w+)\.(get|post|put|patch|delete|route)\(\s*
 ID_PARAM = re.compile(r"(?:^|[/:{<])(?:int:|uuid:)?(\w*(?:id|Id|ID|_id|slug|uuid))[}>]?(?:/|$)")
 
 
+# Pages a shop or a product site shows to everyone. Reading them without signing in is normal, so a GET route for one is
+# not reported for lacking its siblings' sign-in check; changing them still is.
+CATALOGUE = re.compile(r"(?:^|/)(?:products?|catalog(?:ue)?s?|categor(?:y|ies)|pricing|plans|faqs?|about|contact|terms|privacy|version)(?:/|$|\?)", re.I)
+
+
 def structural(path: str, text: str) -> List[Dict]:
     ext = "." + path.rsplit(".", 1)[-1].lower() if "." in path else ""
     out: List[Dict] = []
@@ -386,7 +391,8 @@ def structural(path: str, text: str) -> List[Dict]:
         global_guard = re.search(r"(?:app|router)\.use\(\s*(?:[\"'][^\"']*[\"']\s*,\s*)?" + AUTH_MW.pattern, text)
         if routes and len(guarded) >= 2 and not global_guard:
             for verb, rpath, rest, line in routes:
-                if (verb, rpath, rest, line) in guarded or re.search(r"login|signin|signup|register|health|public|webhook|callback|logout|reset|forgot|status|metrics", rpath, re.I):
+                if (verb, rpath, rest, line) in guarded or re.search(r"login|signin|signup|register|health|public|webhook|callback|logout|reset|forgot|status|metrics", rpath, re.I) \
+                        or (verb == "get" and CATALOGUE.search(rpath)):
                     continue
                 out.append(finding(MISSING_AUTH, path, line, f"{verb.upper()} {rpath}", is_test,
                                    extra={"description": f"{len(guarded)} other routes in this file use authentication middleware; "
@@ -407,7 +413,8 @@ def structural(path: str, text: str) -> List[Dict]:
         app_guard = re.search(r"dependencies\s*=\s*\[[^\]]*Depends\(|before_request", text)
         if decorated and len(guarded) >= 2 and not app_guard:
             for d in decorated:
-                if d in guarded or re.search(r"login|signin|signup|register|health|public|webhook|callback|logout|reset|forgot|status|metrics|docs|openapi", d[1], re.I):
+                if d in guarded or re.search(r"login|signin|signup|register|health|public|webhook|callback|logout|reset|forgot|status|metrics|docs|openapi", d[1], re.I) \
+                        or (d[0] in ("get", "route") and "methods" not in d[2] and CATALOGUE.search(d[1])):
                     continue
                 out.append(finding(MISSING_AUTH, path, d[5], f"{d[0].upper()} {d[1]} → {d[3]}()", is_test,
                                    extra={"description": f"{len(guarded)} other routes in this file require authentication; "

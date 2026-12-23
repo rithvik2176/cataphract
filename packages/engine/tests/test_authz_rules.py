@@ -137,3 +137,18 @@ def test_same_finding_as_the_file_rule_is_reported_once_and_partial_trees_report
     both = code_findings.merge([sast.scan(texts), authz.scan(texts, idx)])
     assert [f["rule"] for f in both] == ["object-without-ownership-check"]
     assert authz.scan(texts, idx, complete=False) == []
+
+
+def test_a_public_catalogue_is_not_missing_sign_in():
+    from cataphract_engine import sast
+    py = ("from fastapi import Depends, FastAPI\napp = FastAPI()\n\n"
+          + "".join(f"@app.get('/api/{n}')\ndef {n}(user=Depends(current_user)):\n    return []\n\n" for n in ("orders", "invoices"))
+          + "@app.get('/api/products')\ndef products(search: str = ''):\n    return []\n\n"
+          + "@app.post('/api/products')\ndef add_product(p: dict):\n    return p\n\n"
+          + "@app.get('/api/exports')\ndef exports():\n    return []\n")
+    found = {f["code"].split(" → ")[0] for f in sast.scan({"app.py": py}) if f["rule"] == "route-missing-auth"}
+    assert found == {"POST /api/products", "GET /api/exports"}
+    js = ("app.get('/orders', requireAuth, list);\napp.get('/invoices', requireAuth, list);\napp.get('/pricing', show);\n"
+          "app.put('/pricing', save);\napp.get('/exports', dump);\n")
+    found = {f["code"] for f in sast.scan({"app.js": js}) if f["rule"] == "route-missing-auth"}
+    assert found == {"PUT /pricing", "GET /exports"}
