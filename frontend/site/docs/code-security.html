@@ -36,7 +36,7 @@ mistakes pass review because the code <em>looks</em> secure.</p>
 </tr>
 <tr>
 <td>Route structure</td>
-<td>a route that lacks the authentication middleware or dependency its sibling routes use; a handler that loads an object by a URL id and never compares it with the signed-in user (BOLA/IDOR); an administrative route that checks sign-in but no role or permission, or nothing at all; a role check that a request without a session skips (<code>if user and user.role != 'admin'</code>)</td>
+<td>a route that lacks the authentication middleware or dependency its sibling routes use (pages everyone may read, such as products, pricing or FAQ, are left out for GET); a handler that loads an object by a URL id and never compares it with the signed-in user (BOLA/IDOR); an administrative route that checks sign-in but no role or permission, or nothing at all; a role check that a request without a session skips (<code>if user and user.role != 'admin'</code>)</td>
 </tr>
 <tr>
 <td>Sessions and CSRF</td>
