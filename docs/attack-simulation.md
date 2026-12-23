@@ -175,8 +175,10 @@ What a simulation doesn't test, so "nothing confirmed" isn't read as "nothing th
 - **One other user per owner.** Each object is tried as one identity that doesn't own it, not as every identity.
 - **Reads only.** Changing another user's data is tested in API scans only, with
   [write tests](web-and-api-security.md) allowed. Deleting is never tested.
-- **Links only.** Pages and objects known only from JavaScript or request bodies are not tested. API scans cover the operations
-  in an OpenAPI document instead.
+- **Links and JSON lists.** Objects are learned from links and from JSON answers to the addresses the scan found, including
+  those its pages' scripts call: a list of records with an `id`, `_id` or `uuid` under a collection (`/api/orders` gives
+  `/api/orders/{id}`), and same-site `url`, `href` or `self` fields. Objects named only in request bodies, or under
+  addresses that follow another pattern, are not tested. API scans cover the operations in an OpenAPI document instead.
 - **Pasted sessions aren't renewed.** One that expires during the scan isn't detected. Identities that
   [sign in themselves](#identities-that-sign-in) are kept signed in.
 
